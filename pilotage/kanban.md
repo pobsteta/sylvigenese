@@ -36,6 +36,11 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [097](missions/097-compte-dh-arbre-run-json.md) · depuis le cycle 18
+  - Homme : `dev`
+  - Mission : compte dh_arbre_mis_a_zero dans run.json, recoupé par report (ADR 0008)
+  - Moyens : branche claude/youthful-allen-b094t9
+
 - [096](missions/096-mineurs-pr24.md) · depuis le cycle 18
   - Homme : `dev`
   - Mission : mineurs de la PR 24 (garde de la FFT par cargo tree, processeur de la CI, banc, CSV d'identité)
