@@ -96,6 +96,7 @@ fi
 
 # SIMULATE_BIN (mission 093) : un binaire déjà compilé, à la place de la compilation de simulate/ du dépôt (un binaire
 # construit dans une copie du dépôt, quand l'arbre de simulate/ est occupé par un autre travail). Le dire dans le rendu.
+# La colonne commit du CSV porte alors « bin-<SHA-256 court du binaire> » et non le HEAD du dépôt (mission 096).
 if [ -n "${SIMULATE_BIN:-}" ]; then
   if [ ! -x "$SIMULATE_BIN" ]; then
     echo "mesurer.sh : SIMULATE_BIN « $SIMULATE_BIN » n'est pas un exécutable." >&2; exit 2
@@ -105,7 +106,13 @@ else
   cargo build --release --locked --quiet --manifest-path simulate/Cargo.toml
   BINAIRE=simulate/target/release/simulate
 fi
-COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
+# Colonne « commit » : le HEAD du dépôt quand le binaire vient de simulate/ du dépôt ; avec SIMULATE_BIN, le HEAD ne dit
+# rien du binaire (mission 096) : la colonne porte alors « bin-<12 premiers caractères du SHA-256 du binaire> ».
+if [ -n "${SIMULATE_BIN:-}" ]; then
+  COMMIT="bin-$(sha256sum "$BINAIRE" | cut -c1-12)"
+else
+  COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
+fi
 mkdir -p "$(dirname "$SORTIE")"
 if [ ! -f "$SORTIE" ]; then
   echo "date,commit,n,cellules,threads,years,calcul_s,ecriture_s,duration_s,ecoule_s,rss_time_bytes,memory_peak_rss_bytes,memory_estimate_max_bytes,ecart_estimation_rss,essences,classes" > "$SORTIE"
