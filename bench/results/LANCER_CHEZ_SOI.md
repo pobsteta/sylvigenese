@@ -148,8 +148,19 @@ la racine du dépôt :
 - `data/m6_cohorts` : jeu fictif avec **semis** (réglages synthétiques) et exemplaires de la fixture.
   `data/m6_reel_zone` : jeu fictif dessiné avec les **vrais exemplaires** (sans semis, `ifn_direct`).
   `data/m6_essai` : jeu fictif, fixture, sans semis. Années disponibles : 2022, 2032 et 2037.
-- Commandes : clic pour capturer la souris, Échap pour la rendre, W A S D (Z Q S D) pour avancer, Q et E pour monter et
-  descendre, Maj pour aller vite.
+- Commandes : clic pour capturer la souris, Échap pour la rendre, Maj pour aller vite. La caméra lit les touches
+  **physiques** (`Input.is_physical_key_pressed`, `viewer-massif/scripts/camera_fly.gd`), donc leur place compte, pas leur lettre :
+
+  | Action | QWERTY | AZERTY |
+  |---|---|---|
+  | Avancer | W | Z |
+  | Reculer | S | S |
+  | Gauche | A | Q |
+  | Droite | D | D |
+  | Monter | E | E |
+  | Descendre | Q | **A** |
+
+  (même tableau que `viewer-massif/README.md`).
 - Si la vue refuse de partir, elle dit pourquoi en français et sort avec un code : 2 arguments, 3 `config.yml`
   introuvable, 4 zone, année ou point, 5 modèles ou blocs.
 

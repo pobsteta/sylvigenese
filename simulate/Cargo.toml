@@ -1,6 +1,6 @@
 [package]
 name = "simulate"
-version = "2026.11.21"
+version = "2026.11.22"
 edition = "2021"
 rust-version = "1.97"
 description = "Moteur de simulation de sylvigenese (ADR 0001). Squelette : lit config.yml et appelle le validateur."
@@ -28,5 +28,9 @@ rayon = "=1.12.0"
 serde_json = "=1.0.154"
 sha2 = "=0.11.1"
 # Dispersion des graines par FFT réelle (mission 062, plan m5a T2) : MIT OR Apache-2.0.
-rustfft = "=6.4.1"
-realfft = "=3.5.1"
+# Sans leurs options par défaut (mission 094, avenant du 28/11/2026 à l'ADR 0006) : ni avx, ni sse, ni neon,
+# donc le même code scalaire sur tous les processeurs, et les mêmes octets (sinon rustfft choisit AVX+FMA, SSE4.1
+# ou NEON à l'exécution et les semis diffèrent aux derniers chiffres). Les DEUX crates doivent être sans défaut :
+# realfft remet sinon rustfft/default. Ne pas remettre « features » ici sans rouvrir l'avenant.
+rustfft = { version = "=6.4.1", default-features = false }
+realfft = { version = "=3.5.1", default-features = false }

@@ -51,6 +51,17 @@
 //! de valeurs. Chaque ligne ou colonne est transformée par **un seul fil**, avec le même plan :
 //! le résultat ne dépend pas du nombre de fils (preuve par SHA-256 dans les tests d'identité).
 //!
+//! # Chemin de la FFT figé (mission 094, avenant du 28/11/2026 à l'ADR 0006)
+//!
+//! `rustfft` choisit à l'exécution un code AVX+FMA, SSE4.1 ou NEON selon le processeur, et ces
+//! chemins ne donnent pas les mêmes octets (semis : écart relatif jusqu'à 1,7e-10 ; `bench/results/M5.md`
+//! §8.1). `simulate/Cargo.toml` prend donc `rustfft` **et** `realfft` sans leurs options par défaut :
+//! tous les processeurs prennent le code scalaire, et les sorties sont les mêmes octets d'une machine
+//! à l'autre (à système égal : `exp` et `ln` de la bibliothèque système ne sont pas couverts). Rien dans
+//! ce fichier ne choisit le chemin ; deux tests le gardent (`tests/fft_fige.rs`, et
+//! `tests/m5/test_m5_fft_chemin_fige.py` pour les octets). Remettre les options par défaut change les
+//! semis aux derniers chiffres : c'est une décision à écrire (ADR), pas un réglage.
+//!
 //! # Règle |Q| (spec §6, T3)
 //!
 //! Après la convolution, une valeur |Q| < `zero_threshold` × max|Q| (maximum pris sur la grille,

@@ -64,11 +64,15 @@ def _fichiers_changes(nouveau, ancien):
 
 def test_ce_que_084b_et_084c_changent_dans_la_reference():
     """Le changement est dit et prouvé. La SER fictive n'a aucune cellule sous le seuil de lumière : ses octets ne changent
-    ni avec 084b ni avec 084c. Le massif change : 15 fichiers sur 18 avec 084b (par rapport à l'état d'avant), 16 sur 18 avec
+    ni avec 084b ni avec 084c (ni cohorts/ avec 094 : seules les colonnes de semis de cells/ bougent, voir plus bas). Le massif change : 15 fichiers sur 18 avec 084b (par rapport à l'état d'avant), 16 sur 18 avec
     084c (par rapport à 084b comme par rapport à l'état d'avant : des cellules à fort couvert projeté passent sous le seuil,
     et avec la comparaison directe le stress y est entier, jamais une fraction) ; ne restent inchangés que trees 2022 et
     2023, avant toute recrue."""
-    assert REFERENCE["ser_nominale"] == EN_CLASSES_084B["ser_nominale"] == AVANT_084B["ser_nominale"]
+    assert EN_CLASSES_084B["ser_nominale"] == AVANT_084B["ser_nominale"]
+    # Mission 094 (28/11/2026) : la FFT prend le chemin scalaire, la référence d'aujourd'hui change aux derniers chiffres
+    # des colonnes de semis, donc dans cells/ des années écrites après t0 ; cohorts/ et cells/ de t0 sont les mêmes octets.
+    assert sorted(_fichiers_changes(REFERENCE["ser_nominale"], EN_CLASSES_084B["ser_nominale"])) == [
+        "cells/year=2024/part-00000.parquet", "cells/year=2026/part-00000.parquet", "cells/year=2027/part-00000.parquet"]
     assert len(_fichiers_changes(EN_CLASSES_084B["massif_cohorts"], AVANT_084B["massif_cohorts"])) == 15
     contre_084b = _fichiers_changes(REFERENCE["massif_cohorts"], EN_CLASSES_084B["massif_cohorts"])
     contre_avant = _fichiers_changes(REFERENCE["massif_cohorts"], AVANT_084B["massif_cohorts"])

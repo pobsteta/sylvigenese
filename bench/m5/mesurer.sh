@@ -27,11 +27,18 @@
 #
 # Usage :
 #   bash bench/m5/mesurer.sh [--n "1000 2000 4000"] [--fils "1 4"] [--annees 10]
-#                            [--essences 2] [--classes 6] [--sortie data/bench_m5/m5_mesures.csv]
+#                            [--essences 2] [--classes 6] [--part-foret 0.38]
+#                            [--sortie data/bench_m5/m5_mesures.csv]
 #   bash bench/m5/mesurer.sh --a-vide     # part fixe du programme (PART_FIXE_SER de memoire.rs) :
 #                                         # N = 4, 1 an, trois fois à 1 et à 4 fils ; la part fixe
 #                                         # est le plus grand VmHWM (le validateur, enfant de
 #                                         # simulate, domine la mesure externe à cette taille)
+# --part-foret P (mission 093, de 0 exclu à 1) : la SER fictive est forestière à 100 % ; avec P, bench/m5/zone_foret.py
+# réduit la zone générée à la part P de cellules forestières (masque en taches, cohortes des autres cellules retirées),
+# pour mesurer la « forêt seule » (à C20, 38 %). La zone s'appelle alors data/<zone>_f<pourcentage> (…_f38), et le
+# fichier --sortie doit avoir « foret » dans son nom : le CSV n'a pas de colonne pour la part, et une ligne à 38 % ne
+# doit pas se mêler à des lignes à 100 %.
+# SIMULATE_BIN=/chemin/simulate : voir plus bas (pas de cargo build du dépôt).
 # Dans la CI (variable CI non vide), toute taille au-delà de N = 1 000 est refusée (T10 du plan
 # m5a : N = 2 000 et 4 000 restent hors CI, mission 064). N = 4 000 demande environ 4 Gio.
 set -euo pipefail
@@ -44,6 +51,7 @@ SORTIE="data/bench_m5/m5_mesures.csv"
 A_VIDE=0
 ESSENCES=2
 CLASSES=6
+PART_FORET=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --n) TAILLES="$2"; shift 2 ;;
@@ -51,6 +59,7 @@ while [ "$#" -gt 0 ]; do
     --annees) ANNEES="$2"; shift 2 ;;
     --essences) ESSENCES="$2"; shift 2 ;;
     --classes) CLASSES="$2"; shift 2 ;;
+    --part-foret) PART_FORET="$2"; shift 2 ;;
     --sortie) SORTIE="$2"; shift 2 ;;
     --a-vide) A_VIDE=1; shift ;;
     *) echo "mesurer.sh : option inconnue « $1 »" >&2; exit 2 ;;
@@ -63,6 +72,13 @@ if [ "$ESSENCES" -lt 1 ] || [ "$ESSENCES" -gt 16 ]; then
 fi
 if [ "$CLASSES" -lt 1 ]; then
   echo "mesurer.sh : --classes doit être d'au moins 1 (reçu $CLASSES)." >&2; exit 2
+fi
+if [ -n "$PART_FORET" ]; then
+  if ! python3 -c "import sys; p = float(sys.argv[1]); sys.exit(0 if 0 < p <= 1 else 1)" "$PART_FORET" 2>/dev/null; then
+    echo "mesurer.sh : --part-foret doit être un nombre de 0 (exclu) à 1 (reçu « $PART_FORET »)." >&2; exit 2
+  fi
+  case "$SORTIE" in *foret*) ;; *) echo "mesurer.sh : avec --part-foret, le nom de --sortie doit contenir « foret » (le CSV ne dit pas la part)." >&2; exit 2 ;; esac
+  PCT_FORET=$(python3 -c "import sys; print(f'{100 * float(sys.argv[1]):g}')" "$PART_FORET")
 fi
 if [ "$A_VIDE" -eq 1 ]; then
   TAILLES="4"; FILS="1 4 1 4 1 4"; ANNEES=1
@@ -78,8 +94,17 @@ if [ ! -x /usr/bin/time ]; then
   exit 2
 fi
 
-cargo build --release --locked --quiet --manifest-path simulate/Cargo.toml
-BINAIRE=simulate/target/release/simulate
+# SIMULATE_BIN (mission 093) : un binaire déjà compilé, à la place de la compilation de simulate/ du dépôt (un binaire
+# construit dans une copie du dépôt, quand l'arbre de simulate/ est occupé par un autre travail). Le dire dans le rendu.
+if [ -n "${SIMULATE_BIN:-}" ]; then
+  if [ ! -x "$SIMULATE_BIN" ]; then
+    echo "mesurer.sh : SIMULATE_BIN « $SIMULATE_BIN » n'est pas un exécutable." >&2; exit 2
+  fi
+  BINAIRE="$SIMULATE_BIN"
+else
+  cargo build --release --locked --quiet --manifest-path simulate/Cargo.toml
+  BINAIRE=simulate/target/release/simulate
+fi
 COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo inconnu)"
 mkdir -p "$(dirname "$SORTIE")"
 if [ ! -f "$SORTIE" ]; then
@@ -94,10 +119,16 @@ for n in $TAILLES; do
   if [ "$ESSENCES" -ne 2 ] || [ "$CLASSES" -ne 6 ]; then
     zone="ser_fictive_${n}_s${ESSENCES}_k${CLASSES}"
   fi
+  if [ -n "$PART_FORET" ]; then
+    zone="${zone}_f${PCT_FORET}"
+  fi
   if [ ! -f "data/$zone/cohorts_init.parquet" ]; then
     echo "== génération de la SER fictive N = $n, S = $ESSENCES, K = $CLASSES (data/$zone)"
     python3 tests/m5/ser_fictive.py --n "$n" --graine 1 --essences "$ESSENCES" --classes "$CLASSES" \
       --sortie "data/$zone"
+    if [ -n "$PART_FORET" ]; then
+      python3 bench/m5/zone_foret.py --zone "data/$zone" --n "$n" --part "$PART_FORET"
+    fi
   fi
   for t in $FILS; do
     cfg="data/$zone/config_mesure.yml"
