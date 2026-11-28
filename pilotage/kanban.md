@@ -36,6 +36,11 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [098](missions/098-bac-a-sable-m5b.md) · depuis le cycle 18
+  - Homme : `dev`
+  - Mission : cartes M5b faisables sans données (clés external.*, limite de Gaudio, mentions Q2 et Q3, texte proposé pour BRIEF §7.3)
+  - Moyens : branche claude/youthful-allen-b094t9
+
 - [097](missions/097-compte-dh-arbre-run-json.md) · depuis le cycle 18
   - Homme : `dev`
   - Mission : compte dh_arbre_mis_a_zero dans run.json, recoupé par report (ADR 0008)
