@@ -36,6 +36,11 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [095](missions/095-rapports-hauteur-simulation.md) · depuis le cycle 17
+  - Homme : `dev`
+  - Mission : rapport_hauteur.html et rapport_simulation.html, promis par la spec et non écrits
+  - Moyens : branche claude/youthful-allen-b094t9
+
 - [094](missions/094-fft-chemin-fige.md) · depuis le cycle 17
   - Homme : `dev`
   - Mission : FFT au chemin scalaire sur toutes les machines (avenant ADR 0006), test de non-régression, coût mesuré
