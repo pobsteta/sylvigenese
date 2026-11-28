@@ -36,6 +36,11 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [094](missions/094-fft-chemin-fige.md) · depuis le cycle 17
+  - Homme : `dev`
+  - Mission : FFT au chemin scalaire sur toutes les machines (avenant ADR 0006), test de non-régression, coût mesuré
+  - Moyens : branche claude/youthful-allen-b094t9
+
 - [092](missions/092-mineurs-cycle-17.md) · depuis le cycle 17
   - Homme : `dev`
   - Mission : mineurs des PR 19 et 23 (AZERTY, taille du générique des semis, « sans source » à l'écran, build.rs)

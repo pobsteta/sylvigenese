@@ -176,3 +176,20 @@ par les contrats `cohorts_init`, `sim.cohorts`, `params/regeneration`, `config` 
 Changer K ou w : `config.yml` seul. Changer la forme des classes (option c) : nouveau contrat
 `sim.cohorts`, donc nouvelle ADR. Revenir au niveau massif seul : `simulate.level: massif` n'est pas
 touché.
+
+## Avenant du 28/11/2026 : la FFT prend le même chemin sur toutes les machines
+
+- **Constat (mission 093, `bench/results/M5.md` §8.1).** `rustfft` 6.4.1 choisit à l'exécution AVX+FMA,
+  SSE4.1, NEON ou un code scalaire selon le processeur, y compris par `realfft`. Les trois chemins
+  essayés donnent des octets différents dans `sim/cells` (`seedlings_ha`, `seedling_h_mean`, écart relatif
+  au plus 4e-15 en SER et 1,7e-10 dans le massif) et dans `zeroed_values` de `run.json`. L'identité au bit
+  près ne tenait donc qu'à machine égale.
+- **Décision (orchestrateur, par délégation de Pascal du 28/11/2026).** `rustfft` et `realfft` sont pris
+  sans leurs options par défaut (`default-features = false`) : toutes les machines prennent le code
+  scalaire. Le coût de bout en bout n'est pas distinguable à ces tailles (§8.1). Un test de non-régression
+  compare les empreintes des sorties de la construction du dépôt à celles d'une référence (mission 094).
+- **Ce que ça ne couvre pas.** Les fonctions mathématiques de la bibliothèque système (`exp`, `ln`) peuvent
+  encore différer d'un système à l'autre ; la promesse est « mêmes octets à système égal, quel que soit le
+  processeur x86-64 ou ARM pour la FFT ». À vérifier par la CI sur un autre processeur.
+- **Réversibilité.** Rétablir les options par défaut rend les chemins vectoriels ; les sorties de référence
+  changeraient alors aux derniers chiffres des semis.
