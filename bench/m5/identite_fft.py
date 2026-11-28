@@ -6,7 +6,7 @@ rustfft 6.4.1, src/plan.rs). Ce script lance plusieurs binaires de `simulate`, c
 `rustfft` différentes (la construction est faite à part, dans une copie du dépôt : voir bench/results/M5.md §8), sur
 les mêmes zones fictives en mode cohorts, et compare octet par octet le contenu de `sim/` :
 SHA-256 de chaque fichier ; `run.json` comparé sans les champs qui disent le calcul (fils, durée, mémoire,
-empreinte de la config) et non le résultat. Si des fichiers diffèrent, il mesure l'écart numérique des colonnes
+empreinte de la config, version construite `release`) et non le résultat. Si des fichiers diffèrent, il mesure l'écart numérique des colonnes
 flottantes (écart absolu et relatif maximal, nombre de valeurs différentes).
 
     python3 bench/m5/identite_fft.py --binaire avx=/chemin/simulate_avx --binaire scalaire=/chemin/simulate_scalaire \\
@@ -39,7 +39,7 @@ RACINE = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RACINE / "tests" / "m5"))
 
 CHAMPS_RUN_IGNORES = ("threads", "duration_s", "memory_estimate_bytes", "memory_estimate_max_bytes",
-                      "memory_peak_rss_bytes", "config_sha256")
+                      "memory_peak_rss_bytes", "config_sha256", "release")
 CAS_SER = {"ser40": 40, "ser94": 94, "ser121": 121, "ser200": 200, "ser1000": 1000}
 CAS_DEFAUT = ["massif", *CAS_SER]
 
