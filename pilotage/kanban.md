@@ -6,7 +6,7 @@
 > colonne ; on change ce numéro chaque fois qu'elle change de colonne.
 > **Une carte qui ne bouge pas est souvent la mauvaise nouvelle à dire tout de suite.**
 
-**Dernier cycle :** 17 _(augmenté de 1 à la fin de chaque `/boucle`, même quand elle n'a
+**Dernier cycle :** 18 _(augmenté de 1 à la fin de chaque `/boucle`, même quand elle n'a
 rien lancé. Une carte est immobile quand dernier cycle − N ≥ 2.)_
 
 _Modèle de carte :_
@@ -36,40 +36,15 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [096](missions/096-mineurs-pr24.md) · depuis le cycle 18
+  - Homme : `dev`
+  - Mission : mineurs de la PR 24 (garde de la FFT par cargo tree, processeur de la CI, banc, CSV d'identité)
+  - Moyens : branche claude/youthful-allen-b094t9
+
 - [095](missions/095-rapports-hauteur-simulation.md) · depuis le cycle 17
   - Homme : `dev`
   - Mission : rapport_hauteur.html et rapport_simulation.html, promis par la spec et non écrits
   - Moyens : branche claude/youthful-allen-b094t9
-
-- [094](missions/094-fft-chemin-fige.md) · depuis le cycle 17
-  - Homme : `dev`
-  - Mission : FFT au chemin scalaire sur toutes les machines (avenant ADR 0006), test de non-régression, coût mesuré
-  - Moyens : branche claude/youthful-allen-b094t9
-
-- [092](missions/092-mineurs-cycle-17.md) · depuis le cycle 17
-  - Homme : `dev`
-  - Mission : mineurs des PR 19 et 23 (AZERTY, taille du générique des semis, « sans source » à l'écran, build.rs)
-  - Moyens : branche claude/youthful-allen-b094t9
-
-- [093](missions/093-fft-entre-machines-banc-ser.md) · depuis le cycle 17
-  - Homme : `dev`
-  - Mission : identité de la FFT entre AVX, SSE et scalaire ; banc SER (forêt seule, S × K à N = 2 000)
-  - Moyens : PC de Pascal, copie du dépôt
-
-- [090](missions/090-forme-numero-version.md) · depuis le cycle 17
-  - Homme : `dev`
-  - Mission : numéro des manifestes sans zéro en tête du mois (Cargo, semver), mineurs de 088 et 089, proposition de protection de branche
-  - Moyens : PR pobsteta/sylvigenese#23 ; relue, prête
-
-- [091](missions/091-vue-massif-bac-a-sable.md) · depuis le cycle 17
-  - Homme : `dev`
-  - Mission : cartes M6b du bac à sable faisables sans données réelles (semis, essence sans young, banc 2022, clavier)
-  - Moyens : PR pobsteta/sylvigenese#23, PC de Pascal (Quadro) ; relue, prête
-
-- [089](missions/089-controle-version-pr.md) · depuis le cycle 16
-  - Homme : `dev`
-  - Mission : refuser avant la fusion une PR du produit dont les manifestes ne portent pas la prochaine release ; package.json alignés
-  - Moyens : PR pobsteta/sylvigenese#22 ; relue, prête
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
 - M6b (sur le PC de Pascal : aspect, images par seconde, rendu Compatibility, chemin « calé » sur le massif réel) · depuis le cycle 10
@@ -77,6 +52,36 @@ _Modèle de carte :_
 
 
 ## Terminé
+
+- [094](missions/094-fft-chemin-fige.md) · depuis le cycle 17
+  - Homme : `dev`
+  - Mission : FFT au chemin scalaire sur toutes les machines (avenant ADR 0006), test de non-régression, coût mesuré
+  - Moyens : branche claude/youthful-allen-b094t9
+
+- [093](missions/093-fft-entre-machines-banc-ser.md) · depuis le cycle 17
+  - Homme : `dev`
+  - Mission : identité de la FFT entre AVX, SSE et scalaire ; banc SER (forêt seule, S × K à N = 2 000)
+  - Moyens : PC de Pascal, copie du dépôt
+
+- [092](missions/092-mineurs-cycle-17.md) · depuis le cycle 17
+  - Homme : `dev`
+  - Mission : mineurs des PR 19 et 23 (AZERTY, taille du générique des semis, « sans source » à l'écran, build.rs)
+  - Moyens : branche claude/youthful-allen-b094t9
+
+- [091](missions/091-vue-massif-bac-a-sable.md) · depuis le cycle 17
+  - Homme : `dev`
+  - Mission : cartes M6b du bac à sable faisables sans données réelles (semis, essence sans young, banc 2022, clavier)
+  - Moyens : PR pobsteta/sylvigenese#23, PC de Pascal (Quadro) ; relue, prête
+
+- [090](missions/090-forme-numero-version.md) · depuis le cycle 17
+  - Homme : `dev`
+  - Mission : numéro des manifestes sans zéro en tête du mois (Cargo, semver), mineurs de 088 et 089, proposition de protection de branche
+  - Moyens : PR pobsteta/sylvigenese#23 ; relue, prête
+
+- [089](missions/089-controle-version-pr.md) · depuis le cycle 16
+  - Homme : `dev`
+  - Mission : refuser avant la fusion une PR du produit dont les manifestes ne portent pas la prochaine release ; package.json alignés
+  - Moyens : PR pobsteta/sylvigenese#22 ; relue, prête
 
 - [088](missions/088-mesure-fps-carte-graphique.md) · depuis le cycle 16
   - Homme : `dev`

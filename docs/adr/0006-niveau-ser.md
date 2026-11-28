@@ -186,10 +186,13 @@ touché.
   près ne tenait donc qu'à machine égale.
 - **Décision (orchestrateur, par délégation de Pascal du 28/11/2026).** `rustfft` et `realfft` sont pris
   sans leurs options par défaut (`default-features = false`) : toutes les machines prennent le code
-  scalaire. Le coût de bout en bout n'est pas distinguable à ces tailles (§8.1). Un test de non-régression
-  compare les empreintes des sorties de la construction du dépôt à celles d'une référence (mission 094).
+  scalaire. La FFT seule est plus lente de × 1,03 à × 1,28 (`bench/m5/noyau_fft`, mission 094) ; le
+  coût de bout en bout n'est pas distinguable à ces tailles (§8.1). Un test de non-régression compare
+  les empreintes des sorties de la construction du dépôt à celles d'une référence (mission 094).
 - **Ce que ça ne couvre pas.** Les fonctions mathématiques de la bibliothèque système (`exp`, `ln`) peuvent
   encore différer d'un système à l'autre ; la promesse est « mêmes octets à système égal, quel que soit le
-  processeur x86-64 ou ARM pour la FFT ». À vérifier par la CI sur un autre processeur.
+  processeur x86-64, pour la FFT ». ARM (NEON) n'est pas mesuré : le chemin scalaire y est le même code,
+  c'est une déduction, pas une mesure. La CI (x86-64) passe le test d'identité ; le modèle de son
+  processeur est à écrire dans le journal du job (mission 096).
 - **Réversibilité.** Rétablir les options par défaut rend les chemins vectoriels ; les sorties de référence
   changeraient alors aux derniers chiffres des semis.
