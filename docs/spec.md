@@ -91,6 +91,9 @@
 | `h_pot.tif` | typopeuplement | plafond par famille d'essences. **S'il manque : erreur, code 2.** |
 | `ifn/` (brut) | IFN, données brutes | ajustement de `dynamics` ; coordonnées floutées à environ 700 m |
 | dossier tarif-nemeton | `external.tarif_nemeton_dir` | lu seulement par `import_tarif`. **Jamais copié dans le dépôt.** Sa licence est réservée à Pascal. |
+| annexe A de Niinemets et Valladares 2006 | `external.niinemets_annex_a` (`path`, `sha256`) | échelle de tolérance à l'ombre ; lue seulement par le module de régénération (M5b) qui la demande, par `python/sylvigenese/external.py` : clé, fichier ou empreinte manquants = refus nommé (code 2). **Jamais copiée dans le dépôt** ; licence non dite. Passée en contrôle par la décision de Pascal du 27/11/2026 (forme de TreeMig). |
+| Data Sheet 1 de Suárez-Muñoz et al. 2021 (Frontiers) | `external.frontiers_data_sheet` (`path`, `sha256`) | dispersion, maturité, tolérance pour 10 essences, valeurs d'emprunt ; même lecture et même refus. **Jamais copié dans le dépôt** ; aucune licence dite. |
+| thèse de Gaudio (HAL tel-00587487) | `external.gaudio_these` (`path`, `sha256`) | contrôle de la dimension critique de l'essence 52 (question n° 14) ; même lecture et même refus. **Jamais copiée dans le dépôt** ; seule mention « Autorisation HAL ». |
 
 **Jeu fictif (M0) :**
 - Il a les mêmes formats et les mêmes noms de colonnes que les sources réelles, avec des

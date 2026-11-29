@@ -195,6 +195,15 @@ Sous 7,5 cm de diamètre, pas d'individus : des cohortes par cellule et par esse
 1. Arrivée des graines selon les semenciers voisins.
 2. Installation filtrée par la station (règles de biome).
 3. Croissance et survie : lumière sous couvert × tolérance à l'ombre (indice L d'Ellenberg) × concurrence du sous-bois (fougère aigle, molinie, ronce) × pression du gibier.
+
+   > Mis à jour le 29/11/2026 par l'orchestrateur, par délégation, d'après les décisions de Pascal des
+   > 26 et 27/11/2026 (journal ; « le BRIEF §7.3 sera mis à jour pour le dire ») ; le texte ci-dessus est
+   > gardé. Ombre des semis : forme du calcul de TreeMig (lumière relative de la cellule comparée à un
+   > seuil par essence). Le seuil vient de la tolérance à l'ombre de Niinemets et Valladares (2006),
+   > reportée sur l'échelle de TreeMig par une correspondance ajustée, provisoire et dont l'erreur est
+   > dite ; la source est lue hors dépôt (`external.niinemets_annex_a`), sans recopie. L'indice L
+   > d'Ellenberg sert de contrôle. La concurrence du sous-bois et la pression du gibier ne sont pas encore
+   > simulées : le rapport de simulation le dit, et elles restent à faire.
 4. Passage à la futaie à 7,5 cm, calé sur le recrutement observé par l'IFN.
 
 Pression du gibier et fréquence des fructifications sont des paramètres de scénario (faible, moyenne, forte), pas des constantes. Vérifier ce que le module de régénération de `nemeton` (`regen_engines.R`) peut fournir comme état initial.
