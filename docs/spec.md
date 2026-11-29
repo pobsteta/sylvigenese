@@ -19,7 +19,8 @@
 
 1. Il pose ses entrées (§3) dans `data/<zone>/inputs/`. Pour nemeton, il exporte d'abord ses
    polygones au contrat `nemeton_stands.gpkg`, avec la petite fonction R fournie par
-   `prepare`.
+   `prepare`, `export_nemeton_stands()` (`R/export_nemeton.R`), qui lit les fichiers du projet
+   nemeton sans charger le paquet et refuse (erreur nommée) une UG dont l'essence reste ambiguë.
 2. Il lance `make all ZONE=<zone>`, qui lit `config.yml`. Le massif test se rejoue en moins de
    30 min, avec `dynamics` déjà ajusté et versionné.
 3. Il lit les rapports, en HTML :
@@ -85,7 +86,7 @@
 | `chm.tif` | MNH LiDAR HD IGN, 50 cm | gardé à sa résolution d'origine, il n'entre jamais dans `simulate` |
 | `dtm.tif` | MNT LiDAR HD, ou RGE ALTI | altitude NGF-IGN69 |
 | `lidar_tiles.gpkg` | IGN | une dalle par entité, avec sa date de vol |
-| `forest_mask.gpkg` | définition de la forêt par l'IFN | masque forestier |
+| `forest_mask.gpkg` | définition de la forêt par l'IFN. *Note du 29/11/2026, décision de Pascal : sur une zone nemeton, BD Forêt V2 de l'IGN (définition de la forêt de l'IFN), formations non boisées (LA6) retirées, FF0 gardées ; l'exclusion de la BD Forêt du §4.2 vise l'essence, pas le masque.* | masque forestier |
 | `ser.gpkg` | IGN, sylvoécorégions et alluvions, sous la forme brute | `ser_code`, code de SER tel que publié par l'IGN, **L1 à L5 compris** pour les alluvions. C'est `prepare` qui produit la SER sous-jacente (`ser.tif` et sa table : `ser_code` jamais L1 à L5, `alluvium_code` ∈ {L1 … L5} ou NULL ; une valeur de `ser.tif` par couple distinct, de sorte que chaque cellule garde son origine), §7 |
 | `station_gradients.tif`, `station_type.tif`, `fertilite.csv` | sylvostation | `trophic`, `hydric`, `bioclim` (Tichý 2023) ; type de station ; H0 à 50 ans par essence et par type |
 | `h_pot.tif` | typopeuplement | plafond par famille d'essences. **S'il manque : erreur, code 2.** |

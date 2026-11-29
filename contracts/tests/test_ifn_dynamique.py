@@ -41,7 +41,8 @@ def test_conform_files(tmp_path, capsys):
 
 # (colonne, valeur fautive, mot attendu dans le message)
 FAULTY_PLACETTE = [
-    ("VISITE", 3, "VISITE"), ("VISITE", "", "VISITE"), ("DATEPOINT", "2015-03-10", "DATEPOINT"),
+    ("VISITE", 3, "VISITE"), ("VISITE", "", "VISITE"), ("DATEPOINT", "2015/03/10", "DATEPOINT"),
+    ("DATEPOINT", "10-03-2015", "DATEPOINT"), ("DATEPOINT", "2015-3-10", "DATEPOINT"), ("INSTP5", "X", "INSTP5"),
     ("NINCID", 6, "NINCID"), ("INCID", 5, "INCID"), ("DEF5", 6, "DEF5"), ("INSTP5", 2, "INSTP5"),
     ("CAMPAGNE", "", "CAMPAGNE"),
 ]
@@ -63,6 +64,47 @@ FAULTY_ARBRE = [
 def test_faulty_arbre_column(tmp_path, capsys, column, value, word):
     code, out = run(capsys, ["ifn_arbre", str(arbre(tmp_path, **{column: value}))])
     assert code == 3 and word in out
+
+
+# Export réel de l'IGN (export_dataifn_2005_2025, mission 102 ; docs/referentiels/ifn-dynamique.md §11)
+
+def test_datepoint_accepts_the_iso_form_of_the_real_export(tmp_path, capsys):
+    assert run(capsys, ["ifn_placette", str(placette(tmp_path, DATEPOINT="2005-06-29"))])[0] == 0
+    assert run(capsys, ["ifn_placette", str(placette(tmp_path, DATEPOINT="29/06/2005"))])[0] == 0
+
+
+def test_datepoint_impossible_date_passes_the_pattern_and_is_refused_by_prepare(tmp_path, capsys):
+    """Le contrat ne contrôle que la forme ; 31/02 et 2015-02-30 sont refusés par prepare
+    (code 2, testthat « DATEPOINT en AAAA-MM-JJ »)."""
+    assert run(capsys, ["ifn_placette", str(placette(tmp_path, DATEPOINT="2015-02-30"))])[0] == 0
+
+
+def test_instp5_letters_of_the_real_export_are_admitted(tmp_path, capsys):
+    for value in ("0", "1", "P", "S", ""):
+        assert run(capsys, ["ifn_placette", str(placette(tmp_path, INSTP5=value))])[0] == 0, value
+
+
+def test_arbre_second_visit_line_without_espar_is_conform(tmp_path, capsys):
+    """Ligne de 2e visite de l'export réel : ESPAR et VEGET vides, VEGET5 renseigné."""
+    path = arbre(tmp_path, ESPAR="", VEGET="", VEGET5="0")
+    assert run(capsys, ["ifn_arbre", str(path)])[0] == 0
+
+
+def test_arbre_dead_tree_of_2005_without_espar_is_conform(tmp_path, capsys):
+    """Arbre mort de 2005 sans essence relevée ni C13 (8 168 lignes de Couchey)."""
+    path = arbre(tmp_path, CAMPAGNE=2005, ESPAR="", VEGET="5", C13="", IR5="", HTOT="", V="")
+    assert run(capsys, ["ifn_arbre", str(path)])[0] == 0
+
+
+def test_arbre_non_empty_invalid_espar_is_still_refused(tmp_path, capsys):
+    for value in ("9", "x", "123456"):
+        code, out = run(capsys, ["ifn_arbre", str(arbre(tmp_path, ESPAR=value))])
+        assert code == 3 and "ESPAR" in out, value
+
+
+def test_arbre_veget_z_vif_accidente_is_admitted(tmp_path, capsys):
+    """Z = vif accidenté (DOM8, metadonnees.csv l. 6199) : 2 770 lignes de 2005 et 2006."""
+    assert run(capsys, ["ifn_arbre", str(arbre(tmp_path, CAMPAGNE=2005, VEGET="Z"))])[0] == 0
 
 
 def test_empty_optional_cells_are_conform(tmp_path, capsys):

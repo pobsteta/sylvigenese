@@ -180,6 +180,28 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
   incident_nature <- opt_int("NINCID", 0L, 5L, "incident des 5 ans avant la 1re visite, depuis 2015")
   incident_intensity <- opt_int("INCID", 0L, 4L, "intensité de l'incident, depuis 2009")
   clearing_5y <- opt_int("DEF5", 0L, 5L, "défrichement entre les deux visites, depuis 2017")
+  # INSTP5 selon la période (metadonnees.csv de l'archive IGN : unité INSTP5 l. 278, 2015-2023, 0 pas
+  # de travaux, P plantation, S semis, l. 5228-5230 ; unité INSTP52 l. 279, 2024-, 0 pas de travaux,
+  # 1 plantation ou semis, l. 5231-5232) : P, S et 1 = installation de peuplement (1), 0 = non (0).
+  # P et S hors de 2015-2023 sont hors modalités : mis à vide et comptés.
+  if ("INSTP5" %in% names(plots_raw)) {
+    v5 <- trimws(plots_raw$INSTP5)
+    camp5 <- .ifn_campaign(plots_raw$CAMPAGNE, "PLACETTE.csv CAMPAGNE")
+    ps_ok <- v5 %in% c("P", "S") & camp5 >= 2015 & camp5 <= 2023
+    ps_bad <- v5 %in% c("P", "S") & !ps_ok
+    if (any(ps_ok)) {
+      tab5 <- table(v5[ps_ok])
+      add("IFN : placettes", sprintf(
+        "INSTP5 : %d placette(s) à installation de peuplement codée en lettre (%s ; 2015-2023, metadonnees.csv l. 5229-5230) : planting_5y = 1",
+        sum(ps_ok), paste(sprintf("%s %d", c(P = "P plantation", S = "S semis")[names(tab5)], as.integer(tab5)), collapse = ", ")))
+    }
+    if (any(ps_bad)) {
+      add("IFN : placettes", sprintf(
+        "INSTP5 : %d lettre(s) P ou S hors de 2015-2023 (période où l'export les définit) : planting_5y mis à vide (NA)", sum(ps_bad)))
+    }
+    plots_raw$INSTP5[ps_ok] <- "1"
+    plots_raw$INSTP5[ps_bad] <- ""
+  }
   planting_5y <- opt_int("INSTP5", 0L, 1L, "installation de peuplement entre les deux visites, depuis 2015")
   if ("PRELEV5" %in% names(plots_raw)) {
     harvest_5y <- trimws(plots_raw$PRELEV5)
@@ -201,17 +223,27 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
       "colonne PRELEV5 absente de PLACETTE.csv : harvest_5y vide (NA) ; un prélèvement entre les",
       "deux visites ne peut pas être détecté par cette colonne"))
   }
-  # DATEPOINT : JJ/MM/AAAA -> AAAA-MM-JJ ; absente ou vide : vide et dit, jamais complétée ;
-  # impossible (31/02) ou illisible : entrée refusée (code 2).
+  # DATEPOINT : JJ/MM/AAAA (documentation de l'IGN) ou AAAA-MM-JJ (export réel) -> AAAA-MM-JJ ;
+  # absente ou vide : vide et dit, jamais complétée ; impossible (31/02) ou d'une autre forme :
+  # entrée refusée (code 2). Une colonne qui mêle les deux écritures est lue et dite.
   date_point <- rep(NA_character_, n_plots)
   if ("DATEPOINT" %in% names(plots_raw)) {
     raw_d <- trimws(plots_raw$DATEPOINT)
-    parsed <- as.Date(ifelse(raw_d == "", NA_character_, raw_d), format = "%d/%m/%Y")
+    is_fr <- grepl("^[0-9]{2}/[0-9]{2}/[0-9]{4}$", raw_d)
+    is_iso <- grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", raw_d)
+    parsed <- as.Date(rep(NA_character_, n_plots))
+    parsed[is_fr] <- as.Date(raw_d[is_fr], format = "%d/%m/%Y")
+    parsed[is_iso] <- as.Date(raw_d[is_iso], format = "%Y-%m-%d")
     bad_d <- raw_d != "" & is.na(parsed)
     if (any(bad_d)) {
       stop(sprintf(
-        "PLACETTE.csv : %d DATEPOINT impossible(s) ou illisible(s) (attendu une date réelle JJ/MM/AAAA), ex. « %s » : entrée refusée, aucune date n'est devinée",
+        "PLACETTE.csv : %d DATEPOINT impossible(s) ou illisible(s) (attendu une date réelle JJ/MM/AAAA ou AAAA-MM-JJ), ex. « %s » : entrée refusée, aucune date n'est devinée",
         sum(bad_d), raw_d[bad_d][1]), call. = FALSE)
+    }
+    if (any(is_fr) && any(is_iso)) {
+      add("IFN : placettes", sprintf(
+        "DATEPOINT de formats mêlés : %d en JJ/MM/AAAA et %d en AAAA-MM-JJ, toutes lues et ramenées à AAAA-MM-JJ",
+        sum(is_fr), sum(is_iso)))
     }
     date_point <- format(parsed, "%Y-%m-%d")
   } else {
@@ -316,10 +348,6 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
   t_visit <- plots$visit[match(paste(trees_raw$IDP, t_camp), plot_keys)]
   is_v2 <- t_visit == 2L
   c13 <- .ifn_num(trees_raw$C13, "ARBRE.csv C13")
-  if (any(!grepl("^[0-9]{2}[A-Z0-9]{0,3}$", trees_raw$ESPAR))) {
-    stop(sprintf("ARBRE.csv : code ESPAR invalide (ex. « %s »)",
-                 trees_raw$ESPAR[!grepl("^[0-9]{2}[A-Z0-9]{0,3}$", trees_raw$ESPAR)][1]), call. = FALSE)
-  }
   h_present <- "HTOT" %in% names(trees_raw)
   h <- if (h_present) .ifn_num(trees_raw$HTOT, "ARBRE.csv HTOT") else rep(NA_real_, nrow(trees_raw))
   if (any(!is.na(c13) & c13 > IFN_C13_MAX_M)) {
@@ -328,20 +356,7 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
       "ARBRE.csv : C13 de %s ou plus (ex. %s) : C13 est attendu en mètres (0,235 à 2,6 m dans l'export), pas en millimètres",
       fr_num(IFN_C13_MAX_M), fr_num(max(c13, na.rm = TRUE))), call. = FALSE)
   }
-  radius <- ifn_circle_radius_m(c13)
-  # 1re visite : arbre non recensable ou sans C13 écarté et dit. 2e visite : toute ligne est gardée
-  # (arbre coupé ou non retrouvé sans C13, arbre remesuré sous le seuil) ; d130 et weight_ha vides.
-  kept <- is_v2 | !is.na(radius)
-  n_na <- sum(!is_v2 & is.na(c13))
-  n_below <- sum(!is_v2 & !is.na(c13) & c13 < IFN_C13_MIN_M)
-  if (n_na > 0L) {
-    add("IFN : arbres", sprintf("%d arbre(s) de 1re visite écarté(s) : C13 manquant", n_na))
-  }
-  if (n_below > 0L) {
-    add("IFN : arbres", sprintf(
-      "%d arbre(s) de 1re visite écarté(s) : C13 sous le seuil de recensabilité de %s m (IMOT 2025 p. 61)",
-      n_below, fr_num(IFN_C13_MIN_M)))
-  }
+  # Numéro d'arbre A d'abord : le rattachement d'une ligne de 2e visite à sa 1re visite en dépend.
   made_up_id <- !"A" %in% names(trees_raw)
   if (made_up_id) {
     if (any(is_v2)) {
@@ -358,6 +373,81 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
       stop("ARBRE.csv : numéro d'arbre A manquant ou non entier positif", call. = FALSE)
     }
     tree_ids <- as.character(as.integer(a_num))
+  }
+
+  # ESPAR : un code renseigné doit être valide (refus sinon). Un ESPAR vide n'est complété que
+  # dans le cas établi sur l'export réel (ifn-dynamique.md §11) : une ligne de 2e visite, dont
+  # l'export ne répète pas l'essence (ARBRE p. 1), reprend celle de la ligne de 1re visite de même
+  # (IDP, A) cinq campagnes plus tôt. Tout autre ESPAR vide est compté, dit, et la ligne est
+  # écartée : aucune essence n'est jamais devinée. Une recrue (2e visite sans 1re) garde le sien.
+  esp_raw <- trimws(trees_raw$ESPAR)
+  esp_empty <- esp_raw == ""
+  bad_code <- !esp_empty & !grepl("^[0-9]{2}[A-Z0-9]{0,3}$", esp_raw)
+  if (any(bad_code)) {
+    stop(sprintf("ARBRE.csv : code ESPAR invalide (ex. « %s »)", esp_raw[bad_code][1]), call. = FALSE)
+  }
+  species <- esp_raw
+  species[esp_empty] <- NA_character_
+  need <- which(esp_empty & is_v2)
+  if (length(need)) {
+    id_key <- paste(trees_raw$IDP, tree_ids, sep = "\t")
+    v1_idx <- which(!is_v2)
+    m1 <- v1_idx[match(paste(id_key[need], t_camp[need] - 5L), paste(id_key[v1_idx], t_camp[v1_idx]))]
+    sp1 <- species[m1]
+    fill <- !is.na(sp1)
+    species[need[fill]] <- sp1[fill]
+    n_unpaired <- sum(is.na(m1))
+    n_first_empty <- sum(!is.na(m1) & is.na(sp1))
+    if (any(fill)) {
+      add("IFN : arbres", sprintf(
+        "%d ligne(s) de 2e visite sans ESPAR (VEGET vide, VEGET5 renseigné) : essence reprise de la ligne de 1re visite de même (IDP, A), cinq campagnes plus tôt ; l'export ne la répète pas sur la 2e visite",
+        sum(fill)))
+    }
+    if (n_unpaired > 0L) {
+      add("IFN : arbres", sprintf(
+        "%d ligne(s) de 2e visite sans ESPAR et sans ligne de 1re visite appariée : écartées de l'ajustement, essence jamais devinée",
+        n_unpaired))
+    }
+    if (n_first_empty > 0L) {
+      add("IFN : arbres", sprintf(
+        "%d ligne(s) de 2e visite sans ESPAR dont la ligne de 1re visite appariée n'a pas d'ESPAR non plus : écartées de l'ajustement, essence jamais devinée",
+        n_first_empty))
+    }
+  }
+  # Seul cas établi en 1re visite : l'arbre mort non mesuré de 2005 (sans C13). Un arbre de 1re
+  # visite mesuré (C13 renseigné) sans essence est une entrée corrompue : refusée, pas écartée.
+  v1_measured_no_species <- esp_empty & !is_v2 & !is.na(c13)
+  if (any(v1_measured_no_species)) {
+    stop(sprintf(
+      "ARBRE.csv : %d arbre(s) de 1re visite mesuré(s) (C13 renseigné) sans ESPAR (ex. IDP %s, A %s) : entrée refusée, aucune essence n'est devinée (seul un arbre mort non mesuré, sans C13, a un ESPAR vide en 1re visite)",
+      sum(v1_measured_no_species), trees_raw$IDP[v1_measured_no_species][1],
+      tree_ids[v1_measured_no_species][1]), call. = FALSE)
+  }
+  n_v1_empty <- sum(esp_empty & !is_v2)
+  if (n_v1_empty > 0L) {
+    veg_raw <- if ("VEGET" %in% names(trees_raw)) trimws(trees_raw$VEGET) else rep("", nrow(trees_raw))
+    tab_v <- table(ifelse(veg_raw[esp_empty & !is_v2] == "", "vide", veg_raw[esp_empty & !is_v2]))
+    add("IFN : arbres", sprintf(
+      "%d ligne(s) de 1re visite sans ESPAR (VEGET : %s ; %d sans C13) : essence non relevée, écartées de l'ajustement, essence jamais devinée",
+      n_v1_empty, paste(sprintf("%s %d", names(tab_v), as.integer(tab_v)), collapse = ", "),
+      sum(is.na(c13[esp_empty & !is_v2]))))
+  }
+  has_species <- !is.na(species)
+
+  radius <- ifn_circle_radius_m(c13)
+  # 1re visite : arbre sans essence, non recensable ou sans C13 écarté et dit. 2e visite : toute
+  # ligne dotée d'une essence est gardée (arbre coupé ou non retrouvé sans C13, arbre remesuré
+  # sous le seuil) ; d130 et weight_ha vides.
+  kept <- has_species & (is_v2 | !is.na(radius))
+  n_na <- sum(!is_v2 & has_species & is.na(c13))
+  n_below <- sum(!is_v2 & has_species & !is.na(c13) & c13 < IFN_C13_MIN_M)
+  if (n_na > 0L) {
+    add("IFN : arbres", sprintf("%d arbre(s) de 1re visite écarté(s) : C13 manquant", n_na))
+  }
+  if (n_below > 0L) {
+    add("IFN : arbres", sprintf(
+      "%d arbre(s) de 1re visite écarté(s) : C13 sous le seuil de recensabilité de %s m (IMOT 2025 p. 61)",
+      n_below, fr_num(IFN_C13_MIN_M)))
   }
   h_null <- !is.na(h) & h <= 0
   if (!h_present) {
@@ -381,10 +471,22 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
     add("IFN : arbres", "colonne VEGET absente de ARBRE.csv : veg_state vide (NA) ; dynamics ne peut pas isoler les arbres vivants à la 1re visite")
     veg <- rep(NA_character_, nrow(trees_raw))
   } else {
-    if (any(!is_v2 & is.na(veg))) {
+    if (any(kept & !is_v2 & is.na(veg))) {
       add("IFN : arbres", sprintf("%d arbre(s) de 1re visite sans VEGET (vide) : état à la 1re visite inconnu",
-                                  sum(!is_v2 & is.na(veg))))
+                                  sum(kept & !is_v2 & is.na(veg))))
     }
+    # Z : modalité de DOM8 (2005-2006), « Vif accidenté : arbre sur pied accidenté (penché, couché,
+    # cassé ou tordu), non annelé et apte à survivre un an au moins » (metadonnees.csv l. 411 et
+    # 6199) : un arbre vivant. Le contrat de sortie n'a pas de catégorie « vivant accidenté » :
+    # veg_state = 0 (vivant), compté et dit ; l'information « accidenté » n'est pas gardée.
+    is_z <- !is.na(veg) & veg == "Z"
+    if (any(is_z & kept)) {
+      tab_z <- table(t_camp[is_z & kept])
+      add("IFN : arbres", sprintf(
+        "%d ligne(s) avec VEGET = Z (campagne %s) : vif accidenté, arbre vivant (DOM8, metadonnees.csv l. 6199) ; veg_state = 0 (vivant), l'accident n'est pas conservé",
+        sum(is_z & kept), paste(sprintf("%s : %d", names(tab_z), as.integer(tab_z)), collapse = ", ")))
+    }
+    veg[is_z] <- "0"
     bad_v <- rep(FALSE, length(veg))
     for (cp in unique(t_camp[!is.na(veg)])) {
       ok_codes <- IFN_VEGET_CODES(cp)
@@ -496,7 +598,7 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
     plot_id = trees_raw$IDP,
     campaign = t_camp,
     tree_id = as.character(tree_ids),
-    species = trees_raw$ESPAR,
+    species = species,
     d130 = ifn_d130_cm(c13),
     h = ifelse(!is.na(h) & h > 0, h, NA_real_),
     weight_ha = w,

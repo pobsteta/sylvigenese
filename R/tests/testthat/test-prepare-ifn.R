@@ -428,3 +428,100 @@ test_that("V écrit en Parquet (float64, facultative au contrat) et relu", {
   expect_equal(sum(!is.na(t$stem_volume_m3)), sum(!is.na(res$trees$stem_volume_m3)))
   expect_false(any(grepl("[.]tif$", list.files(zone, recursive = TRUE))))
 })
+
+# ---- Export réel de l'IGN (mission 102, ifn-dynamique.md §11) : dates ISO, 2e visite sans ESPAR
+
+test_that("DATEPOINT en AAAA-MM-JJ (export réel) est lu, une date impossible reste refusée", {
+  m <- mini()
+  r <- ifn_tables(transform(m$p, DATEPOINT = c("2015-03-10", "2020-06-20")), m$a, m$f)
+  expect_equal(r$plots$date_point, c("2015-03-10", "2020-06-20"))
+  expect_false(any(grepl("formats mêlés", r$report$text)))
+  for (d in c("2015-02-30", "2015-13-01", "2015-3-1", "10-03-2015")) {
+    expect_error(ifn_tables(transform(m$p, DATEPOINT = c(d, "2020-06-20")), m$a, m$f),
+                 "DATEPOINT impossible")
+  }
+})
+
+test_that("une colonne DATEPOINT aux formats mêlés est lue et dite", {
+  m <- mini()
+  r <- ifn_tables(transform(m$p, DATEPOINT = c("10/03/2015", "2020-06-20")), m$a, m$f)
+  expect_equal(r$plots$date_point, c("2015-03-10", "2020-06-20"))
+  expect_true(any(grepl("DATEPOINT de formats mêlés : 1 en JJ/MM/AAAA et 1 en AAAA-MM-JJ", r$report$text)))
+})
+
+test_that("ligne de 2e visite sans ESPAR : l'essence est reprise de la 1re visite appariée", {
+  m <- mini()
+  # arbres 1 et 2 de 2015 en 25M et 09 : les lignes de 2020 (VEGET vide, VEGET5 renseigné) sont vides
+  a <- transform(m$a, ESPAR = c("25M", "09", "", "", "09"))
+  r <- ifn_tables(m$p, a, m$f)
+  t2 <- r$trees[r$trees$campaign == 2020L, ]
+  expect_equal(t2$tree_id, c("1", "2", "3"))
+  expect_equal(t2$species, c("25M", "09", "09"))            # 3 : recrue, garde son ESPAR
+  expect_equal(nrow(r$trees), 5)
+  expect_true(any(grepl("2 ligne.*2e visite sans ESPAR.*essence reprise de la ligne de 1re visite", r$report$text)))
+  expect_false(any(grepl("écartées de l'ajustement", r$report$text)))
+  # aucun ESPAR n'est resté vide ni inventé
+  expect_false(anyNA(r$trees$species))
+  expect_true(all(grepl("^[0-9]{2}[A-Z0-9]{0,3}$", r$trees$species)))
+})
+
+test_that("ESPAR vide sans appariement : écarté, compté et dit, jamais complété", {
+  m <- mini()
+  # (a) 2e visite dont l'arbre n'existe pas en 1re visite (A = 9) et sans ESPAR
+  a <- rbind(m$a, data.frame(CAMPAGNE = "2020", IDP = "1", ESPAR = "", C13 = "0.600", A = "9",
+                             VEGET = "", VEGET5 = "0", IR5 = "", W = "", stringsAsFactors = FALSE))
+  r <- ifn_tables(m$p, a, m$f)
+  expect_equal(nrow(r$trees), 5)                            # la ligne A = 9 est écartée
+  expect_false("9" %in% r$trees$tree_id)
+  expect_true(any(grepl("1 ligne.*2e visite sans ESPAR et sans ligne de 1re visite appariée.*jamais devinée", r$report$text)))
+  # (b) apparié à une autre campagne que la 1re + 5 : pas apparié
+  a2 <- transform(m$a, ESPAR = c("09", "09", "", "09", "09"), CAMPAGNE = c("2014", "2015", "2020", "2020", "2020"))
+  p2 <- rbind(m$p[1, ], transform(m$p[1, ], CAMPAGNE = "2014", DATEPOINT = "10/03/2014"), m$p[2, ])
+  r2 <- ifn_tables(p2, a2, m$f)
+  expect_true(any(grepl("1 ligne.*2e visite sans ESPAR et sans ligne de 1re visite appariée", r2$report$text)))
+  # (c) 2e visite appariée, mais la 1re visite n'a pas d'ESPAR non plus
+  a3 <- transform(m$a, ESPAR = c("", "09", "", "", "09"), C13 = c("", "0.900", "0.850", "", "0.240"),
+                  VEGET = c("5", "0", "", "", ""))
+  r3 <- ifn_tables(m$p, a3, m$f)
+  expect_true(any(grepl("1re visite appariée n'a pas d'ESPAR non plus", r3$report$text)))
+  expect_false(any(is.na(r3$trees$species)))
+  # (d) 1re visite sans ESPAR (arbre mort de 2005 non identifié, sans C13) : écarté et dit
+  a4 <- transform(m$a, ESPAR = c("", "09", "09", "09", "09"), C13 = c("", "0.900", "0.850", "", "0.240"),
+                  VEGET = c("5", "0", "", "", ""))
+  r4 <- ifn_tables(m$p, a4, m$f)
+  expect_true(any(grepl("1 ligne.*1re visite sans ESPAR \\(VEGET : 5 1 ; 1 sans C13\\)", r4$report$text)))
+  expect_false(any(grepl("C13 manquant", r4$report$text)))   # compté une fois, au titre de l'ESPAR
+  expect_equal(sum(r4$trees$campaign == 2015L), 1)
+  # (e) 1re visite MESURÉE (C13 renseigné) sans ESPAR : entrée corrompue, refusée (code 2)
+  expect_error(ifn_tables(m$p, transform(m$a, ESPAR = c("", "09", "09", "09", "09")), m$f),
+               "1re visite mesur.*sans ESPAR")
+  # un code renseigné mais invalide reste refusé
+  expect_error(ifn_tables(m$p, transform(m$a, ESPAR = c("09", "0", "", "", "09")), m$f), "ESPAR invalide")
+})
+
+test_that("VEGET = Z (DOM8, 2005-2006) : vif accidenté, compté comme vivant", {
+  m <- mini()
+  p <- transform(m$p, CAMPAGNE = c("2005", "2010"))
+  a <- transform(m$a, CAMPAGNE = c("2005", "2005", "2010", "2010", "2010"), VEGET = c("Z", "0", "", "", ""))
+  r <- ifn_tables(p, a, transform(m$f, CAMPAGNE = "2005"))
+  expect_equal(r$trees$veg_state[1:2], c("0", "0"))
+  expect_true(any(grepl("1 ligne.*VEGET = Z \\(campagne 2005 : 1\\).*vif accident.*veg_state = 0", r$report$text)))
+})
+
+test_that("INSTP5 selon la période : P, S (2015-2023) et 1 = installation ; 0 = non", {
+  m <- mini()
+  r <- ifn_tables(transform(m$p, INSTP5 = c("P", "S")), m$a, m$f)   # 2015 et 2020
+  expect_equal(r$plots$planting_5y, c(1L, 1L))
+  expect_true(any(grepl("INSTP5 : 2 placette.*P plantation 1, S semis 1.*planting_5y = 1", r$report$text)))
+  r0 <- ifn_tables(transform(m$p, INSTP5 = c("0", "0")), m$a, m$f)
+  expect_equal(r0$plots$planting_5y, c(0L, 0L))
+  r1 <- ifn_tables(transform(m$p, INSTP5 = c("", "1")), m$a, m$f)
+  expect_equal(r1$plots$planting_5y, c(NA, 1L))
+  # 2024 et après (INSTP52) : 0 et 1 ; une lettre y est hors modalités, mise à vide et comptée
+  p24 <- transform(m$p, CAMPAGNE = c("2019", "2024"), INSTP5 = c("0", "P"))
+  a24 <- transform(m$a, CAMPAGNE = c("2019", "2019", "2024", "2024", "2024"))
+  r24 <- ifn_tables(p24, a24, transform(m$f, CAMPAGNE = "2019"))
+  expect_equal(r24$plots$planting_5y, c(0L, NA))
+  expect_true(any(grepl("1 lettre.*P ou S hors de 2015-2023", r24$report$text)))
+  expect_error(ifn_tables(transform(m$p, INSTP5 = c("", "X")), m$a, m$f), "valeur non num")
+})
