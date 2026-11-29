@@ -7,13 +7,13 @@ téléchargé ; le projet nemeton, sylvostation et tarif-nemeton ne sont lus qu'
 
 ## Relancer sur une autre zone nemeton
 
-Depuis la racine du dépôt, avec R (`sf`, `terra`, `jsonlite`, `arrow`) et le validateur des contrats
+Depuis la racine du dépôt, avec R (`sf`, `terra`, `jsonlite`, `arrow`, et `lidR` pour `lire_dates_vol.R` seul) et le validateur des contrats
 (Python, `contracts/requirements.txt`) :
 
 ```
 Rscript tools/zones/assembler_zone_nemeton.R \
   --zone <nom> \
-  --nemeton-project ~/.local/share/nemeton/projects/<id> \
+  --nemeton-project <dossier des projets nemeton>/<id> \
   --ser-zip <sylvostation>/data/cache/ser_l93.zip \
   --ifn-dir <sylvostation>/data/cache/ifn \
   --tarif-nemeton-dir <tarif-nemeton> \

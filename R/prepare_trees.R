@@ -46,8 +46,8 @@
 # les sommets).
 #
 # ÉCARTS avec tarif-nemeton, tous dits au rapport :
-#  - lidR n'est pas installable ici (r-universe injoignable, constaté le 24/11/2026) : la détection
-#    et la croissance de région sont écrites avec terra et R de base ;
+#  - lidR n'était pas installable ici le 24/11/2026 (r-universe injoignable) ; il l'est depuis (constaté le
+#    29/11/2026), mais la détection et la croissance de région restent écrites avec terra et R de base ;
 #  - tarif-nemeton ramène à 0 les valeurs négatives du MNH avant tout (code/etage_b_arbres_lidar.R
 #    l.16 : `chm[chm < 0] <- 0`) ; ici le MNH est lu tel quel, sans correction : une valeur négative
 #    n'est jamais un sommet (hmin = 5 m) mais entre dans la médiane 3 x 3 à sa valeur, non à 0 ;

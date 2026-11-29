@@ -517,6 +517,7 @@ test_that("INSTP5 selon la période : P, S (2015-2023) et 1 = installation ; 0 =
   expect_equal(r0$plots$planting_5y, c(0L, 0L))
   r1 <- ifn_tables(transform(m$p, INSTP5 = c("", "1")), m$a, m$f)
   expect_equal(r1$plots$planting_5y, c(NA, 1L))
+  expect_true(any(grepl("1 valeur.*1 avant 2024, hors modalité de sa période", r1$report$text)))  # 2020
   # 2024 et après (INSTP52) : 0 et 1 ; une lettre y est hors modalités, mise à vide et comptée
   p24 <- transform(m$p, CAMPAGNE = c("2019", "2024"), INSTP5 = c("0", "P"))
   a24 <- transform(m$a, CAMPAGNE = c("2019", "2019", "2024", "2024", "2024"))

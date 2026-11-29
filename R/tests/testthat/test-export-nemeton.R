@@ -243,7 +243,7 @@ test_that("groupe résolu par la règle de nemeton dans la SER de l'UG ; génér
   s <- lire_sortie(out); s <- s[order(s$stand_id), ]
   expect_identical(s$stand_id, c("ug_a", "ug_b", "ug_c"))            # ug_d, « Feuillus », n'est pas écrite
   expect_identical(s$species_espar, c("09", "52", "03"))             # SER C20 : 03 (30) l'emporte sur 02 (10)
-  expect_identical(s$source, c("bdforet_v2", "bdforet_v2", "bdforet_v2+regle_nemeton"))
+  expect_identical(s$source, c("bdforet_v2", "bdforet_v2", "bdforet_v2+regle_nemeton_ser"))
   ec <- utils::read.csv(file.path(dirname(out), "nemeton_stands_ecartees.csv"), colClasses = "character")
   expect_identical(ec$ug_id, "ug_d")
   expect_identical(ec$libelle_bdforet, "Feuillus")
@@ -255,9 +255,16 @@ test_that("la règle de nemeton retombe sur la GRECO puis sur la France, comme n
   d <- projet_synthetique(); poser_ser(d, c("C20", "C20", "X99", "C20"))   # X99 : pas de volume en SER, GRECO A
   s <- lire_sortie(exporter(d, nemeton_extdata = ext, generic = "exclude")); s <- s[order(s$stand_id), ]
   expect_identical(s$species_espar[s$stand_id == "ug_c"], "02")            # GRECO A : 02 (40) > 03 (5)
+  expect_identical(s$source[s$stand_id == "ug_c"], "bdforet_v2+regle_nemeton_greco")
   d2 <- projet_synthetique()                                               # aucune SER dans le projet : France
-  s2 <- lire_sortie(exporter(d2, nemeton_extdata = ext, generic = "exclude"))
+  out2 <- exporter(d2, nemeton_extdata = ext, generic = "exclude")
+  msgs <- testthat::capture_messages(withr_dir(racine_exp, export_nemeton_stands(d2, tempfile(fileext = ".gpkg"),
+                                                nemeton_extdata = ext, generic = "exclude")))
+  expect_match(paste(msgs, collapse = ""), "SER inconnue pour 1 UG")         # la fonction le dit
+  expect_match(paste(msgs, collapse = ""), "niveau qui a tranché : 1 france")
+  s2 <- lire_sortie(out2)
   expect_identical(s2$species_espar[s2$stand_id == "ug_c"], "03")          # France : 03 (2) > 02 (1)
+  expect_identical(s2$source[s2$stand_id == "ug_c"], "bdforet_v2+regle_nemeton_france")
 })
 
 test_that("sans l'option, le générique reste refusé ; sans les fichiers de nemeton, le groupe aussi", {
@@ -285,4 +292,31 @@ test_that("species_choice garde la priorité sur la règle de nemeton et sur l'e
   expect_identical(s$stand_id, c("ug_a", "ug_b", "ug_c", "ug_d"))          # ug_d choisie : pas écartée
   expect_identical(s$species_espar, c("09", "52", "02", "09"))
   expect_identical(s$source[3:4], c("bdforet_v2+choix", "bdforet_v2+choix"))
+})
+
+test_that("libellé dominant : le plus grand FRAGMENT d'intersection, comme nemeton (utils.R l. 1258-1264), pas la somme par libellé", {
+  # UG de 100 m x 100 m : deux fragments « Hêtre » de 30 m x 100 m (somme 6000 m2) et un fragment « Pin sylvestre »
+  # de 40 m x 100 m (4000 m2). Par la somme, ce serait Hêtre ; par le plus grand fragment (nemeton), Pin sylvestre.
+  ug <- sf::st_sf(ug_id = "u", geometry = sf::st_sfc(rect(0, 0, 100, 100), crs = 2154))
+  bd <- sf::st_sf(essence = c("H\u00eatre", "Pin sylvestre", "H\u00eatre"),
+                  geometry = sf::st_sfc(rect(0, 0, 30, 100), rect(30, 0, 70, 100), rect(70, 0, 100, 100), crs = 2154))
+  d <- dominant_bdforet_label(ug, bd)
+  expect_identical(d$label, "Pin sylvestre")
+  expect_equal(d$share, 0.4, tolerance = 1e-6)
+  # aucune BD Forêt sur l'UG : libellé NA
+  loin <- sf::st_sf(essence = "H\u00eatre", geometry = sf::st_sfc(rect(500, 500, 600, 600), crs = 2154))
+  expect_true(is.na(dominant_bdforet_label(ug, loin)$label))
+})
+
+test_that("NEMETON_BDFORET_ESPAR est la table de nemeton (comparée au fichier si SYLVIGENESE_NEMETON_EXTDATA le donne)", {
+  dir <- Sys.getenv("SYLVIGENESE_NEMETON_EXTDATA", unset = "")
+  f <- file.path(dir, "bdforet_essence_espar.csv")
+  if (!nzchar(dir) || !file.exists(f)) {
+    skip("SYLVIGENESE_NEMETON_EXTDATA non donnée ou bdforet_essence_espar.csv absent : la table n'est pas comparée à celle de nemeton")
+  }
+  t <- utils::read.csv2(f, colClasses = "character", encoding = "UTF-8", fileEncoding = "UTF-8")
+  attendu <- stats::setNames(lapply(strsplit(trimws(t$membres), "[[:space:]]+"), function(v) v[nzchar(v)]),
+                             bdforet_label_key(t$libelle_bdforet))
+  expect_setequal(names(NEMETON_BDFORET_ESPAR), names(attendu))
+  for (k in names(attendu)) expect_identical(NEMETON_BDFORET_ESPAR[[k]], attendu[[k]], label = k)
 })

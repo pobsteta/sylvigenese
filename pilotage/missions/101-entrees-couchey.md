@@ -8,7 +8,7 @@
 dossier `data/couchey/inputs/` du premier test grandeur nature (décision de Pascal du 29/11/2026).
 
 **Pourquoi :** le projet nemeton « Forêt communale de Couchey (ONF) »
-(`~/.local/share/nemeton/projects/20261008_212542_uywc`, SER C20, 63 UG) est calculé. Le
+(dossier de projet nemeton sur la machine de Pascal, hors dépôt ; SER C20, 63 UG) est calculé. Le
 cache de sylvostation porte l'IFN brut et la couche des SER. Pascal fait tourner lui-même
 sylvostation et typopeuplement sur Couchey : `station_gradients.tif`, `station_type.tif`,
 `types.csv`, `fertilite.csv` et `h_pot.tif` arriveront plus tard. Ils sont hors de cette mission.
@@ -28,7 +28,7 @@ sylvostation et typopeuplement sur Couchey : `station_gradients.tif`, `station_t
    - `stand_id` vient de l'UG (`ug_id`). La géométrie est l'union de ses tènements.
      `stand_id_source` porte l'identifiant nemeton.
    - `species_espar` : une essence par polygone (spec §3, §4). Le dev lit d'où nemeton la tire
-     (`~/dev/nemeton/R/resoudre_espar_bdforet.R`, `inst/extdata/bdforet_essence_espar.csv`). Il
+     (`<dépôts>/nemeton/R/resoudre_espar_bdforet.R`, `inst/extdata/bdforet_essence_espar.csv`). Il
      reprend cette correspondance, **citée**, et ne la réinvente pas. Si l'essence d'une UG reste
      ambiguë (BD Forêt « mélange », plusieurs espar), la fonction s'arrête par une **erreur
      nommée** qui liste les UG concernées. Elle ne choisit pas en silence. Le dev dit dans son
@@ -50,10 +50,10 @@ sylvostation et typopeuplement sur Couchey : `station_gradients.tif`, `station_t
      profils de `contracts/` (`inputs.chm`, `inputs.dtm`) ;
    - écrit `inputs/forest_mask.gpkg` depuis `cache/layers/bdforet.gpkg`, en le disant (BD Forêt
      V2 de l'IGN ; la spec dit « définition de la forêt par l'IFN » : l'écart va au compte rendu) ;
-   - écrit `inputs/ser.gpkg` depuis `~/dev/sylvostation/data/cache/ser_l93.zip`, sous la forme
+   - écrit `inputs/ser.gpkg` depuis `<dépôts>/sylvostation/data/cache/ser_l93.zip`, sous la forme
      brute (spec §3 : `ser_code` publié, alluvions L1 à L5 comprises), découpé sur l'emprise et sa
      zone tampon ;
-   - recopie l'IFN brut (`~/dev/sylvostation/data/cache/ifn/PLACETTE.csv`, `ARBRE.csv`,
+   - recopie l'IFN brut (`<dépôts>/sylvostation/data/cache/ifn/PLACETTE.csv`, `ARBRE.csv`,
      `FLORE.csv`) en `inputs/ifn/`, sans le modifier ;
    - écrit `inputs/lidar_tiles.gpkg`, une entité par dalle. **La date de vol n'est pas sur le
      disque** : les en-têtes LAS portent la date du traitement (septembre 2026). Le script ne la
@@ -61,7 +61,7 @@ sylvostation et typopeuplement sur Couchey : `station_gradients.tif`, `station_t
      ce que permet le contrat, et le compte rendu le dit (question en attente auprès de Pascal) ;
    - lance `export_nemeton_stands()` pour écrire `inputs/nemeton_stands.gpkg` ;
    - écrit `data/couchey/zone.yml` (`fictive: false`, la source citée) et un
-     `data/couchey/config.yml` (`zone: couchey`, `external.tarif_nemeton_dir: ~/dev/tarif-nemeton`,
+     `data/couchey/config.yml` (`zone: couchey`, `external.tarif_nemeton_dir: <dépôts>/tarif-nemeton`,
      `t0` laissé à fixer avec un commentaire, faute de date de vol).
 3. **Contrôle** : `python3 contracts/validate` sur chaque fichier produit. Ensuite, `make prepare`
    avec `CONFIG=data/couchey/config.yml`. **Rouge attendu** : arrêt nommé (code 2) sur
@@ -78,8 +78,8 @@ sylvostation et typopeuplement sur Couchey : `station_gradients.tif`, `station_t
 - **Ne doit pas :**
   - télécharger quoi que ce soit, contacter un service extérieur ou installer un paquet sans
     passer par l'orchestrateur ;
-  - écrire dans le projet nemeton, ni dans `~/dev/sylvostation`, `~/dev/nemeton` ou
-    `~/dev/tarif-nemeton` (lecture seule) ;
+  - écrire dans le projet nemeton, ni dans `<dépôts>/sylvostation`, `<dépôts>/nemeton` ou
+    `<dépôts>/tarif-nemeton` (lecture seule) ;
   - mettre une donnée de Couchey dans git (vérifier `git status` : seul `data/` est ignoré) ;
   - inventer une valeur écologique ;
   - toucher à `config.yml` racine, à `pilotage/`, à `.claude/` ;

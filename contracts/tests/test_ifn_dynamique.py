@@ -91,7 +91,7 @@ def test_arbre_second_visit_line_without_espar_is_conform(tmp_path, capsys):
 
 
 def test_arbre_dead_tree_of_2005_without_espar_is_conform(tmp_path, capsys):
-    """Arbre mort de 2005 sans essence relevée ni C13 (8 168 lignes de Couchey)."""
+    """Arbre mort de 2005 sans essence relevée ni C13 (export réel de l'IGN)."""
     path = arbre(tmp_path, CAMPAGNE=2005, ESPAR="", VEGET="5", C13="", IR5="", HTOT="", V="")
     assert run(capsys, ["ifn_arbre", str(path)])[0] == 0
 
@@ -103,7 +103,7 @@ def test_arbre_non_empty_invalid_espar_is_still_refused(tmp_path, capsys):
 
 
 def test_arbre_veget_z_vif_accidente_is_admitted(tmp_path, capsys):
-    """Z = vif accidenté (DOM8, metadonnees.csv l. 6199) : 2 770 lignes de 2005 et 2006."""
+    """Z = vif accidenté (DOM8, metadonnees.csv l. 6199)."""
     assert run(capsys, ["ifn_arbre", str(arbre(tmp_path, CAMPAGNE=2005, VEGET="Z"))])[0] == 0
 
 

@@ -9,13 +9,13 @@
 # Usage (depuis la racine du dépôt) :
 #   Rscript tools/zones/assembler_zone_nemeton.R \
 #     --zone couchey \
-#     --nemeton-project ~/.local/share/nemeton/projects/<id> \
-#     --ser-zip ~/dev/sylvostation/data/cache/ser_l93.zip \
-#     --ifn-dir ~/dev/sylvostation/data/cache/ifn \
-#     --tarif-nemeton-dir ~/dev/tarif-nemeton \
+#     --nemeton-project <dossier des projets nemeton>/<id> \
+#     --ser-zip <sylvostation>/data/cache/ser_l93.zip \
+#     --ifn-dir <sylvostation>/data/cache/ifn \
+#     --tarif-nemeton-dir <tarif-nemeton> \
 #     [--flight-date AAAA-MM-JJ | --flight-dates dalles.csv] \
 #     [--species-choice choix.csv] [--inventory inventaire.csv] \
-#     [--nemeton-extdata ~/dev/nemeton/inst/extdata] [--generic exclude] \
+#     [--nemeton-extdata <nemeton>/inst/extdata] [--generic exclude] \
 #     [--buffer-m 1000] [--drop-tfv LA6] [--only forest_mask,ser,...] [--root .] [--force-config]
 #
 # Étapes, chacune validée par contracts/validate sitôt écrite :
@@ -70,6 +70,7 @@ inputs <- file.path(zone_dir, "inputs")
 dir.create(inputs, recursive = TRUE, showWarnings = FALSE)
 say <- function(...) cat(sprintf(...), "\n", sep = "")
 refus <- character()       # étapes refusées, avec le motif
+used_dates <- NULL         # dates de vol écrites dans lidar_tiles.gpkg (t0 en découle)
 
 step <- function(name, expr) {
   # --only a,b : ne lance que les étapes dont le nom commence par l'un de ces mots (ex. forest_mask)
@@ -97,8 +98,10 @@ if (!setequal(tile_id(mnh_files), tile_id(mnt_files))) {
 }
 
 # -- MNH et MNT : mosaïque des dalles ; le CRS des dalles IGN porte un nom de datum « unnamed »,
-# la mosaïque est écrite en EPSG:2154 (mêmes paramètres Lambert-93 ; seul le nom du datum diffère).
+# la mosaïque est écrite en EPSG:2154 SI les paramètres des dalles sont ceux du Lambert-93
+# (check_lambert93_params, R/zones_outils.R) ; sinon refus nommé, le système n'est pas forcé.
 mosaique <- function(files, out) {
+  for (f in files) check_lambert93_params(terra::crs(terra::rast(f)), label = basename(f))
   v <- terra::vrt(files)
   terra::crs(v) <- "EPSG:2154"
   terra::writeRaster(v, out, overwrite = TRUE, datatype = "FLT4S", NAflag = -9999,
@@ -124,10 +127,11 @@ step("forest_mask.gpkg (BD Forêt V2 de l'IGN, recoupée à l'emprise du LiDAR)"
   # (nemeton/inst/extdata/bdforet_v2_mapping.csv, colonne notes_fr). Les FF0 (forêt fermée sans couvert arboré :
   # coupe rase ou incident) sont GARDÉES : une forêt temporairement déboisée reste de la forêt au sens de l'IFN.
   drop_codes <- if (is.null(opt[["drop-tfv"]])) "LA6" else strsplit(opt[["drop-tfv"]], "[, ]+")[[1]]
-  retires <- bd[bd$code_tfv %in% drop_codes, ]
+  fl <- filter_bdforet_tfv(bd, drop_codes)            # refus nommé sans colonne code_tfv
+  retires <- fl$removed
   say("   %d polygone(s) retiré(s) (code_tfv %s) : %s", nrow(retires), paste(drop_codes, collapse = ", "),
       if (nrow(retires) == 0L) "aucun" else paste(sprintf("%s [%s, %s]", retires$id, retires$code_tfv, retires$essence), collapse = " ; "))
-  bd <- bd[!bd$code_tfv %in% drop_codes, ]
+  bd <- fl$kept
   keep <- intersect(c("id", "code_tfv", "essence"), names(bd))
   cut <- suppressWarnings(sf::st_intersection(bd[keep], sf::st_sf(geometry = lidar_union)))
   cut <- sf::st_collection_extract(cut, "POLYGON")
@@ -203,6 +207,7 @@ step("lidar_tiles.gpkg (dalles et date de vol)", {
   }
   d <- as.Date(dates, format = "%Y-%m-%d")
   if (anyNA(d)) stop("flight_date : format AAAA-MM-JJ attendu", call. = FALSE)
+  used_dates <<- d                                  # sert à t0, quelle que soit la façon dont les dates sont données
   res <- sf::st_sf(tile = ids, flight_date = d, geometry = footprints)
   # une dalle à deux dates porte la plus récente (contrat : une seule date) ; toutes sont gardées ici
   if (!is.null(multi)) res$flight_dates <- multi
@@ -229,8 +234,7 @@ ecrire <- function(path, lines) {
   writeLines(lines, path, useBytes = TRUE)
 }
 step("zone.yml et config.yml", {
-  fdc <- file.path(zone_dir, "flight_dates.csv")
-  t0_year <- if (file.exists(fdc)) as.integer(format(max(as.Date(utils::read.csv(fdc, colClasses = "character")$flight_date)), "%Y")) else NULL
+  t0_year <- if (is.null(used_dates)) NULL else t0_from_dates(used_dates)
   meta <- jsonlite::fromJSON(file.path(project, "metadata.json"))
   ecrire(file.path(zone_dir, "zone.yml"), c(
     "schema_version: 1",
@@ -250,7 +254,7 @@ step("zone.yml et config.yml", {
     "",
     if (!is.null(t0_year)) c(
       "# Réglages repris de config.yml racine ; t0 = année du vol le plus récent (règle de config.yml racine),",
-      "# lue dans l'heure GPS des points (tools/zones/lire_dates_vol.R ; vol de janvier : hiver, feuilles tombées).",
+      "# année de la date de vol de lidar_tiles.gpkg (règle de config.yml racine).",
       "simulate:", "  level: massif", "  seed: 42", sprintf("  t0: %d", t0_year), "  years: 100", "  recruitment: ifn_direct")
     else c(
       "# Bloc `simulate` absent : t0 est l'année du vol le plus récent et aucune date de vol n'est connue.",

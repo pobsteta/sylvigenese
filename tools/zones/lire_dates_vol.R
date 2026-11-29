@@ -17,6 +17,9 @@
 #
 # Usage : Rscript tools/zones/lire_dates_vol.R --lidar-dir <dossier des .copc.laz> --out <fichier.csv>
 #         [--fraction 0.005] [--seed 1] [--max-seconds 500] [--force]
+# Les calculs de dates sont dans R/zones_outils.R (testés sans lidR ni données).
+script_dir <- dirname(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1]))
+source(file.path(script_dir, "..", "..", "R", "zones_outils.R"))
 args <- commandArgs(trailingOnly = TRUE); opt <- list(); i <- 1L
 while (i <= length(args)) {
   k <- sub("^--", "", args[i])
@@ -40,15 +43,11 @@ for (f in files) {
   if (as.numeric(difftime(Sys.time(), t0, units = "secs")) > budget) { cat("budget de temps atteint : relancer pour finir\n"); break }
   las <- suppressMessages(lidR::readLAS(f, select = "t", filter = sprintf("-keep_random_fraction %s %s", frac, seed)))
   t <- las$gpstime
-  if (length(t) == 0L || anyNA(t)) stop(sprintf("%s : aucun point ou heure GPS manquante", id), call. = FALSE)
-  if (max(t) <= 604800) stop(sprintf("%s : heure GPS dans la semaine (max %g s) : aucune date de vol ne s'en déduit", id, max(t)), call. = FALSE)
-  d <- as.Date(as.POSIXct("1980-01-06", tz = "UTC") + (t + 1e9))
-  if (min(d) < as.Date("2010-01-01") || max(d) > Sys.Date()) stop(sprintf("%s : dates hors de 2010 à aujourd'hui (%s à %s)", id, min(d), max(d)), call. = FALSE)
-  tab <- table(d)
-  cat(sprintf("%s : %s\n", id, paste(sprintf("%s %.1f %%", names(tab), 100 * as.numeric(tab) / length(d)), collapse=" ; ")))
-  rows[[id]] <- data.frame(tile = id, flight_date = as.character(max(d)),
-    flight_dates = paste(sprintf("%s:%.1f%%", names(tab), 100 * as.numeric(tab) / length(d)), collapse = ";"),
-    n_points = length(d), stringsAsFactors = FALSE)
+  d <- tryCatch(flight_dates_from_gpstime(t), error = function(e) stop(sprintf("%s : %s", id, conditionMessage(e)), call. = FALSE))
+  r <- summarise_flight_dates(d)
+  cat(sprintf("%s : %s\n", id, gsub(";", " ; ", r$parts)))
+  rows[[id]] <- data.frame(tile = id, flight_date = as.character(r$date), flight_dates = r$parts,
+                           n_points = r$n, stringsAsFactors = FALSE)
   utils::write.csv(do.call(rbind, rows), out, row.names = FALSE)
 }
 n <- if (file.exists(out)) nrow(utils::read.csv(out)) else 0L

@@ -199,6 +199,12 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
       add("IFN : placettes", sprintf(
         "INSTP5 : %d lettre(s) P ou S hors de 2015-2023 (période où l'export les définit) : planting_5y mis à vide (NA)", sum(ps_bad)))
     }
+    one_early <- v5 == "1" & camp5 < 2024
+    if (any(one_early)) {
+      add("IFN : placettes", sprintf(
+        "INSTP5 : %d valeur(s) 1 avant 2024, hors modalité de sa période (0, P, S en 2015-2023 ; 1 depuis 2024) : conservées comme installation de peuplement, comme avant",
+        sum(one_early)))
+    }
     plots_raw$INSTP5[ps_ok] <- "1"
     plots_raw$INSTP5[ps_bad] <- ""
   }
@@ -477,13 +483,15 @@ ifn_tables <- function(plots_raw, trees_raw, flora_raw, precision_m = 700, taxre
     }
     # Z : modalité de DOM8 (2005-2006), « Vif accidenté : arbre sur pied accidenté (penché, couché,
     # cassé ou tordu), non annelé et apte à survivre un an au moins » (metadonnees.csv l. 411 et
-    # 6199) : un arbre vivant. Le contrat de sortie n'a pas de catégorie « vivant accidenté » :
-    # veg_state = 0 (vivant), compté et dit ; l'information « accidenté » n'est pas gardée.
+    # 6199 ; DOM8M1 l. 6207 : un arbre accidenté vivant est un arbre vivant sur pied) : un arbre
+    # vivant. Le contrat de sortie a « 1 chablis vivant » (2019 et après, autre nomenclature) mais
+    # aucune catégorie « vivant accidenté » propre à 2005-2006 : veg_state = 0 (vivant), compté et
+    # dit ; l'information « accidenté » n'est pas gardée.
     is_z <- !is.na(veg) & veg == "Z"
     if (any(is_z & kept)) {
       tab_z <- table(t_camp[is_z & kept])
       add("IFN : arbres", sprintf(
-        "%d ligne(s) avec VEGET = Z (campagne %s) : vif accidenté, arbre vivant (DOM8, metadonnees.csv l. 6199) ; veg_state = 0 (vivant), l'accident n'est pas conservé",
+        "%d ligne(s) avec VEGET = Z (campagne %s) : vif accidenté, arbre vivant (DOM8, metadonnees.csv l. 6199 ; DOM8M1 l. 6207) ; veg_state = 0 (vivant), l'accident n'est pas conservé",
         sum(is_z & kept), paste(sprintf("%s : %d", names(tab_z), as.integer(tab_z)), collapse = ", ")))
     }
     veg[is_z] <- "0"

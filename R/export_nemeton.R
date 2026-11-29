@@ -36,7 +36,8 @@
 #          Pour Couchey (SER C20) : 03 pour « Chênes décidus » (31,64 m3/ha, ligne 2995 du fichier de volumes,
 #          contre 18,17 pour 02, ligne 2994) et 54 pour « Pin laricio, pin noir » (5,34 m3/ha, ligne 3067).
 #          La SER de l'UG vient des fichiers du projet : data/ugf_ser.rds, sinon `.p2_ser` de
-#          data/indicators.parquet. `source` vaut alors « bdforet_v2+regle_nemeton ».
+#          data/indicators.parquet. `source` vaut alors « bdforet_v2+regle_nemeton_<niveau> », le niveau étant celui qui a tranché
+#          (ser, greco, france ou premier_membre).
 #       2. `generic = "exclude"` : un libellé GÉNÉRIQUE (nemeton rend NA) sort de l'export, l'UG n'est pas
 #          écrite ; ses cellules seront de la forêt hors polygone (spec §4 point 2). Les UG écartées sont
 #          dites dans un message et dans un CSV (`excluded_csv` : ug_id, libellé, part de surface).
@@ -160,7 +161,8 @@ read_nemeton_rule <- function(extdata) {
 }
 
 #' Règle de nemeton pour un libellé de groupe (`.bdforet_majoritaire()`) : le membre au plus fort
-#' vol_ha_maille dans la SER, puis la GRECO, puis la France ; sinon le premier membre.
+#' vol_ha_maille dans la SER, puis la GRECO, puis la France ; sinon le premier membre. Rend l'essence ET le
+#' niveau qui a tranché (« ser », « greco », « france », « premier_membre »).
 nemeton_majoritaire <- function(membres, ser, rule) {
   essais <- list()
   if (!is.na(ser) && nzchar(ser)) {
@@ -168,12 +170,13 @@ nemeton_majoritaire <- function(membres, ser, rule) {
     g <- unname(rule$greco_de[ser])
     if (!is.na(g)) essais$greco <- rule$vol[rule$vol$niveau == "greco" & rule$vol$greco == g, ]
   }
-  essais$national <- rule$vol[rule$vol$niveau == "national", ]
-  for (e in essais) {
+  essais$france <- rule$vol[rule$vol$niveau == "national", ]
+  for (niveau in names(essais)) {
+    e <- essais[[niveau]]
     v <- e$vol_ha_maille[match(membres, e$espar)]
-    if (any(v > 0, na.rm = TRUE)) return(membres[which.max(replace(v, is.na(v), -Inf))])
+    if (any(v > 0, na.rm = TRUE)) return(list(espar = membres[which.max(replace(v, is.na(v), -Inf))], niveau = niveau))
   }
-  membres[[1]]
+  list(espar = membres[[1]], niveau = "premier_membre")
 }
 
 #' SER de chaque UG, lue dans les fichiers du projet : data/ugf_ser.rds (ug_id, ser), sinon `.p2_ser`
@@ -191,25 +194,25 @@ read_nemeton_ug_ser <- function(project_dir, ug_id) {
   as.character(tab$ser[match(ug_id, tab$ug_id)])
 }
 
-#' Libellé BD Forêt dominant (plus grande surface d'intersection) de chaque UG, et part de
-#' l'UG qu'il couvre. `ugs_sf` : une ligne par UG (colonne ug_id), EPSG:2154. `bdforet` : sf,
-#' colonne `essence`. Rend un data.frame (ug_id, label, share) ; label NA si aucune BD Forêt.
+#' Libellé BD Forêt dominant de chaque UG, règle de nemeton reprise À L'IDENTIQUE : nemeton/R/utils.R,
+#' `enrich_parcels_bdforet()`, lignes 1258-1264 : la BD Forêt est intersectée avec l'UG, puis
+#' `which.max(df$..area..)` prend le libellé du plus GRAND FRAGMENT d'intersection (un fragment = un polygone
+#' BD Forêt coupé par l'UG), sans additionner les fragments de même libellé ; à égalité, le premier fragment.
+#' `share` = part de la surface de l'UG que couvre ce fragment. `ugs_sf` : une ligne par UG (colonne ug_id),
+#' EPSG:2154. `bdforet` : sf, colonne `essence`. Rend un data.frame (ug_id, label, share) ; label NA si aucune BD Forêt.
 dominant_bdforet_label <- function(ugs_sf, bdforet) {
   inter <- suppressWarnings(sf::st_intersection(bdforet["essence"], ugs_sf["ug_id"]))
-  inter <- inter[as.numeric(sf::st_area(inter)) > 0, ]
   out <- data.frame(ug_id = ugs_sf$ug_id, label = NA_character_, share = NA_real_,
                     stringsAsFactors = FALSE)
   if (nrow(inter) == 0L) return(out)
-  df <- data.frame(ug_id = inter$ug_id, label = as.character(inter$essence),
-                   area = as.numeric(sf::st_area(inter)), stringsAsFactors = FALSE)
+  area <- as.numeric(sf::st_area(inter))
   ug_area <- stats::setNames(as.numeric(sf::st_area(ugs_sf)), ugs_sf$ug_id)
-  for (u in unique(df$ug_id)) {
-    d <- df[df$ug_id == u, ]
-    # surface par libellé ; à égalité, l'ordre alphabétique départage (règle sans hasard)
-    tot <- tapply(d$area, d$label, sum)
-    tot <- tot[order(-tot, names(tot))]
-    out$label[out$ug_id == u] <- names(tot)[1]
-    out$share[out$ug_id == u] <- unname(tot[1]) / ug_area[[u]]
+  for (u in unique(inter$ug_id)) {
+    idx <- which(inter$ug_id == u & area > 0)
+    if (length(idx) == 0L) next
+    k <- idx[which.max(area[idx])]
+    out$label[out$ug_id == u] <- as.character(inter$essence[k])
+    out$share[out$ug_id == u] <- area[k] / ug_area[[u]]
   }
   out
 }
@@ -280,19 +283,24 @@ export_nemeton_stands <- function(project_dir, out, bdforet = NULL, species_choi
   species <- ifelse(status == "ok", vapply(members, function(m) if (length(m) == 1L) m else NA_character_,
                                            character(1)), NA_character_)
   chosen <- rep(FALSE, nrow(ugs))
-  by_rule <- rep(FALSE, nrow(ugs))
+  by_rule <- rep(NA_character_, nrow(ugs))   # niveau de la règle de nemeton qui a tranché, sinon NA
 
   # -- règle de nemeton pour les groupes (explicite : `nemeton_extdata` donné)
   grp <- which(status == "groupe d'essences")
   if (!is.null(nemeton_extdata) && length(grp) > 0L) {
     rule <- read_nemeton_rule(nemeton_extdata)
     ug_ser <- read_nemeton_ug_ser(project_dir, ugs$ug_id)
-    for (k in grp) {
-      species[k] <- nemeton_majoritaire(members[[k]], ug_ser[k], rule)
-      by_rule[k] <- TRUE
+    niveaux <- character(length(grp))
+    for (j in seq_along(grp)) {
+      r <- nemeton_majoritaire(members[[grp[j]]], ug_ser[grp[j]], rule)
+      species[grp[j]] <- r$espar; niveaux[j] <- r$niveau; by_rule[grp[j]] <- r$niveau
     }
-    message(sprintf("[export_nemeton] règle de nemeton (volume IFN à l'hectare dans la SER, puis GRECO, puis France) : %s",
-                    paste(sprintf("%d x %s", as.integer(table(species[grp])), names(table(species[grp]))), collapse = ", ")))
+    if (anyNA(ug_ser[grp])) {
+      message(sprintf("[export_nemeton] SER inconnue pour %d UG (ni data/ugf_ser.rds ni .p2_ser) : sans SER la règle ne peut trancher qu'au niveau France", sum(is.na(ug_ser[grp]))))
+    }
+    message(sprintf("[export_nemeton] règle de nemeton : %s ; niveau qui a tranché : %s",
+                    paste(sprintf("%d x %s", as.integer(table(species[grp])), names(table(species[grp]))), collapse = ", "),
+                    paste(sprintf("%d %s", as.integer(table(niveaux)), names(table(niveaux))), collapse = ", ")))
   }
 
   # -- choix explicite de Pascal (réponse aux UG ambiguës)
@@ -360,7 +368,7 @@ export_nemeton_stands <- function(project_dir, out, bdforet = NULL, species_choi
   stands <- data.frame(stand_id = ugs$ug_id, species_espar = species,
                        dbh_cm = NA_real_, height_m = NA_real_, density_ha = NA_real_,
                        age_yr = NA_integer_,
-                       source = ifelse(chosen, "bdforet_v2+choix", ifelse(by_rule, "bdforet_v2+regle_nemeton", "bdforet_v2")),
+                       source = ifelse(chosen, "bdforet_v2+choix", ifelse(!is.na(by_rule), paste0("bdforet_v2+regle_nemeton_", by_rule), "bdforet_v2")),
                        stand_id_source = ugs$ug_id, stringsAsFactors = FALSE)
   stands <- stands[!excluded, , drop = FALSE]
   ugs_sf <- ugs_sf[!excluded, ]
