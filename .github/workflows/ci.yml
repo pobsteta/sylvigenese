@@ -710,6 +710,19 @@ jobs:
         run: |
           command -v /usr/bin/time >/dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends time; }
 
+      # Processeur du runner (mission 096) : la FFT est figée au chemin scalaire (ADR 0006, avenant), mais le modèle du
+      # processeur reste à connaître pour lire les temps du job ; il est écrit dans le journal et dans le résumé.
+      - name: Processeur de la CI
+        run: |
+          modele="$(lscpu | sed -n 's/^Model name:[[:space:]]*//p' | head -n 1)"
+          drapeaux="$(grep -m1 '^flags' /proc/cpuinfo | tr ' ' '\n' | grep -xE 'avx|avx2|fma|sse4_1' | sort | tr '\n' ' ')"
+          echo "Processeur : ${modele:-inconnu} ; drapeaux : ${drapeaux:-aucun des quatre}"
+          {
+            echo "### Processeur de la CI (m5)"
+            echo "- Modèle : ${modele:-inconnu}"
+            echo "- Drapeaux (avx, avx2, fma, sse4_1) : ${drapeaux:-aucun des quatre}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       # Une seule source de la commande de tests : tools/ci/run_tests.sh (la même que .claude/test-command).
       # Elle échoue si pytest saute un test, et écrit la durée de chaque section dans le résumé du job.
       - name: Tests (run_tests.sh m5)

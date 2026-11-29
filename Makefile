@@ -15,10 +15,10 @@ endif
 R_LOAD = for (f in list.files("R", pattern = "[.]R$$", full.names = TRUE)) source(f)
 PY     = PYTHONPATH=python python3 -m sylvigenese
 
-.PHONY: all validate validate-config prepare import_tarif biomes trees dynamics simulate post assets \
+.PHONY: all validate validate-config prepare import_tarif biomes trees dynamics simulate post report assets \
         viewer-web viewer test test-r test-rust test-python test-web
 
-all: prepare import_tarif biomes trees dynamics simulate post assets viewer-web
+all: prepare import_tarif biomes trees dynamics simulate post report assets viewer-web
 
 # Contrôle des fichiers d'une zone contre les contrats : make validate ZONE=zone_fictive
 validate:
@@ -44,6 +44,10 @@ import_tarif:
 
 post:
 	$(PY).post --config $(CONFIG)
+
+# report (mission 095) : rapport_hauteur.html et rapport_simulation.html, lus depuis sim/ (après simulate).
+report:
+	$(PY).report --config $(CONFIG)
 
 assets:
 	$(PY).assets --config $(CONFIG)

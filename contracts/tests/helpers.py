@@ -382,7 +382,7 @@ def run_json():
             "domain_outputs": {"d130": {"below": 0, "above": 3},
                                "ba_plot": {"below": 0, "above": 0}},
             "cells_at_height_ceiling": 7, "edge_disks": 120, "mixed_cells": 15,
-            "recruits": 40, "deaths": 25}
+            "recruits": 40, "deaths": 25, "trees_dh_set_to_zero": 3}
 
 
 def tileset():

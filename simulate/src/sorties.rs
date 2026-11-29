@@ -31,7 +31,9 @@
 //!   simulation elle-même est dans [`crate::ser`] ;
 //! - `flags.parquet` : les signalements du pas ([`crate::controles`]) puis ceux de ce module ;
 //! - `run.json` : release dont vient le binaire (`release`, mission 087), réglages, mémoire
-//!   estimée, durée, empreinte de `config.yml`, comptes ; depuis M5a
+//!   estimée, durée, empreinte de `config.yml`, comptes (dont `trees_dh_set_to_zero`, les hausses de
+//!   hauteur d'arbre mises à 0, mission 097 : autant que de lignes `dh_arbre_mis_a_zero` de
+//!   `flags.parquet`, que `report` recoupe) ; depuis M5a
 //!   ([`run_json_m5`]) le mode de recrutement, ce qui n'est pas simulé (`not_simulated` : semis,
 //!   sous-bois, gibier et fructification en `ifn_direct` ; sous-bois, gibier et fructification en
 //!   `cohorts`, décision de Pascal Q3), la plus grande estimation de mémoire, le pic de mémoire
@@ -1220,6 +1222,7 @@ pub fn run_json(
         "provisional_share": provisional_share,
         "domain_outputs": domaine,
         "cells_at_height_ceiling": comptes.cellules_au_plafond,
+        "trees_dh_set_to_zero": comptes.dh_arbre_mis_a_zero,
         "edge_disks": comptes.disques_au_bord,
         "mixed_cells": comptes.cellules_melees,
         "recruits": comptes.recrues,

@@ -13,6 +13,11 @@ management: none          # aucune gestion sylvicole en v1 (spec §6)
 # external:
 #   tarif_nemeton_dir: /chemin/vers/tarif-nemeton   # lu par import_tarif seul
 #   raf20_grid: /chemin/vers/RAF20.gtx
+#   # Sources de la régénération (M5b), un fichier chacune, hors dépôt, jamais recopiées ; le module qui en a
+#   # besoin refuse (code 2, clé nommée) si la clé manque, si le fichier manque ou si son empreinte diffère :
+#   niinemets_annex_a:   {path: /chemin/vers/annexe-A-niinemets.xls, sha256: <64 caractères hexadécimaux>}
+#   frontiers_data_sheet: {path: /chemin/vers/Data-Sheet-1.pdf, sha256: <64 caractères hexadécimaux>}
+#   gaudio_these:        {path: /chemin/vers/tel-00587487.pdf, sha256: <64 caractères hexadécimaux>}
 
 # Réglages de simulate (spec §1, §6). Le bloc est exigé quand simulate tourne : sans lui, ou sans
 # l'une de ses quatre clés level, seed, t0, years, simulate s'arrête (code 2) ; aucune valeur par

@@ -50,6 +50,7 @@
 | `dynamics` | R (`mgcv`) | `ifn/` | `params/{growth,mortality,recruitment,height_curve}.parquet`, `rapport_dynamics.html` |
 | `simulate` | Rust (ADR 0001) | ce qui précède, `config.yml` | `sim/trees/year=AAAA/*.parquet`, `sim/cells/year=AAAA/*.parquet`, `sim/run.json` |
 | `post` | Python | `sim/`, `params/tarif.parquet` | `sim/summary.parquet`, avec la clé (cellule, année, essence) |
+| `report` | Python | `sim/run.json`, `sim/flags.parquet`, `sim/cells`, `sim/trees`, `grid.tif`, `h0.tif`, `site_potential.tif`, `params/`, `config.yml` | `rapport_hauteur.html` (+ `rapport_hauteur_cas.csv`), `rapport_simulation.html` (+ `rapport_simulation_provisoires.csv`), à la racine de la zone (mission 095) |
 | `assets` | Python | `sim/` ; à défaut (état initial) `trees_init/` ; `grid.tif`, `dtm.tif`, `h0.tif`, `chm_date.tif`, `station_type.tif`, `vegetation_map.tif` (+ `.csv`), `contracts/species.csv`, `zone.yml` ; exemplaires du générateur de tarif-nemeton, lus par fichiers (Parquet, repère z-up dit ; ADR 0007 projet) ; `biomes/stades/stage_breaks.yml` | `assets/trees/<espar>_<stade>.glb` (trois niveaux de détail par `MSFT_lod`) et `assets/trees/generique_<groupe>.glb`, `tiles/<year>/tileset.json` (contenu `.gltf` instancié), `web/cells/<tuile>.json`, `web/rasters/*.tif` (COG), `massif/index.json` et `massif/<année>/<bloc>.json` |
 | `viewer-web` | TypeScript, iTowns | `tiles/`, `web/`, `dtm.tif` (terrain) | page web locale |
 | `viewer-massif` | Godot 4.6.x, GDScript | `massif/`, `assets/trees/` (les résultats de `sim/` lui parviennent par `assets` : il ne lit ni Parquet ni `sim/`) | application |
@@ -90,6 +91,9 @@
 | `h_pot.tif` | typopeuplement | plafond par famille d'essences. **S'il manque : erreur, code 2.** |
 | `ifn/` (brut) | IFN, données brutes | ajustement de `dynamics` ; coordonnées floutées à environ 700 m |
 | dossier tarif-nemeton | `external.tarif_nemeton_dir` | lu seulement par `import_tarif`. **Jamais copié dans le dépôt.** Sa licence est réservée à Pascal. |
+| annexe A de Niinemets et Valladares 2006 | `external.niinemets_annex_a` (`path`, `sha256`) | échelle de tolérance à l'ombre ; lue seulement par le module de régénération (M5b) qui la demande, par `python/sylvigenese/external.py` : clé, fichier ou empreinte manquants = refus nommé (code 2). **Jamais copiée dans le dépôt** ; licence non dite. Source du seuil d'ombre des semis : la tolérance est reportée sur l'échelle klighs de TreeMig par une correspondance ajustée, provisoire, erreur dite (décisions de Pascal du 27/11/2026) ; klighs sert de contrôle. |
+| Data Sheet 1 de Suárez-Muñoz et al. 2021 (Frontiers) | `external.frontiers_data_sheet` (`path`, `sha256`) | dispersion, maturité, tolérance pour 10 essences, valeurs d'emprunt ; même lecture et même refus. **Jamais copié dans le dépôt** ; aucune licence dite. |
+| thèse de Gaudio (HAL tel-00587487) | `external.gaudio_these` (`path`, `sha256`) | contrôle de la dimension critique de l'essence 52 (question n° 14) ; même lecture et même refus. **Jamais copiée dans le dépôt** ; seule mention « Autorisation HAL ». |
 
 **Jeu fictif (M0) :**
 - Il a les mêmes formats et les mêmes noms de colonnes que les sources réelles, avec des
