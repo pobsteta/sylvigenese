@@ -36,9 +36,8 @@
     {
       "name": "ESPAR",
       "type": "string",
-      "description": "code espar, avec zéro de tête dans ARBRE",
+      "description": "code espar, avec zéro de tête dans ARBRE. Vide dans l'export réel (docs/referentiels/ifn-dynamique.md §11) sur deux sortes de lignes : (1) une ligne de 2e visite appariée à une ligne de 1re visite de même (IDP, A) cinq campagnes plus tôt, où ESPAR et VEGET sont vides et VEGET5 renseigné : prepare reprend l'essence de la ligne de 1re visite ; (2) un arbre mort de la campagne 2005 (VEGET 5 ou A) sans C13 ni volume, essence non relevée : prepare l'écarte et le dit. Le contrat ne peut pas lier ces cas aux autres colonnes (un contrat de fichier contrôle une cellule à la fois) : prepare refuse (code 2) un arbre de 1re visite mesuré (C13 renseigné) sans ESPAR, et écarte, compte et dit tout autre ESPAR vide (arbre mort non mesuré de 2005, ligne de 2e visite non appariée ou dont la 1re visite n'a pas d'essence) ; il ne lui donne jamais d'essence. Le motif ne s'applique qu'à un code renseigné",
       "constraints": {
-        "required": true,
         "pattern": "[0-9]{2}[A-Z0-9]{0,3}"
       }
     },
@@ -54,14 +53,15 @@
     {
       "name": "VEGET",
       "type": "string",
-      "description": "état de végétation à la 1re visite ; vide sur une ligne de 2e visite (ifn-dynamique-colonnes.csv, ligne VEGET ; DOM8M2 depuis 2019 : 0 vivant, 1 chablis vivant, 5 mort sur pied, C mort cassé ; DOM8M1 de 2008 à 2018 : 0, A chablis, 5, C) ; la période est contrôlée par prepare",
+      "description": "état de végétation à la 1re visite ; vide sur une ligne de 2e visite (ifn-dynamique-colonnes.csv, ligne VEGET ; DOM8M2 depuis 2019 : 0 vivant, 1 chablis vivant, 5 mort sur pied, C mort cassé ; DOM8M1 de 2008 à 2018 : 0, A chablis, 5, C) ; la période est contrôlée par prepare. Vide aussi sur des lignes de 1re visite des campagnes 2005 et 2006 (état inconnu, dit par prepare). Z : modalité de DOM8 (2005-2006), « Vif accidenté » : arbre sur pied accidenté, non annelé et apte à survivre un an au moins, donc vivant (metadonnees.csv l. 411 et 6199 ; DOM8M1 l. 6207 : un arbre accidenté à plus de 30 grades d'inclinaison et vivant est un arbre vivant sur pied). prepare le lit comme vivant (veg_state = 0), le compte et le dit. Comptes sur l'export : docs/referentiels/ifn-dynamique.md §11",
       "constraints": {
         "enum": [
           "0",
           "1",
           "5",
           "A",
-          "C"
+          "C",
+          "Z"
         ]
       }
     },

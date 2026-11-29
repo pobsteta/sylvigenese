@@ -8,7 +8,7 @@
 
 ## Sources réellement lues
 
-Export officiel du 2026-10-07, dossier local `/home/user/ref-externes/ifn_doc_2025/` (archive `https://inventaire-forestier.ign.fr/dataifn/data/export_dataifn_doc_2025.zip`).
+Export officiel du 2026-10-07, dossier local `ref-externes/ifn_doc_2025/` (archive `https://inventaire-forestier.ign.fr/dataifn/data/export_dataifn_doc_2025.zip`).
 
 | Sigle | Fichier | Lu |
 |---|---|---|
@@ -92,6 +92,7 @@ Règles d'application :
 | PLACETTE | `PRELEV5` | Coupe entre les deux visites (arbres levés en 1re visite et souches) | qualitatif | **aucune unité ni modalité dans MD** | — | 2010-2014 seulement (REC l.115) | MD l.134 ; PLA p.7 ; REC l.115 |
 | PLACETTE | `DEF5` | Défrichement entre les deux visites | qualitatif | `DEF5` | 0 aucun ; 1 à 5 (partiel > 15 m ; partiel < 15 m piquet non touché ; piquet touché ; total 15 m ; total 25 m) | 2017- | MD l.55, l.235, l.4646-4651 ; PLA p.7 |
 | PLACETTE | `INSTP5` | Installation de peuplement (plantation, semis) entre les deux visites | qualitatif | `INSTP5` (2015-23), `INSTP52` (2024-) | 0 pas de travaux ; 1 plantation ou semis | 2015- | MD l.83, l.267-268, l.5174-5175 ; PLA p.7 |
+| | | *Renvoi (2026-11-29) : les modalités de `INSTP5` en 2015-2023 sont `0 ; P ; S`, pas `0 ; 1` ; voir le §11 bis.* | | | | | |
 | PLACETTE | `NINCID` | Nature d'un incident des 5 ans **avant** la 1re visite | qualitatif | `NINCID` | 0 aucun ; 1 incendie ; 2 mortalité ; 3 mouvement de terrain ; 4 tempête ; 5 autre | 2015- | MD l.100, l.5239-5244 ; PLA p.5 |
 | PLACETTE | `INCID` | Intensité de cet incident | qualitatif | `INCID2` | 0 ; 1 < 25 % ; 2 25-50 % ; 3 50-75 % ; 4 > 75 % du couvert | 2009- | MD l.81, l.5161-5165 ; PLA p.5 |
 | PLACETTE | `NLISI5` | Modification de lisière entre les deux visites | qualitatif | `NLISI5` | 0 ; 1 route ; 2 bâti ; 3 limite | 2015- | MD l.101, l.5245-5248 ; PLA p.11 |
@@ -207,3 +208,37 @@ Pour le sol (réserve utile, engorgement), sylvostation lit dans `ECOLOGIE` : `T
 - [ ] Liste de contrôle propre de l'orchestrateur : non reçue.
 - [ ] Une seconde source indépendante pour les valeurs indicatrices : non trouvée.
 - [ ] Vérification sur un export réel avec 2e visite : à faire par Pascal (§9).
+
+## 11. Ajout du 2026-11-29 : l'export réel (`export_dataifn_2005_2025`) sur Couchey (mission 102)
+
+*Ajout daté, rien d'effacé plus haut. Il lève en partie les points au sol du §9 (n° 1) et les questions Q3 et Q10 du §8 pour les lignes qui suivent ; les écarts 6 et 9 du §7 y trouvent leurs chiffres.*
+
+**Source de ces chiffres :** `data/couchey/inputs/ifn/` (copie sans modification de l'IFN brut du cache de sylvostation, mission 101), lu en lecture seule le 2026-11-29 : `PLACETTE.csv` 229 696 lignes (134 098 de `VISITE` 1, 95 598 de `VISITE` 2), `ARBRE.csv` 2 517 332 lignes (campagnes 2005 à 2025), `VISITE` portée sur chaque arbre par la jointure (`CAMPAGNE`, `IDP`) ; aucun arbre sans placette, aucun couple (`IDP`, `CAMPAGNE`, `A`) en double, aucun (`IDP`, `A`) en double parmi les lignes de 1re visite. Aucune hypothèse n'est tirée de la documentation seule : ce sont des comptes sur le fichier.
+
+**Les trois sortes de lignes que le contrat refusait :**
+
+| Ligne | Nombre | Ce que c'est (comptes) | Ce que fait `prepare` |
+|---|---|---|---|
+| `ESPAR` vide, `VEGET` vide, `VEGET5` renseigné | 873 508 | **Toutes** de `VISITE` 2 et **toutes** appariées à une ligne de 1re visite de même (`IDP`, `A`) à la campagne moins 5 (écart de campagne : 5 pour les 873 508). Séries d'IDP : les cinq séries de revisite du §1. Campagnes 2010 à 2025. Cela confirme ARBRE p. 1 (§2) : la 2e visite ne répète pas l'essence ni l'état de 1re visite. Dans 873 342 cas la ligne de 1re visite porte un `ESPAR` ; dans 166 cas elle est vide aussi (cas suivant). | Reprend `ESPAR` de la ligne de 1re visite appariée (873 342) ; écarte les 166 autres, comptées et dites. |
+| `ESPAR` vide sur une ligne de **1re** visite | 8 168 | Campagne **2005** seulement, 2 170 placettes de `VISITE` 1. `VEGET` = 5 (6 979) ou A (1 189) : arbres morts sur pied ou chablis ; `C13`, `HTOT` et `V` vides, `W` = 14,147 (cercle de 15 m). Ce **ne sont pas** des lignes de 2e visite : l'hypothèse de la mission, vraie pour les 873 508 lignes ci-dessus, **ne l'est pas** pour celles-ci. 166 de ces arbres ont une ligne de 2e visite à la campagne 2010, elle aussi sans `ESPAR` (le cas précédent). | Écartées, comptées et dites (elles n'ont de toute façon pas de `C13`). Aucune essence n'est devinée. |
+| `VEGET` vide | 875 004 | 873 508 sont les lignes de 2e visite ci-dessus. Les 1 496 autres sont de 1re visite, campagnes 2005 (722) et 2006 (774), avec `ESPAR` ; 848 ont un `C13`, 648 n'en ont pas. L'export ne dit pas pourquoi : état de 1re visite inconnu. | `veg_state` vide (NA) et dit ; les lignes sans `C13` sont écartées comme avant. |
+| `VEGET` = `Z` | 2 770 | Campagnes **2005** (1 503) et **2006** (1 267) seulement, `VISITE` 1, 1 603 placettes, toutes avec `ESPAR`, `C13` (0,24 à 3,68 m), `HTOT` et `V`. Aucune ligne de `VEGET` = Z à partir de 2007. 507 ont une ligne de 2e visite : `VEGET5` = 0 (284), 6 (196), 5 (15), A (7), C (5). **`Z` n'est défini nulle part** : ni dans `metadonnees.csv` (§7 écart 9), ni dans la fiche ARBRE, qui le cite seulement dans « `VEGET` = 0 ou Z » à propos de `LIB` et `FORME` sans le définir. | Admis par le contrat, **aucun sens donné** : `veg_state` vide (NA), lignes comptées par campagne et dites. `dynamics` ne peut donc pas les classer vivantes ou mortes à la 1re visite. *Renvoi (2026-11-29) : `Z` est défini depuis, voir le §11 bis.* |
+
+**Recrues :** 39 403 lignes de `VISITE` 2 sans ligne de 1re visite (§2) ; **toutes** ont leur `ESPAR` et leur `VEGET` renseignés et `VEGET5` vide. `prepare` les garde telles quelles. Le §2 disait « contenu exact d'une ligne de 2e visite non vérifié » : voici ce qui se lit sur le fichier. Ligne de 2e visite appariée : `ESPAR`, `VEGET` vides, `VEGET5` renseigné, `C13` renseigné pour 708 957 des 873 508 (vide pour 164 551). Recrue : `ESPAR`, `VEGET` renseignés, `VEGET5` vide, `C13` renseigné.
+
+**Dates.** `DATEPOINT` de `PLACETTE.csv` : `AAAA-MM-JJ` sur 229 693 lignes, vide sur 3, `JJ/MM/AAAA` sur aucune ; aucune date impossible. La documentation de l'IGN dit `JJ/MM/AAAA` (MD l. 47, PLA p. 3) ; l'export réel ne s'y conforme pas. Le contrat et `prepare` acceptent les deux écritures ; une colonne qui les mêle est lue et dite ; une date impossible reste refusée.
+
+**Trouvé en passant (non demandé par la mission, nécessaire pour que le fichier passe) :** `INSTP5` de `PLACETTE.csv` vaut `0` (55 226), `P` (802), `S` (35) et `1` (169). Les lettres sont toutes de 2015 à 2023 ; `0` et `1` seuls en 2024 et 2025 (unité `INSTP52`, §4). **`P` et `S` ne sont définis dans aucune source lue ici** ; `P` pour plantation et `S` pour semis serait une lecture, pas un fait. Le contrat les admet, `planting_5y` reste vide pour eux, `prepare` le dit. Conséquence à connaître : `dynamics` ne peut pas écarter ces 837 placettes au titre de l'installation de peuplement (§4). Question à Pascal : lire les modalités de `INSTP5` dans `metadonnees.csv` de l'archive (lignes 5174-5175) ou demander à l'IGN.
+
+**À noter, sans y avoir touché (hors périmètre) :**
+- 164 551 lignes de 2e visite sans `C13` dont 35 461 à `VEGET5` = 0 (vivant) : `prepare` les dit déjà « anormal ». Un arbre revu vivant sans circonférence : à comprendre avant l'ajustement de l'accroissement.
+- `W` de l'export diffère du poids du cercle sur 246 366 arbres de 1re visite (ex. 353,6 contre 88,4) ; 353,6 est ≈ 10 000 / (π × 3²), un cercle de 3 m. Déjà dit par `prepare` ; non expliqué.
+- 340 188 lignes de 2e visite avec `C13` mais sans `W` : poids vide, comme décidé (cercle des recrues non documenté).
+
+### 11 bis. Ajout du 2026-11-29 (suite) : `Z` et `INSTP5` sont documentés
+
+Les deux codes laissés sans sens plus haut sont définis dans `metadonnees.csv` du cache de sylvostation (`data/cache/ifn/x/metadonnees.csv` de l'export IGN, lu en lecture seule). Le §11 ci-dessus, écrit avant cette lecture, est conservé tel quel ; ce qui suit le corrige.
+
+- **`VEGET` = `Z`** : modalité de l'unité `DOM8` (l. 411 : `VEGET`, `DOM8`, 2005-2006), l. 6199 : « Vif accidenté : arbre sur pied accidenté (penché, couché, cassé ou tordu), non annelé et apte à survivre un an au moins ». C'est un arbre **vivant** (DOM8M1, l. 6207, dit la même chose pour la période suivante : un arbre accidenté à plus de 30 grades d'inclinaison est un « arbre vivant sur pied »). `prepare` le lit comme vivant : `veg_state` = `0`, les 2 770 lignes comptées par campagne (2005 : 1 503 ; 2006 : 1 267) et dites. Le contrat de sortie `prepare.ifn_trees` a « 1 chablis vivant » (2019 et après, autre nomenclature) mais aucune catégorie « vivant accidenté » propre à 2005-2006 : l'accident n'est pas conservé (information perdue, dite). La fiche ARBRE le citait déjà dans « `VEGET` = 0 ou Z » (§7 écart 9).
+- **`INSTP5`** : unité `INSTP5` en 2015-2023 (l. 278), `0` pas de travaux, `P` plantation, `S` semis (l. 5228-5230) ; unité `INSTP52` en 2024 et après (l. 279), `0` pas de travaux, `1` plantation ou semis (l. 5231-5232). `prepare` lit `P`, `S` et `1` comme une installation de peuplement (`planting_5y` = 1) et `0` comme aucune (0). `P` et `S` hors de 2015-2023 sont hors modalités : mis à vide et comptés. Un `1` avant 2024 est accepté comme avant (le jeu fictif en porte), mais compté dans le rapport comme hors modalité de sa période ; il n'y en a aucun dans l'export. Le §4 donne donc les modalités de 2015-2023 à l'envers (« 0 ; 1 ») : elles valent `0 ; P ; S`.
+- Conséquence sur l'export (comptes de l'export national 2005-2025, tel que copié pour Couchey) : les 837 placettes à lettre (`P` 802, `S` 35) sont maintenant des installations de peuplement, et `dynamics` les écarte comme les autres. Plus aucune question à poser à Pascal sur ces deux codes.

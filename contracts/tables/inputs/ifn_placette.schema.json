@@ -57,10 +57,10 @@
     {
       "name": "DATEPOINT",
       "type": "string",
-      "description": "date de validation de la placette, JJ/MM/AAAA, quelle que soit la visite (ifn-dynamique-colonnes.csv, ligne DATEPOINT ; metadonnees.csv l. 47) ; vide ou absente : l'intervalle est supposé de 5 ans et prepare le dit",
+      "description": "date de validation de la placette, quelle que soit la visite (ifn-dynamique-colonnes.csv, ligne DATEPOINT ; metadonnees.csv l. 47). Deux écritures admises : JJ/MM/AAAA (documentation de l'IGN) et AAAA-MM-JJ (export réel export_dataifn_2005_2025 ; docs/referentiels/ifn-dynamique.md §11). Le motif ne contrôle que la forme : une date impossible (31/02) est refusée par prepare (code 2), qui dit aussi une colonne aux formats mêlés. Vide ou absente : l'intervalle est supposé de 5 ans et prepare le dit",
       "x-optional": true,
       "constraints": {
-        "pattern": "[0-3][0-9]/[0-1][0-9]/[0-9]{4}"
+        "pattern": "([0-3][0-9]/[0-1][0-9]/[0-9]{4})|([0-9]{4}-[0-1][0-9]-[0-3][0-9])"
       }
     },
     {
@@ -101,12 +101,16 @@
     },
     {
       "name": "INSTP5",
-      "type": "integer",
-      "description": "installation de peuplement entre les deux visites : 0 pas de travaux, 1 plantation ou semis (ifn-dynamique-colonnes.csv, ligne INSTP5 ; depuis 2015)",
+      "type": "string",
+      "description": "installation de peuplement entre les deux visites : 0 pas de travaux, 1 plantation ou semis (ifn-dynamique-colonnes.csv, ligne INSTP5 ; depuis 2015). Selon la période (metadonnees.csv de l'archive IGN) : 2015-2023, unité INSTP5, 0 pas de travaux, P plantation, S semis (l. 278, 5228-5230) ; 2024 et après, unité INSTP52, 0 pas de travaux, 1 plantation ou semis (l. 279, 5231-5232). prepare lit P, S et 1 comme une installation de peuplement (planting_5y = 1), 0 comme aucune, et met à vide une lettre hors de 2015-2023 ; un 1 avant 2024 est accepté et compté comme hors modalité de sa période",
       "x-optional": true,
       "constraints": {
-        "minimum": 0,
-        "maximum": 1
+        "enum": [
+          "0",
+          "1",
+          "P",
+          "S"
+        ]
       }
     }
   ],
