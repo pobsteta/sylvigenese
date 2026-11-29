@@ -36,6 +36,13 @@ _Modèle de carte :_
 
 ## Planifié
 
+- Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
+- M6b (sur le PC de Pascal : aspect, images par seconde, rendu Compatibility, chemin « calé » sur le massif réel) · depuis le cycle 10
+- M3b (vraisemblance de la dynamique) : attend les données réelles et Pascal
+
+
+## Terminé
+
 - [100](missions/100-mineurs-pr25.md) · depuis le cycle 18
   - Homme : `dev`
   - Mission : mineurs de la PR 25 (report atteint en cohorts, essence à t0, écart dit, Cargo.lock du banc suivi, external.py)
@@ -65,13 +72,6 @@ _Modèle de carte :_
   - Homme : `dev`
   - Mission : rapport_hauteur.html et rapport_simulation.html, promis par la spec et non écrits
   - Moyens : branche claude/youthful-allen-b094t9
-
-- Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
-- M6b (sur le PC de Pascal : aspect, images par seconde, rendu Compatibility, chemin « calé » sur le massif réel) · depuis le cycle 10
-- M3b (vraisemblance de la dynamique) : attend les données réelles et Pascal
-
-
-## Terminé
 
 - [094](missions/094-fft-chemin-fige.md) · depuis le cycle 17
   - Homme : `dev`
