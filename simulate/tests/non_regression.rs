@@ -726,6 +726,7 @@ fn run_json_porte_tous_les_comptes_et_les_signalements_disent_les_semis() {
             "seed",
             "t0",
             "threads",
+            "trees_dh_set_to_zero",
             "years",
             "zeroed_values"
         ]
@@ -773,6 +774,10 @@ fn run_json_porte_tous_les_comptes_et_les_signalements_disent_les_semis() {
     let flags = lire_parquet(&dossier.join("flags.parquet"));
     let sortes = chaines(&flags, "kind");
     let messages = chaines(&flags, "message");
+    // Mission 097 : le compte de run.json est celui des lignes `dh_arbre_mis_a_zero` des signalements.
+    let lignes_dh = sortes.iter().filter(|s| *s == "dh_arbre_mis_a_zero").count() as u64;
+    assert_eq!(run["trees_dh_set_to_zero"].as_u64().unwrap(), lignes_dh);
+    assert_eq!(lignes_dh, bilan.comptes.dh_arbre_mis_a_zero);
     let rang = sortes
         .iter()
         .position(|s| s == "semis_non_simules")

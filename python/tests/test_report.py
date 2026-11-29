@@ -84,7 +84,8 @@ def mini(tmp_path, monkeypatch):
     run = {"schema_version": 1, "release": "v2026.11.21", "level": "massif", "seed": 1, "t0": 2022, "years": 1, "threads": 1,
            "memory_estimate_bytes": 1000, "duration_s": 0.5, "config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
            "zeroed_values": 7, "provisional_share": 1.0, "domain_outputs": {"d130": {"below": 2, "above": 3}},
-           "cells_at_height_ceiling": 4, "edge_disks": 0, "mixed_cells": 1, "recruits": 5, "deaths": 2}
+           "cells_at_height_ceiling": 4, "trees_dh_set_to_zero": 2, "edge_disks": 0, "mixed_cells": 1, "recruits": 5,
+           "deaths": 2}
     (sim / "run.json").write_text(json.dumps(run), encoding="utf-8")
     pq.write_table(pa.Table.from_pylist([
         {"species": "09", "species_group": "", "model": "growth_gam", "term": "intercept", "value": 1.0, "provisoire": True,
@@ -161,6 +162,28 @@ def test_controle_croise_avec_run_json_dit_ecart_quand_il_y_en_a(mini):
     (mini["sim"] / "run.json").write_text(json.dumps(run), encoding="utf-8")
     assert go(mini) == 0
     assert "(ÉCART)" in read(mini, "rapport_hauteur.html")
+
+
+def test_compte_des_hausses_mises_a_zero_recoupe_avec_flags(mini):
+    assert go(mini) == 0
+    assert "<code>trees_dh_set_to_zero</code> de run.json : 2 (égal)" in read(mini, "rapport_hauteur.html")
+    sim = read(mini, "rapport_simulation.html")
+    assert "dh_arbre_mis_a_zero : lignes de flags.parquet et trees_dh_set_to_zero de run.json" in sim
+    run = dict(mini["run"], trees_dh_set_to_zero=5)
+    (mini["sim"] / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    assert go(mini) == 0
+    assert "<code>trees_dh_set_to_zero</code> de run.json : 5 (ÉCART)" in read(mini, "rapport_hauteur.html")
+    assert "ÉCART" in read(mini, "rapport_simulation.html")
+
+
+def test_ancien_run_json_sans_le_compte_des_hausses_dit_non_disponible(mini):
+    run = {k: v for k, v in mini["run"].items() if k != "trees_dh_set_to_zero"}
+    (mini["sim"] / "run.json").write_text(json.dumps(run), encoding="utf-8")
+    assert go(mini) == 0
+    page = read(mini, "rapport_hauteur.html")
+    assert "<code>trees_dh_set_to_zero</code> de run.json : non disponible" in page
+    assert "trees_dh_set_to_zero de run.json" in read(mini, "rapport_simulation.html")
+    assert "non disponible (absent de ce run.json)" in read(mini, "rapport_simulation.html")
 
 
 def test_sans_flags_aucun_chiffre_invente(mini):

@@ -87,10 +87,14 @@ def test_cas_de_simulation_egaux_aux_signalements_et_a_run_json(base, base_dir):
     dh = [f for f in flags if f["kind"] == "dh_arbre_mis_a_zero"]
     arbres = [c for c in lignes(base_dir / "rapport_hauteur_cas.csv") if c["cas"] == "simulation_arbre"]
     assert len(arbres) == len(dh)
+    assert len(dh) == run["trees_dh_set_to_zero"], "simulate : signalements et compte de run.json diffèrent (mission 097)"
     page = (base_dir / "rapport_hauteur.html").read_text(encoding="utf-8")
     assert f'<span data-compte="cas_simulation_cellules">{len(attendu)}</span>' in page
     assert f'<span data-compte="cas_simulation_arbres">{len(dh)}</span>' in page
     assert "(égal)" in page
+    assert f"<code>trees_dh_set_to_zero</code> de run.json : {run['trees_dh_set_to_zero']} (égal)" in page
+    assert "dh_arbre_mis_a_zero : lignes de flags.parquet et trees_dh_set_to_zero de run.json" in (
+        base_dir / "rapport_simulation.html").read_text(encoding="utf-8")
 
 
 def test_les_hauteurs_ne_sont_pas_corrigees_par_report(base, base_dir):

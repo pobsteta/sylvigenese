@@ -31,6 +31,9 @@
 //! | [`SORTE_TROUEE_SANS_RECRUE`] | cellule, chaque année | H_dom de fin d'année (0 m) |
 //! | [`SORTE_TROUEE_HORS_DE_PORTEE`] | cellule, t0 puis chaque année | vide |
 //!
+//! Le nombre de lignes [`SORTE_DH_ARBRE_MIS_A_ZERO`] est aussi écrit dans `run.json`
+//! (`trees_dh_set_to_zero`, mission 097) : `report` recoupe les deux.
+//!
 //! Les autres faits (sorties de domaine, disques au bord, cellules mêlées, cellules sans arbre,
 //! recrues en cellule vide) sont trop nombreux pour une ligne chacun : ils sont **comptés**
 //! ([`Comptes`]) ; c'est à l'écriture de `run.json` (mission 038) d'en rendre les totaux.

@@ -18,7 +18,8 @@ Sorties, à la racine de la zone, comme `rapport_biomes.html` : les quatre fichi
 nommée) ne publie rien et laisse les rapports précédents intacts. Le rejeu rend les mêmes octets.
 
 Ce qui manque est dit « non disponible » avec sa raison, jamais remplacé par une valeur. Une sortie de `simulate`
-qui n'existe pas (par exemple un compte de `dh_arbre_mis_a_zero` dans `run.json`) n'est pas reconstituée.
+qui n'existe pas (par exemple `trees_dh_set_to_zero`, absent d'un `run.json` d'avant la mission 097) n'est pas
+reconstituée : le recoupement est alors dit « non disponible ».
 """
 
 from __future__ import annotations
@@ -86,6 +87,8 @@ RUN_CONTROLS = [
     ("zeroed_values", "valeurs mises à zéro", "valeurs |Q| < 1e-9 × max(Q) mises à zéro (spec §6)"),
     ("cells_at_height_ceiling", "couples (cellule, année) au plafond de hauteur",
      "hauteur dominante au plafond de hauteur ; une hauteur au-dessus est signalée, jamais corrigée"),
+    ("trees_dh_set_to_zero", "couples (arbre, année) à hausse de hauteur mise à 0",
+     "hausse de hauteur négative mise à 0 (spec §5) ; une ligne dh_arbre_mis_a_zero de flags.parquet chacun"),
     ("edge_disks", "disques de concurrence au bord", "couples (arbre, année) dont le disque de 15 m déborde de la grille"),
     ("mixed_cells", "cellules mêlées", "couples (cellule, année) à plusieurs essences (courbe de la plus forte surface terrière)"),
     ("recruits", "recrues", "nombre total de recrues ajoutées"),
@@ -473,6 +476,14 @@ def render_height_report(zone: Path, heights: Heights, run: dict) -> str:
         parts.append(f"<li>signalements {KIND_CEIL} de flags.parquet : {heights.n_ceil_flags} ; "
                      f"<code>cells_at_height_ceiling</code> de run.json : {esc(run.get('cells_at_height_ceiling', NA))} "
                      f"({egal}).</li>")
+    if not heights.na_flags:
+        if "trees_dh_set_to_zero" in run:
+            egal = "égal" if run["trees_dh_set_to_zero"] == len(heights.cases_trees) else "ÉCART"
+            parts.append(f"<li>signalements {KIND_DH} de flags.parquet : {len(heights.cases_trees)} ; "
+                         f"<code>trees_dh_set_to_zero</code> de run.json : {esc(run['trees_dh_set_to_zero'])} ({egal}).</li>")
+        else:
+            parts.append(f"<li>signalements {KIND_DH} de flags.parquet : {len(heights.cases_trees)} ; "
+                         f"<code>trees_dh_set_to_zero</code> de run.json : {NA} (absent de ce run.json, écrit avant la mission 097).</li>")
     if heights.na_t0 is None and not heights.na_flags:
         both = len(heights.t0_flag_cells & {c["cell_id"] for c in heights.cases_t0})
         only_h0 = n0 - both
@@ -525,10 +536,6 @@ def render_height_report(zone: Path, heights: Heights, run: dict) -> str:
         parts.append(table([("quoi", True), ("pourquoi", True)], [[esc(a), esc(b)] for a, b in heights.unavailable]))
     else:
         parts.append("<p>Aucune.</p>")
-    parts.append("<p>Sortie à ajouter à simulate (proposition, non faite ici) : un compte de "
-                 "<code>dh_arbre_mis_a_zero</code> dans run.json (simulate le compte déjà, dans ses contrôles internes), pour "
-                 "que ce rapport puisse comparer son décompte à celui de simulate comme il le fait pour "
-                 "<code>cells_at_height_ceiling</code>.</p>")
     parts.append("<p>Liste complète des cas : rapport_hauteur_cas.csv (cellule, centre de cellule en EPSG:2154, année, essence, "
                  "hauteur, plafond, écart).</p></body></html>")
     return "\n".join(parts)
@@ -661,6 +668,14 @@ def render_simulation_report(zone: Path, run: dict, flags: pa.Table | None, conf
             n = len(by_kind.get(KIND_CEIL, []))
             check_rows.append([esc(f"{KIND_CEIL} : lignes de flags.parquet et cells_at_height_ceiling de run.json"),
                                str(n), esc(run["cells_at_height_ceiling"]), "égal" if n == run["cells_at_height_ceiling"] else "ÉCART"])
+        n_dh = len(by_kind.get(KIND_DH, []))
+        if "trees_dh_set_to_zero" in run:
+            check_rows.append([esc(f"{KIND_DH} : lignes de flags.parquet et trees_dh_set_to_zero de run.json"),
+                               str(n_dh), esc(run["trees_dh_set_to_zero"]),
+                               "égal" if n_dh == run["trees_dh_set_to_zero"] else "ÉCART"])
+        else:
+            check_rows.append([esc(f"{KIND_DH} : lignes de flags.parquet et trees_dh_set_to_zero de run.json"),
+                               str(n_dh), NA + " (absent de ce run.json)", NA])
         for total, kind in TOTAL_OF.items():
             if total in by_kind:
                 value = by_kind[total][0]["value"]

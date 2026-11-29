@@ -30,6 +30,13 @@ def test_run_json_with_all_counts_is_conform(tmp_path, capsys):
     assert code == 0, out
 
 
+def test_run_json_without_trees_dh_set_to_zero_written_before_mission_097_stays_conform(tmp_path, capsys):
+    data = h.run_json()
+    del data["trees_dh_set_to_zero"]
+    code, out = check(capsys, "run", h.write_json(tmp_path / "run.json", data))
+    assert code == 0, out
+
+
 @pytest.mark.parametrize("key", ["domain_outputs", "cells_at_height_ceiling", "edge_disks",
                                  "mixed_cells", "recruits", "deaths", "memory_estimate_bytes",
                                  "duration_s", "config_sha256"])
@@ -49,6 +56,8 @@ def mutated(change):
 @pytest.mark.parametrize("change,pattern", [
     (lambda d: d.update(deaths=-1), r"deaths"),
     (lambda d: d.update(recruits=2.5), r"recruits"),
+    (lambda d: d.update(trees_dh_set_to_zero=-1), r"trees_dh_set_to_zero"),
+    (lambda d: d.update(trees_dh_set_to_zero=1.5), r"trees_dh_set_to_zero"),
     (lambda d: d.update(config_sha256="ABC"), r"config_sha256"),
     (lambda d: d["domain_outputs"].update(altitude={"below": 0, "above": 0}), r"altitude"),
     (lambda d: d["domain_outputs"].update(bal={"below": 0}), r"above"),

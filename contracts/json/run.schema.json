@@ -41,6 +41,7 @@
       }
     },
     "cells_at_height_ceiling": {"description": "nombre de couples (cellule, année) où la hauteur dominante est au plafond de hauteur (site_potential) ; une hauteur au-dessus du plafond est signalée, jamais corrigée", "type": "integer", "minimum": 0},
+    "trees_dh_set_to_zero": {"description": "nombre de couples (arbre, année) dont la hausse de hauteur négative a été mise à 0 (spec §5) ; égal au nombre de lignes dh_arbre_mis_a_zero de flags.parquet, que report recoupe (mission 097). Facultatif : les run.json antérieurs à la mission 097 n'ont pas cette clé et restent conformes ; report dit alors « non disponible »", "type": "integer", "minimum": 0},
     "edge_disks": {"description": "nombre de couples (arbre, année) dont le disque de concurrence de 15 m déborde de la grille ; le bord est compté tel quel, sans correction", "type": "integer", "minimum": 0},
     "mixed_cells": {"description": "nombre de couples (cellule, année) à plusieurs essences, dont la courbe de hauteur est celle de l'essence de plus forte surface terrière (T5)", "type": "integer", "minimum": 0},
     "recruits": {"description": "nombre total de recrues ajoutées (arrondi aléatoire, Q4)", "type": "integer", "minimum": 0},
