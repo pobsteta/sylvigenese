@@ -35,9 +35,16 @@ rapports sont des documents, comme `rapport_biomes.html`.
 
 ## Conséquences
 
-- `simulate` doit écrire dans `run.json` le compte des hausses d'arbre mises à zéro
-  (`dh_arbre_mis_a_zero`), pour que le rapport le recoupe comme `cells_at_height_ceiling` (mission 097).
-- `make all` appelle `report` après `post`.
+- `simulate` écrit dans `run.json` le compte des hausses d'arbre mises à zéro (clé
+  `trees_dh_set_to_zero`, sorte de signalement `dh_arbre_mis_a_zero`), que le rapport recoupe comme
+  `cells_at_height_ceiling` (mission 097).
+- **Essence attribuée** d'une cellule, dans `rapport_hauteur.html` (à t0 comme pendant la simulation) :
+  celle de plus forte surface terrière, à égalité le plus petit code, c'est-à-dire l'essence qui porte la
+  courbe de hauteur dans `simulate` (règle T5, `simulate/src/pas.rs`). Décision de l'orchestrateur, par
+  délégation, le 29/11/2026 : l'« essence attribuée » du BRIEF (hauteur, règle 4) est celle dont la courbe
+  est mise en cause par le dépassement ; le rapport le dit.
+- `report` ne dépend pas de `post` : `post` refuse le mode `cohorts` (mission 078), alors que les rapports
+  servent dans tous les modes. La cible `make report` ne doit pas être bloquée par ce refus (mission 100).
 
 ## Réversibilité
 
