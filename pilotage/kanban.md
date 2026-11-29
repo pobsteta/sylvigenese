@@ -36,6 +36,11 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [099](missions/099-limite-gaudio.md) · depuis le cycle 18
+  - Homme : `dev`
+  - Mission : signalement limite_survie_semis_gaudio en cohorts, recopié au rapport (question n° 13)
+  - Moyens : branche claude/youthful-allen-b094t9
+
 - [098](missions/098-bac-a-sable-m5b.md) · depuis le cycle 18
   - Homme : `dev`
   - Mission : cartes M5b faisables sans données (clés external.*, limite de Gaudio, mentions Q2 et Q3, texte proposé pour BRIEF §7.3)
