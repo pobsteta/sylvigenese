@@ -9,6 +9,7 @@ site_potential.tif de la zone (celui de la chaîne, pas le h_pot unique des entr
 import csv
 import json
 import re
+import subprocess
 
 import numpy as np
 import pyarrow.compute as pc
@@ -142,3 +143,45 @@ def test_rejeu_identique(base, base_dir):
     second = H.run_make("report", zone=base["name"], config=base["config"])
     assert second.returncode == 0, P.queue(second)
     assert {n: (base_dir / n).read_bytes() for n in noms} == avant
+
+
+# ------------------------------------------------------------------ mode cohorts (mission 100)
+def test_make_all_place_report_avant_post():
+    """`make all` s'arrête au premier échec ; post refuse `cohorts` : report doit passer avant lui."""
+    dry = subprocess.run(["make", "-n", "all", "ZONE=zone_fictive"], cwd=H.ROOT, capture_output=True, text=True)
+    assert dry.returncode == 0, dry.stderr[-800:]
+    modules = [m for l in dry.stdout.splitlines() for m in ("import_tarif", "report", "post", "assets")
+               if f"sylvigenese.{m} " in l]
+    assert modules == ["import_tarif", "report", "post", "assets"], f"ordre des modules Python dans make all : {modules}"
+
+
+def test_en_cohorts_la_chaine_ecrit_les_deux_rapports_puis_post_refuse(base, base_dir):
+    """Run.json en `recruitment: cohorts` : `make report post` (l'ordre de `make all`) écrit les rapports, puis post refuse
+    (code 2, aucune sortie de post). Le run.json et les rapports de la zone partagée sont remis après."""
+    make_report(base)
+    noms = ("rapport_hauteur.html", "rapport_hauteur_cas.csv", "rapport_simulation.html", "rapport_simulation_provisoires.csv")
+    sauvegarde = {n: (base_dir / n).read_bytes() for n in noms}
+    run_path = base_dir / "sim" / "run.json"
+    run_avant = run_path.read_bytes()
+    sorties_post = [base_dir / rel for rel in P.POST_OUTPUTS if (base_dir / rel).exists()]
+    sorties_avant = {p: p.read_bytes() for p in sorties_post if p.is_file()}   # les octets, pas seulement la présence
+    try:
+        for n in noms:
+            (base_dir / n).unlink()
+        run = json.loads(run_avant)
+        run.update(recruitment="cohorts", seedling_stock_limited=0, gaps_recolonised=0, buffer_cells=0,
+                   not_simulated=["sous_bois", "gibier", "fructification"])   # ce que le contrat run exige en cohorts
+        run_path.write_text(json.dumps(run, indent=1, sort_keys=True), encoding="utf-8")
+        res = H.run_make("report", "post", zone=base["name"], config=base["config"])
+        assert res.returncode != 0, "post devait refuser le mode cohorts"
+        assert "cohorts" in res.stdout + res.stderr
+        for n in noms:
+            assert (base_dir / n).is_file() and (base_dir / n).stat().st_size > 0, f"{n} non écrit avant le refus de post"
+        direct = P.run_post(base["config"])
+        assert direct.returncode == 2, P.queue(direct)
+        assert [p for p in sorties_post if not p.exists()] == [], "post a retiré une de ses sorties en refusant"
+        assert {p: p.read_bytes() for p in sorties_avant} == sorties_avant, "post a réécrit une de ses sorties en refusant"
+    finally:
+        run_path.write_bytes(run_avant)
+        for n, brut in sauvegarde.items():
+            (base_dir / n).write_bytes(brut)

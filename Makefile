@@ -18,7 +18,9 @@ PY     = PYTHONPATH=python python3 -m sylvigenese
 .PHONY: all validate validate-config prepare import_tarif biomes trees dynamics simulate post report assets \
         viewer-web viewer test test-r test-rust test-python test-web
 
-all: prepare import_tarif biomes trees dynamics simulate post report assets viewer-web
+# report est placé AVANT post : en mode cohorts, post refuse le massif (mission 078, code 2) et la chaîne s'arrête
+# là ; les rapports, qui ne lisent que les sorties de simulate (ADR 0008), doivent déjà être écrits (mission 100).
+all: prepare import_tarif biomes trees dynamics simulate report post assets viewer-web
 
 # Contrôle des fichiers d'une zone contre les contrats : make validate ZONE=zone_fictive
 validate:
@@ -45,7 +47,7 @@ import_tarif:
 post:
 	$(PY).post --config $(CONFIG)
 
-# report (mission 095) : rapport_hauteur.html et rapport_simulation.html, lus depuis sim/ (après simulate).
+# report (mission 095) : rapport_hauteur.html et rapport_simulation.html, lus depuis sim/ (après simulate, avant post).
 report:
 	$(PY).report --config $(CONFIG)
 

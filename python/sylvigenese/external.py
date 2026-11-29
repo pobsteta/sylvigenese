@@ -43,10 +43,16 @@ def require_external_file(config: dict, key: str, module: str) -> Path:
     if key not in EXTERNAL_FILES:
         raise ModuleError(f"[{module}] clé external.{key} inconnue de sylvigenese (connues : {', '.join(EXTERNAL_FILES)})")
     what = EXTERNAL_FILES[key]
-    entry = (config.get("external") or {}).get(key)
+    block = config.get("external") or {}
+    if not isinstance(block, dict):
+        raise ModuleError(f"[{module}] external de config.yml doit être un objet (clé -> path, sha256), pas {type(block).__name__}")
+    entry = block.get(key)
     if not entry:
         raise ModuleError(f"[{module}] external.{key} absent de config.yml : {what} est demandée par ce module, "
                           "hors dépôt, et rien n'est inventé à sa place")
+    if not isinstance(entry, dict):
+        raise ModuleError(f"[{module}] external.{key} doit être un objet avec `path` et `sha256`, pas {type(entry).__name__} "
+                          f"({entry!r})")
     path_text, expected = entry.get("path"), entry.get("sha256")
     if not path_text or not expected:
         raise ModuleError(f"[{module}] external.{key} : `path` et `sha256` sont tous deux exigés")

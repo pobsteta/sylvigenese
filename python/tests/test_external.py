@@ -71,6 +71,18 @@ def test_empreinte_differente_est_refusee_et_dite(tmp_path, key):
         external.require_external_file(config, key, "essai")
 
 
+@pytest.mark.parametrize("key", KEYS)
+@pytest.mark.parametrize("bad", ["/un/chemin", ["a", "b"], 12])
+def test_entree_qui_n_est_pas_un_objet_est_refusee_et_nommee(key, bad):
+    with pytest.raises(ModuleError, match=rf"external\.{key} doit être un objet"):
+        external.require_external_file({"external": {key: bad}}, key, "essai")
+
+
+def test_bloc_external_qui_n_est_pas_un_objet_est_refuse():
+    with pytest.raises(ModuleError, match="external de config.yml doit être un objet"):
+        external.require_external_file({"external": ["x"]}, KEYS[0], "essai")
+
+
 def test_cle_inconnue_du_code_est_refusee():
     with pytest.raises(ModuleError, match="inconnue"):
         external.require_external_file({"external": {"x": {"path": "a", "sha256": "0" * 64}}}, "x", "essai")

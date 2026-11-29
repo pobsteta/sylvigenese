@@ -36,6 +36,11 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [100](missions/100-mineurs-pr25.md) · depuis le cycle 18
+  - Homme : `dev`
+  - Mission : mineurs de la PR 25 (report atteint en cohorts, essence à t0, écart dit, Cargo.lock du banc suivi, external.py)
+  - Moyens : branche claude/youthful-allen-b094t9
+
 - [099](missions/099-limite-gaudio.md) · depuis le cycle 18
   - Homme : `dev`
   - Mission : signalement limite_survie_semis_gaudio en cohorts, recopié au rapport (question n° 13)

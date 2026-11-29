@@ -70,6 +70,12 @@ fn ligne(
 /// recrutement selon ba_plot ; hauteur relative en rel_d ; Chapman-Richards pour 03, Korf avec
 /// son point de départ (mission 040 : t_ref0 6 ans, h_ref0 1,375 m, age_ref 100 ans) pour 09.
 pub fn jeux_d_essai(avec_point_de_depart_korf: bool) -> JeuxDeParametres {
+    jeux_d_essai_avec_pin(avec_point_de_depart_korf, false)
+}
+
+/// Les jeux d'essai ; avec `pin`, l'essence 52 (pin sylvestre, `contracts/species.csv`) a aussi sa courbe de hauteur
+/// (copie de celle de 09, réglage d'essai sans sens écologique) et peut donc être présente ou candidate (mission 099).
+pub fn jeux_d_essai_avec_pin(avec_point_de_depart_korf: bool, pin: bool) -> JeuxDeParametres {
     let croissance = vec![
         ligne(None, "growth_gam", "intercept", None, None, 0.2_f64.ln()),
         ligne(
@@ -236,6 +242,19 @@ pub fn jeux_d_essai(avec_point_de_depart_korf: bool) -> JeuxDeParametres {
             None,
             *p_f,
         ));
+    }
+    if pin {
+        hauteur.push(ligne(Some("52"), "korf", "a", None, None, 56.45));
+        hauteur.push(ligne(Some("52"), "korf", "b", None, None, 0.03));
+        hauteur.push(ligne(Some("52"), "korf", "c", None, None, 1.235));
+        if avec_point_de_depart_korf {
+            hauteur.push(ligne(Some("52"), "korf", "t_ref0", None, None, 6.0));
+            hauteur.push(ligne(Some("52"), "korf", "h_ref0", None, None, 1.375));
+            hauteur.push(ligne(Some("52"), "korf", "age_ref", None, None, 100.0));
+        }
+        for (rang, p_f) in [0.555, 0.47875, 0.4025, 0.32625, 0.25].iter().enumerate() {
+            hauteur.push(ligne(Some("52"), "korf", &format!("p_f_class{}", rang + 1), None, None, *p_f));
+        }
     }
     let allometrie = vec![
         ligne(None, "hcb", "CR_a", None, None, 1.1),

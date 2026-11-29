@@ -3,7 +3,7 @@
 # Usage : aligner-version.sh [AAAA.MM]   (défaut : mois courant, UTC ; lancé depuis le dépôt)
 # Le numéro est celui de version-calendaire.sh, converti par numero-manifeste.sh : sans le « v » et sans zéro en tête
 # du mois (v2026.11.18 -> 2026.11.18 ; v2027.01.1 -> 2027.1.1, que Cargo et semver acceptent) ; il est écrit dans
-# simulate/Cargo.toml, simulate/Cargo.lock (ligne du paquet simulate), python/pyproject.toml, DESCRIPTION et, pour
+# simulate/Cargo.toml, simulate/Cargo.lock et bench/m5/noyau_fft/Cargo.lock (ligne du paquet simulate, mission 100), python/pyproject.toml, DESCRIPTION et, pour
 # tools/ci et viewer-web (mission 089), package.json et package-lock.json (champ « version » seulement : en tête
 # et dans packages[""], jamais une dépendance).
 # Geste à faire dans chaque PR qui change le produit : release.yml refuse de poser l'étiquette si les manifestes
@@ -47,6 +47,7 @@ ecrire() { # fichier commande-sed
 ecrire simulate/Cargo.toml "1,/^version = /s/^version = \".*\"$/version = \"$VERSION\"/"
 ecrire python/pyproject.toml "1,/^version = /s/^version = \".*\"$/version = \"$VERSION\"/"
 ecrire simulate/Cargo.lock "/^name = \"simulate\"$/{n;s/^version = \".*\"$/version = \"$VERSION\"/;}"
+ecrire bench/m5/noyau_fft/Cargo.lock "/^name = \"simulate\"$/{n;s/^version = \".*\"$/version = \"$VERSION\"/;}"
 ecrire DESCRIPTION "s/^Version: .*$/Version: $VERSION/"
 for p in tools/ci viewer-web; do
   ecrire "$p/package.json" "1,/^  \"version\": /s/^  \"version\": \".*\"/  \"version\": \"$VERSION\"/"

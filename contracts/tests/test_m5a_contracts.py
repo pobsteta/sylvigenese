@@ -7,6 +7,7 @@ Les contrats de M3a restent conformes (rétrocompatibilité). Les valeurs sont c
 aucune n'a de sens écologique.
 """
 import copy
+import json
 import re
 from pathlib import Path
 
@@ -538,6 +539,19 @@ def test_flags_of_m5a_are_conform(tmp_path, capsys):
     path = h.parquet(tmp_path / "flags.parquet", flags_m5a(), {"value": h.pa.float64()})
     code, out = check(capsys, "flags", path)
     assert code == 0, out
+
+
+def test_flag_limite_survie_semis_gaudio_is_conform_and_listed(tmp_path, capsys):
+    """Mission 099 : la sorte est acceptée (forme) et dite dans la description du schéma."""
+    data = {"year": [2022], "entity": ["zone_fictive"], "kind": ["limite_survie_semis_gaudio"],
+            "message": ["survie des semis de pin sylvestre : la lumière l'explique peu (Gaudio) ; un site, une essence"],
+            "value": [None]}
+    path = h.parquet(tmp_path / "flags.parquet", data, {"value": h.pa.float64()})
+    code, out = check(capsys, "flags", path)
+    assert code == 0, out
+    schema = json.loads((ROOT / "contracts" / "tables" / "sim" / "flags.schema.json").read_text(encoding="utf-8"))
+    kind = next(c for c in schema["fields"] if c["name"] == "kind")
+    assert "limite_survie_semis_gaudio" in kind["description"]
 
 
 def test_flags_with_a_malformed_kind_are_refused(tmp_path, capsys):

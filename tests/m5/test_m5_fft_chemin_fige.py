@@ -11,7 +11,8 @@ noyau tronqué à 1 cellule, graine 42, 1 fil) et compare, à l'octet, les sorti
 `reference/fft_scalaire_massif.json`. Cette référence est celle du binaire `scalaire` de la mission 093 (SHA-256 du
 binaire commençant par f701c8e5347366a8, `bench/results/m5_fft_identite.csv`, ligne `scalaire`). Si ce test échoue
 sur une machine et pas sur une autre, le chemin de FFT n'est plus figé (ou la libm du système diffère : `exp`, `ln`,
-que l'avenant ne couvre pas). Régénérer la référence n'est licite que par une décision écrite (nouvelle ADR ou avenant).
+que l'avenant ne couvre pas). Régénérer la référence n'est licite que par une décision écrite (nouvelle ADR, avenant
+ou fiche de mission : la mission 097 a ainsi inséré la clé `trees_dh_set_to_zero` dans l'empreinte de run.json).
 """
 import json
 import math

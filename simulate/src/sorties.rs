@@ -121,6 +121,12 @@ pub const SORTE_LUMIERE_ET_OMBRE_SEULES: &str = "lumiere_et_ombre_seules";
 /// extinction et couvert projeté provisoires et sans source, klighs extrapolé hors de la plage de N testée
 /// (décisions de Pascal du 27/11/2026, missions 084b, 084c et 086 ; renommé en 086 : il n'y a plus de classes).
 pub const SORTE_OMBRE_SEMIS_PROVISOIRE: &str = "ombre_semis_provisoire";
+/// Mode `cohorts`, pin sylvestre présent : limite de la survie des semis dite par la thèse de Gaudio (décision de
+/// Pascal du 26/11/2026, question n° 13 ; mission 099). Écrit une fois, seulement si le pin sylvestre a des semis.
+pub const SORTE_LIMITE_SURVIE_SEMIS_GAUDIO: &str = "limite_survie_semis_gaudio";
+/// Code espar du pin sylvestre (Pinus sylvestris) dans `contracts/species.csv` ; un test relit le référentiel
+/// pour vérifier que ce code y est bien le pin sylvestre.
+pub const ESPAR_PIN_SYLVESTRE: &str = "52";
 /// Total des couples (cellule, année) simulés sans arbre vivant (H_dom tenue, T5).
 pub const SORTE_TOTAL_CELLULES_SANS_ARBRE: &str = "total_cellules_sans_arbre";
 /// Total des recrues nées dans une cellule sans arbre (rel_d pris à 1).
@@ -785,6 +791,25 @@ pub fn message_ombre_semis_provisoire(parametres: &[semis::ParametresSemis]) -> 
     message
 }
 
+/// Le pin sylvestre a-t-il des semis dans le run ? La règle retenue est « candidat du mode `cohorts` » (essence de
+/// l'état ou à lignes propres, avec ses quatre jeux). Ce n'est pas une garantie de stock : une candidate peut n'avoir
+/// ni stock de semis ni recrues si sa fécondité ou sa part d'installation vaut 0.
+pub fn pin_sylvestre_a_des_semis(parametres: &[semis::ParametresSemis]) -> bool {
+    parametres.iter().any(|p| p.espece == ESPAR_PIN_SYLVESTRE)
+}
+
+/// Le message du signalement [`SORTE_LIMITE_SURVIE_SEMIS_GAUDIO`]. Il ne porte aucune valeur : il dit une limite
+/// de sens, tirée de la thèse de Gaudio (HAL tel-00587487, p. 141, 146 et 164-165 ; `docs/referentiels/regeneration.md`
+/// §13, ligne S07).
+pub fn message_limite_survie_semis_gaudio() -> String {
+    String::from(
+        "survie des semis de pin sylvestre : la lumière l'explique peu (thèse de Gaudio, HAL tel-00587487, \
+         p. 141, 146 et 164-165) ; la végétation concurrente et les attaques biotiques dominent, et ni \
+         l'une ni les autres ne sont simulées (pas de terme de sous-bois) ; un site, une essence \
+         (mode cohorts ; décision de Pascal du 26/11/2026, question n° 13)",
+    )
+}
+
 /// Les signalements qui portent sur toute la zone (semis non simulés en `ifn_direct`, totaux non
 /// nuls), ajoutés à la fin ; aussi au niveau SER ([`crate::ser`]).
 pub fn ajouter_signalements_de_zone(
@@ -837,6 +862,16 @@ pub fn ajouter_signalements_de_zone(
             message: message_ombre_semis_provisoire(&regeneration.parametres),
             valeur: None,
         });
+        // Seulement si le pin sylvestre a des semis (il est candidat du mode cohorts) ; sinon rien.
+        if pin_sylvestre_a_des_semis(&regeneration.parametres) {
+            signalements.push(Signalement {
+                annee: t0,
+                entite: lancement.zone.clone(),
+                sorte: SORTE_LIMITE_SURVIE_SEMIS_GAUDIO.to_string(),
+                message: message_limite_survie_semis_gaudio(),
+                valeur: None,
+            });
+        }
     }
     let texte_trouees = if cohortes {
         "couples (cellule, année) en trouée, à hauteur dominante nulle, à portée de semenciers mais sans \
