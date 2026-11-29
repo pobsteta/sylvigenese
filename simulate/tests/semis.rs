@@ -1052,6 +1052,8 @@ fn le_message_de_gaudio_cite_la_source_et_dit_un_site_une_essence() {
     for mot in ["Gaudio", "tel-00587487", "un site, une essence", "lumière", "végétation concurrente", "attaques biotiques", "sous-bois"] {
         assert!(message.contains(mot), "{mot} : {message}");
     }
+    // Les mots de Pascal, sans paraphrase ajoutée.
+    assert!(!message.contains("généralisé"), "{message}");
 }
 
 #[test]
@@ -1071,5 +1073,37 @@ fn sans_pin_sylvestre_le_signalement_de_gaudio_n_est_pas_ecrit() {
     let sortes = chaines(&lire_parquet(&dossier.join("flags.parquet")), "kind");
     std::fs::remove_dir_all(&dossier).unwrap();
     assert!(sortes.iter().any(|k| k == "ombre_semis_provisoire"), "{sortes:?}");
+    assert!(!sortes.iter().any(|k| k == "limite_survie_semis_gaudio"), "{sortes:?}");
+}
+
+#[test]
+fn au_niveau_massif_le_pin_sylvestre_donne_une_ligne_de_gaudio_a_t0() {
+    let mut entrees = zone_cohortes(2);
+    entrees.parametres = non_regression::jeux_d_essai_avec_pin(true, true);
+    entrees.arbres.espece[0] = sorties::ESPAR_PIN_SYLVESTRE.to_string();
+    let dossier = dossier_neuf("cohortes-avec-pin");
+    sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier).unwrap();
+    let flags = lire_parquet(&dossier.join("flags.parquet"));
+    std::fs::remove_dir_all(&dossier).unwrap();
+    let sortes = chaines(&flags, "kind");
+    let rangs: Vec<usize> = (0..sortes.len()).filter(|r| sortes[*r] == "limite_survie_semis_gaudio").collect();
+    assert_eq!(rangs.len(), 1, "une seule ligne : {sortes:?}");
+    let r = rangs[0];
+    assert_eq!(entiers(&flags, "year")[r], i64::from(T0));
+    assert_eq!(chaines(&flags, "entity")[r], "zone_essai");
+    assert_eq!(nombres(&flags, "value")[r], None);
+    assert_eq!(chaines(&flags, "message")[r], sorties::message_limite_survie_semis_gaudio());
+}
+
+#[test]
+fn en_ifn_direct_meme_avec_du_pin_sylvestre_aucune_ligne_de_gaudio() {
+    let mut entrees = zone_d_essai(1);
+    entrees.parametres = non_regression::jeux_d_essai_avec_pin(true, true);
+    entrees.arbres.espece[0] = sorties::ESPAR_PIN_SYLVESTRE.to_string();
+    let dossier = dossier_neuf("ifn-direct-avec-pin");
+    sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier).unwrap();
+    let sortes = chaines(&lire_parquet(&dossier.join("flags.parquet")), "kind");
+    std::fs::remove_dir_all(&dossier).unwrap();
+    assert!(sortes.iter().any(|k| k == "semis_non_simules"), "run ifn_direct : {sortes:?}");
     assert!(!sortes.iter().any(|k| k == "limite_survie_semis_gaudio"), "{sortes:?}");
 }

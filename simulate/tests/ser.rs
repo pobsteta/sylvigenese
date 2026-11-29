@@ -386,7 +386,16 @@ fn lignes_regeneration() -> Vec<LigneRegeneration> {
 /// La zone d'essai au niveau SER : toutes les cellules de la grille forestières sauf la colonne 0 ;
 /// cohortes de 03 et 09 dans 3 classes de 10 cm, écrites dans `dossier`.
 fn zone_ser(years: u32, pas_ecriture: u32, dossier: &Path) -> simulate::entrees::Entrees {
+    zone_ser_avec_pin(years, pas_ecriture, dossier, false)
+}
+
+/// Comme [`zone_ser`] ; avec `pin`, une cohorte de pin sylvestre (52) dans la cellule 9 : l'essence est présente et
+/// candidate (mission 099).
+fn zone_ser_avec_pin(years: u32, pas_ecriture: u32, dossier: &Path, pin: bool) -> simulate::entrees::Entrees {
     let mut entrees = zone_d_essai(years);
+    if pin {
+        entrees.parametres = non_regression::jeux_d_essai_avec_pin(true, true);
+    }
     entrees.reglages.niveau = NiveauSimulation::Ser;
     entrees.arbres = simulate::etat::EtatArbres::vide();
     entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
@@ -412,8 +421,16 @@ fn zone_ser(years: u32, pas_ecriture: u32, dossier: &Path) -> simulate::entrees:
             lignes.push((c, "09", 2, 10.0 + 0.5 * c as f64));
         }
     }
+    if pin {
+        lignes.push((9, "52", 1, 30.0));
+        lignes.sort_by(|a, b| (a.0, a.1, a.2).cmp(&(b.0, b.1, b.2)));
+    }
     let chemin = dossier.join("cohorts_init.parquet");
     ecrire_cohortes(&chemin, &lignes);
+    let mut essences = vec!["03".to_string(), "09".to_string()];
+    if pin {
+        essences.push("52".to_string());
+    }
     entrees.ser = Some(EntreesSer {
         reglages: ReglagesSer {
             largeur_classe_cm: 10.0,
@@ -422,7 +439,7 @@ fn zone_ser(years: u32, pas_ecriture: u32, dossier: &Path) -> simulate::entrees:
         },
         foret,
         chemin_cohortes: chemin,
-        essences: vec!["03".to_string(), "09".to_string()],
+        essences,
     });
     entrees
 }
@@ -593,4 +610,29 @@ fn au_niveau_ser_une_cellule_ombragee_n_est_pas_bornee_la_premiere_annee() {
     assert_eq!(bilan.comptes.stock_de_semis_limitant, 0);
     assert!(run["recruits"].as_u64().unwrap() > 0, "le test ne discriminerait rien sans recrue");
     let _ = std::fs::remove_dir_all(&dossier);
+}
+
+#[test]
+fn au_niveau_ser_le_pin_sylvestre_donne_une_ligne_de_gaudio_a_t0_et_sans_pin_aucune() {
+    for (pin, nom) in [(true, "ser-avec-pin"), (false, "ser-sans-pin")] {
+        let dossier = dossier_neuf(nom);
+        std::fs::create_dir_all(&dossier).unwrap();
+        let entrees = zone_ser_avec_pin(1, 1, &dossier, pin);
+        let sim = dossier.join("sim");
+        simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+        let flags = lire_parquet(&sim.join("flags.parquet"));
+        let sortes = chaines(&flags, "kind");
+        let rangs: Vec<usize> = (0..sortes.len()).filter(|r| sortes[*r] == "limite_survie_semis_gaudio").collect();
+        if pin {
+            assert_eq!(rangs.len(), 1, "une seule ligne : {sortes:?}");
+            let r = rangs[0];
+            assert_eq!(entiers(&flags, "year")[r], i64::from(T0));
+            assert_eq!(chaines(&flags, "entity")[r], "zone_essai");
+            assert_eq!(nombres(&flags, "value")[r], None);
+            assert_eq!(chaines(&flags, "message")[r], simulate::sorties::message_limite_survie_semis_gaudio());
+        } else {
+            assert!(rangs.is_empty(), "{sortes:?}");
+        }
+        std::fs::remove_dir_all(&dossier).unwrap();
+    }
 }

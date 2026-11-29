@@ -164,6 +164,7 @@ def test_en_cohorts_la_chaine_ecrit_les_deux_rapports_puis_post_refuse(base, bas
     run_path = base_dir / "sim" / "run.json"
     run_avant = run_path.read_bytes()
     sorties_post = [base_dir / rel for rel in P.POST_OUTPUTS if (base_dir / rel).exists()]
+    sorties_avant = {p: p.read_bytes() for p in sorties_post if p.is_file()}   # les octets, pas seulement la présence
     try:
         for n in noms:
             (base_dir / n).unlink()
@@ -179,6 +180,7 @@ def test_en_cohorts_la_chaine_ecrit_les_deux_rapports_puis_post_refuse(base, bas
         direct = P.run_post(base["config"])
         assert direct.returncode == 2, P.queue(direct)
         assert [p for p in sorties_post if not p.exists()] == [], "post a retiré une de ses sorties en refusant"
+        assert {p: p.read_bytes() for p in sorties_avant} == sorties_avant, "post a réécrit une de ses sorties en refusant"
     finally:
         run_path.write_bytes(run_avant)
         for n, brut in sauvegarde.items():

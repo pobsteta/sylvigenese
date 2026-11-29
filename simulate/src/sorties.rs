@@ -791,8 +791,9 @@ pub fn message_ombre_semis_provisoire(parametres: &[semis::ParametresSemis]) -> 
     message
 }
 
-/// Le pin sylvestre a-t-il des semis dans le run ? Oui s'il est candidat du mode `cohorts` (essence de l'état ou à
-/// lignes propres, avec ses quatre jeux) : il a alors un stock de semis à t0 et un flux de recrues.
+/// Le pin sylvestre a-t-il des semis dans le run ? La règle retenue est « candidat du mode `cohorts` » (essence de
+/// l'état ou à lignes propres, avec ses quatre jeux). Ce n'est pas une garantie de stock : une candidate peut n'avoir
+/// ni stock de semis ni recrues si sa fécondité ou sa part d'installation vaut 0.
 pub fn pin_sylvestre_a_des_semis(parametres: &[semis::ParametresSemis]) -> bool {
     parametres.iter().any(|p| p.espece == ESPAR_PIN_SYLVESTRE)
 }
@@ -804,8 +805,7 @@ pub fn message_limite_survie_semis_gaudio() -> String {
     String::from(
         "survie des semis de pin sylvestre : la lumière l'explique peu (thèse de Gaudio, HAL tel-00587487, \
          p. 141, 146 et 164-165) ; la végétation concurrente et les attaques biotiques dominent, et ni \
-         l'une ni les autres ne sont simulées (pas de terme de sous-bois) ; résultat d'un site et d'une \
-         essence : un site, une essence, non généralisé aux autres essences ni aux autres stations \
+         l'une ni les autres ne sont simulées (pas de terme de sous-bois) ; un site, une essence \
          (mode cohorts ; décision de Pascal du 26/11/2026, question n° 13)",
     )
 }
