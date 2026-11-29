@@ -36,8 +36,6 @@ _Modèle de carte :_
 
 ## Planifié
 
-- [101-entrees-couchey](missions/101-entrees-couchey.md) · `dev` · fait, en relecture : export des peuplements nemeton et assemblage local de data/couchey (décision de Pascal du 29/11/2026) ; fait côté dev : export, assemblage (chm, dtm, masque, SER, IFN brut, dalles datées, t0 = 2025) ; nemeton_stands.gpkg attend les essences de 57 UG (Pascal)
-- [102-ifn-export-reel](missions/102-ifn-export-reel.md) · `dev` · fait, en relecture : contrats et prepare_ifn fidèles à l'export IFN réel (dates ISO, lignes de 2e visite)
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
 - M6b (sur le PC de Pascal : aspect, images par seconde, rendu Compatibility, chemin « calé » sur le massif réel) · depuis le cycle 10
@@ -45,6 +43,9 @@ _Modèle de carte :_
 
 
 ## Terminé
+
+- [101-entrees-couchey](missions/101-entrees-couchey.md) · `dev` · PR #27
+- [102-ifn-export-reel](missions/102-ifn-export-reel.md) · `dev` · PR #27
 
 - [100](missions/100-mineurs-pr25.md) · depuis le cycle 18
   - Homme : `dev`
