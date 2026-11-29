@@ -155,13 +155,24 @@ def test_phrase_du_brief_et_hauteur_jamais_corrigee(mini):
     assert "http://" not in page and "https://" not in page, "HTML autonome"
 
 
-def test_controle_croise_avec_run_json_dit_ecart_quand_il_y_en_a(mini):
+def test_controle_croise_avec_run_json_dit_ecart_quand_il_y_en_a(mini, capsys):
     assert go(mini) == 0
     assert "(égal)" in read(mini, "rapport_hauteur.html")
+    assert "ÉCART" not in capsys.readouterr().err, "aucun écart : rien à dire sur la sortie d'erreur"
     run = dict(mini["run"], cells_at_height_ceiling=9)
     (mini["sim"] / "run.json").write_text(json.dumps(run), encoding="utf-8")
-    assert go(mini) == 0
+    assert go(mini) == 0, "un écart ne change pas le code de sortie"
     assert "(ÉCART)" in read(mini, "rapport_hauteur.html")
+    err = capsys.readouterr().err
+    assert "ÉCART de recoupement" in err and "cells_at_height_ceiling" in err and "9" in err
+    assert "[report]" in err
+
+
+def test_essence_attribuee_dite_a_t0_comme_en_simulation(mini):
+    assert go(mini) == 0
+    page = read(mini, "rapport_hauteur.html")
+    t0_section = page.split("À t0 : hauteur observée (MNH) au-dessus du plafond</h2>")[1].split("<h2>")[0]
+    assert "plus forte surface terrière" in t0_section and "plus petit code" in t0_section
 
 
 def test_compte_des_hausses_mises_a_zero_recoupe_avec_flags(mini):

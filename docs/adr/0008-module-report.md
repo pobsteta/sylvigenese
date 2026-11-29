@@ -44,7 +44,7 @@ rapports sont des documents, comme `rapport_biomes.html`.
   délégation, le 29/11/2026 : l'« essence attribuée » du BRIEF (hauteur, règle 4) est celle dont la courbe
   est mise en cause par le dépassement ; le rapport le dit.
 - `report` ne dépend pas de `post` : `post` refuse le mode `cohorts` (mission 078), alors que les rapports
-  servent dans tous les modes. La cible `make report` ne doit pas être bloquée par ce refus (mission 100).
+  servent dans tous les modes. Dans `make all`, `report` est placé avant `post` (mission 100) : en mode `cohorts`, la chaîne écrit les deux rapports, puis s'arrête au refus de `post`.
 
 ## Réversibilité
 

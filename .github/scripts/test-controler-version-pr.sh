@@ -16,9 +16,10 @@ NUMMOIS=$("$D/numero-manifeste.sh" "v$MOIS.1" | sed 's/\.[0-9]*$//')   # le mois
 
 mkdir "$T/depot" && cd "$T/depot" && git init -q . && git config user.email t@t && git config user.name t
 git config commit.gpgsign false; git config tag.gpgsign false
-mkdir -p simulate python tools/ci viewer-web R docs
+mkdir -p simulate python tools/ci viewer-web R docs bench/m5/noyau_fft
 printf '[package]\nname = "simulate"\nversion = "0.0.1"\n' > simulate/Cargo.toml
 printf '[[package]]\nname = "simulate"\nversion = "0.0.1"\n' > simulate/Cargo.lock
+printf '[[package]]\nname = "simulate"\nversion = "0.0.1"\n' > bench/m5/noyau_fft/Cargo.lock
 printf '[project]\nname = "x"\nversion = "0.0.1"\n' > python/pyproject.toml
 printf 'Package: x\nVersion: 0.0.1\n' > DESCRIPTION
 for p in tools/ci viewer-web; do

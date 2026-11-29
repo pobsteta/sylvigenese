@@ -14,7 +14,7 @@ contient() { # nom motif texte
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir "$T/depot" && cd "$T/depot" && git init -q . && git config user.email t@t && git config user.name t
 git config commit.gpgsign false; git config tag.gpgsign false
-mkdir -p simulate python tools/ci viewer-web
+mkdir -p simulate python tools/ci viewer-web bench/m5/noyau_fft
 cat > simulate/Cargo.toml <<'F'
 [package]
 name = "simulate"
@@ -25,6 +25,19 @@ edition = "2021"
 serde = { version = "=1.0.229", features = ["derive"] }
 F
 cat > simulate/Cargo.lock <<'F'
+[[package]]
+name = "serde"
+version = "1.0.229"
+
+[[package]]
+name = "simulate"
+version = "0.0.1"
+dependencies = [
+ "serde",
+]
+F
+# Lock du banc m5 (mission 100) : simulate y est une dépendance de chemin, avec sa version.
+cat > bench/m5/noyau_fft/Cargo.lock <<'F'
 [[package]]
 name = "serde"
 version = "1.0.229"
@@ -73,6 +86,8 @@ verifie "aligner : Cargo.toml" 'version = "2026.11.18"' "$(sed -n 3p simulate/Ca
 verifie "aligner : dépendance de Cargo.toml intacte" 'serde = { version = "=1.0.229", features = ["derive"] }' "$(sed -n 7p simulate/Cargo.toml)"
 verifie "aligner : Cargo.lock, simulate" 'version = "2026.11.18"' "$(sed -n 7p simulate/Cargo.lock)"
 verifie "aligner : Cargo.lock, serde intact" 'version = "1.0.229"' "$(sed -n 3p simulate/Cargo.lock)"
+verifie "aligner : lock du banc m5, simulate" 'version = "2026.11.18"' "$(sed -n 7p bench/m5/noyau_fft/Cargo.lock)"
+verifie "aligner : lock du banc m5, serde intact" 'version = "1.0.229"' "$(sed -n 3p bench/m5/noyau_fft/Cargo.lock)"
 verifie "aligner : pyproject" 'version = "2026.11.18"' "$(sed -n 3p python/pyproject.toml)"
 verifie "aligner : pyproject, autre table intacte" 'version = "9.9.9"' "$(sed -n 6p python/pyproject.toml)"
 verifie "aligner : DESCRIPTION" 'Version: 2026.11.18' "$(sed -n 2p DESCRIPTION)"
@@ -81,12 +96,19 @@ verifie "aligner : package.json, dépendance intacte" '    "dep": "1.0.0"' "$(se
 verifie "aligner : package-lock de tools/ci, tête" '  "version": "2026.11.18",' "$(sed -n 3p tools/ci/package-lock.json)"
 verifie "aligner : package-lock de tools/ci, packages[\"\"]" '      "version": "2026.11.18",' "$(sed -n 8p tools/ci/package-lock.json)"
 verifie "aligner : package-lock, version d'une dépendance intacte" '      "version": "0.0.1"' "$(sed -n 14p viewer-web/package-lock.json)"
-verifie "aligner : rien d'autre ne bouge" "8" "$(git diff --numstat | wc -l | tr -d ' ')"
+verifie "aligner : rien d'autre ne bouge" "9" "$(git diff --numstat | wc -l | tr -d ' ')"
 AVANT=$(git diff); "$A" 2026.11 >/dev/null 2>&1
 verifie "aligner : relancé, même résultat" "$AVANT" "$(git diff)"
 
 # Garde : manifestes alignés -> passe.
 "$G" v2026.11.18 >/dev/null 2>&1; verifie "garde : manifestes alignés, code 0" 0 "$?"
+# Le lock du banc m5 en retard (le cas qui a motivé la mission 100) : refus qui le nomme.
+sed -i '7s/2026.11.18/2026.11.17/' bench/m5/noyau_fft/Cargo.lock
+SORTIE=$("$G" v2026.11.18 2>&1); CODE=$?
+verifie "garde : lock du banc m5 en retard, code 1" 1 "$CODE"
+contient "garde : lock du banc m5 nommé" "bench/m5/noyau_fft/Cargo.lock porte « 2026.11.17 »" "$SORTIE"
+sed -i '7s/2026.11.17/2026.11.18/' bench/m5/noyau_fft/Cargo.lock
+"$G" v2026.11.18 >/dev/null 2>&1; verifie "garde : lock du banc m5 remis, code 0" 0 "$?"
 # Un seul manifeste en retard -> refus qui nomme celui-là seul.
 sed 's/^Version: .*/Version: 2026.11.17/' DESCRIPTION > D.tmp && mv D.tmp DESCRIPTION
 SORTIE=$("$G" v2026.11.18 2>&1); CODE=$?

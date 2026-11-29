@@ -14,6 +14,6 @@
   "origine": {
     "binaire_sha256_16": "f701c8e5347366a8",
     "mission": 94,
-    "texte": "Binaire `scalaire` de la mission 093 (rustfft et realfft sans options par défaut, construit à 8140808), massif fictif en cohorts, 3 ans, graine 42, 1 fil ; zone nommée m5_fft_chemin_fige. Empreintes : H3.sim_digest sans threads, duration_s, mémoires, config_sha256 ni release ; flags.parquet avec le nom de zone remplacé."
+    "texte": "Binaire `scalaire` de la mission 093 (rustfft et realfft sans options par défaut, construit à 8140808), massif fictif en cohorts, 3 ans, graine 42, 1 fil ; zone nommée m5_fft_chemin_fige. Empreintes : H3.sim_digest sans threads, duration_s, mémoires, config_sha256 ni release ; flags.parquet avec le nom de zone remplacé. Mission 097 : la clé trees_dh_set_to_zero (valeur 0) a été insérée dans l'empreinte de run.json, sans autre changement ; les empreintes des parquets sont celles de la mission 093."
   }
 }

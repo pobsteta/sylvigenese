@@ -29,7 +29,7 @@ def test_mentions_de_cohorts_portees_au_rapport_de_simulation(mini):
                        (2022, "mini", "ombre_semis_provisoire", None, OMBRE)])
     assert go(mini) == 0
     page = read(mini, "rapport_simulation.html")
-    assert "Mentions de la simulation (Q2, Q3, ombre des semis)" in page
+    assert "Mentions de la simulation (Q2, Q3, ombre des semis, limite de Gaudio)" in page
     for message in (Q2, Q3, OMBRE):
         assert report.esc(message) in page
     # le sens de chaque sorte est dit dans le tableau des signalements, jamais « non décrite »

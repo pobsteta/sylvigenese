@@ -105,6 +105,15 @@ def say(message: str) -> None:
     print(f"[{NAME}] {message}", file=sys.stderr)
 
 
+def verdict(label: str, found, expected) -> str:
+    """« égal » ou « ÉCART » pour un recoupement de comptes ; un ÉCART est aussi dit sur la sortie d'erreur
+    (mission 100), sans changer le code de sortie : le rapport reste écrit, l'écart y est lisible."""
+    if found is not None and expected is not None and found == expected:
+        return "égal"
+    say(f"ÉCART de recoupement : {label} : {found} contre {expected}")
+    return "ÉCART"
+
+
 def root() -> Path:
     return Path(os.environ.get("SYLVIGENESE_ROOT", "."))
 
@@ -474,13 +483,15 @@ def render_height_report(zone: Path, heights: Heights, run: dict) -> str:
 
     parts.append("<h2>Contrôles de cohérence</h2><ul>")
     if not heights.na_flags and "cells_at_height_ceiling" in run:
-        egal = "égal" if run.get("cells_at_height_ceiling") == heights.n_ceil_flags else "ÉCART"
+        egal = verdict(f"{KIND_CEIL} de flags.parquet et cells_at_height_ceiling de run.json",
+                       run.get("cells_at_height_ceiling"), heights.n_ceil_flags)
         parts.append(f"<li>signalements {KIND_CEIL} de flags.parquet : {heights.n_ceil_flags} ; "
                      f"<code>cells_at_height_ceiling</code> de run.json : {esc(run.get('cells_at_height_ceiling', NA))} "
                      f"({egal}).</li>")
     if not heights.na_flags:
         if "trees_dh_set_to_zero" in run:
-            egal = "égal" if run["trees_dh_set_to_zero"] == len(heights.cases_trees) else "ÉCART"
+            egal = verdict(f"{KIND_DH} de flags.parquet et trees_dh_set_to_zero de run.json",
+                           run["trees_dh_set_to_zero"], len(heights.cases_trees))
             parts.append(f"<li>signalements {KIND_DH} de flags.parquet : {len(heights.cases_trees)} ; "
                          f"<code>trees_dh_set_to_zero</code> de run.json : {esc(run['trees_dh_set_to_zero'])} ({egal}).</li>")
         else:
@@ -497,6 +508,9 @@ def render_height_report(zone: Path, heights: Heights, run: dict) -> str:
     parts.append("</ul>")
 
     parts.append("<h2>À t0 : hauteur observée (MNH) au-dessus du plafond</h2>")
+    parts.append("<p>L'essence attribuée est celle de plus forte surface terrière de la cellule à t0 (sim/cells), à "
+                 "égalité le plus petit code : c'est l'essence qui porte la courbe de hauteur dans simulate "
+                 "(ADR 0008).</p>")
     if heights.na_t0 is not None:
         parts.append(f'<p class="na">{NA} : {esc(heights.na_t0)}.</p>')
     elif heights.cases_t0:
@@ -659,7 +673,7 @@ def render_simulation_report(zone: Path, run: dict, flags: pa.Table | None, conf
         for kind in ("trouee_sans_recrue", "trouee_hors_de_portee", KIND_DH):
             if kind not in by_kind:
                 parts.append(f"<p>{esc(kind)} : 0 ligne.</p>")
-        parts.append("<h3>Mentions de la simulation (Q2, Q3, ombre des semis)</h3>")
+        parts.append("<h3>Mentions de la simulation (Q2, Q3, ombre des semis, limite de Gaudio)</h3>")
         mentions = [(k, by_kind[k][0]["message"]) for k in MENTION_KINDS if k in by_kind]
         if mentions:
             parts.append("<ul>" + "".join(f"<li><strong>{esc(k)}</strong> : {esc(m)}</li>" for k, m in mentions) + "</ul>")
@@ -669,12 +683,15 @@ def render_simulation_report(zone: Path, run: dict, flags: pa.Table | None, conf
         if "cells_at_height_ceiling" in run:
             n = len(by_kind.get(KIND_CEIL, []))
             check_rows.append([esc(f"{KIND_CEIL} : lignes de flags.parquet et cells_at_height_ceiling de run.json"),
-                               str(n), esc(run["cells_at_height_ceiling"]), "égal" if n == run["cells_at_height_ceiling"] else "ÉCART"])
+                               str(n), esc(run["cells_at_height_ceiling"]),
+                               verdict(f"{KIND_CEIL} de flags.parquet et cells_at_height_ceiling de run.json",
+                                       n, run["cells_at_height_ceiling"])])
         n_dh = len(by_kind.get(KIND_DH, []))
         if "trees_dh_set_to_zero" in run:
             check_rows.append([esc(f"{KIND_DH} : lignes de flags.parquet et trees_dh_set_to_zero de run.json"),
                                str(n_dh), esc(run["trees_dh_set_to_zero"]),
-                               "égal" if n_dh == run["trees_dh_set_to_zero"] else "ÉCART"])
+                               verdict(f"{KIND_DH} de flags.parquet et trees_dh_set_to_zero de run.json",
+                                       n_dh, run["trees_dh_set_to_zero"])])
         else:
             check_rows.append([esc(f"{KIND_DH} : lignes de flags.parquet et trees_dh_set_to_zero de run.json"),
                                str(n_dh), NA + " (absent de ce run.json)", NA])
@@ -683,7 +700,7 @@ def render_simulation_report(zone: Path, run: dict, flags: pa.Table | None, conf
                 value = by_kind[total][0]["value"]
                 n = len(by_kind.get(kind, []))
                 check_rows.append([esc(f"{kind} : lignes et {total}"), str(n), esc(None if value is None else int(value)),
-                                   "égal" if value is not None and int(value) == n else "ÉCART"])
+                                   verdict(f"{kind} de flags.parquet et {total}", None if value is None else int(value), n)])
         parts.append("<h3>Comptes recoupés</h3>")
         parts.append(table([("contrôle", True), ("flags.parquet", False), ("autre sortie", False), ("verdict", True)], check_rows)
                      if check_rows else "<p>Aucun recoupement possible.</p>")
@@ -746,7 +763,12 @@ def read_counts(path: Path) -> dict[str, int]:
 
 
 def validate_written(staging: Path, expected: dict[str, dict[str, int]], csv_rows: dict[str, int]) -> None:
-    """Le fichier existe, il est lisible, ses comptes égalent ceux des sorties (mission 095)."""
+    """Le fichier existe, il est lisible, ses comptes égalent ceux des sorties (mission 095).
+
+    Il compare les comptes écrits dans les pages (`data-compte`) aux comptes EN MÉMOIRE, ceux que `run_report` a
+    calculés pour écrire ces pages : il attrape un rendu qui se trompe, pas un calcul faux en amont. Le recomptage
+    indépendant, depuis les fichiers bruts (rasters, flags.parquet, sim/cells, run.json), est fait par
+    `tests/post/test_report_chaine.py`."""
     for name, wanted in expected.items():
         path = staging / name
         if not path.is_file() or path.stat().st_size == 0:

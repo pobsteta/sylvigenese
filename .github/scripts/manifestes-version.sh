@@ -2,9 +2,11 @@
 # Lecture des versions portées par les manifestes (mission 087), à sourcer par aligner-version.sh et
 # verifier-version.sh. Les manifestes : simulate/Cargo.toml (et sa ligne de simulate/Cargo.lock),
 # python/pyproject.toml, DESCRIPTION, et (mission 089) les deux paquets Node : tools/ci/ et viewer-web/ (package.json et
-# package-lock.json, champ « version » seulement). Ceux des bancs (bench/) ne sont pas concernés.
+# package-lock.json, champ « version » seulement), et (mission 100) la ligne du paquet simulate dans le lock du banc
+# bench/m5/noyau_fft/Cargo.lock, qui se périmait à chaque release (cargo --locked l'aurait refusé). Les autres fichiers de bench/
+# ne sont pas concernés.
 # Chemins relatifs à la racine du dépôt (le dossier courant des appelants).
-MANIFESTES="simulate/Cargo.toml simulate/Cargo.lock python/pyproject.toml DESCRIPTION tools/ci/package.json tools/ci/package-lock.json viewer-web/package.json viewer-web/package-lock.json"
+MANIFESTES="simulate/Cargo.toml simulate/Cargo.lock bench/m5/noyau_fft/Cargo.lock python/pyproject.toml DESCRIPTION tools/ci/package.json tools/ci/package-lock.json viewer-web/package.json viewer-web/package-lock.json"
 
 # version_de FICHIER : la version écrite dans FICHIER (vide si elle n'y est pas trouvée).
 version_de() {
