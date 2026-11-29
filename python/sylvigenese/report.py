@@ -71,6 +71,7 @@ KIND_TEXT = {
     "stock_initial_en_regime": "stock de semis de t0 déduit des modèles « en régime », non observé (mode cohorts, Q2)",
     "lumiere_et_ombre_seules": "survie des semis fondée sur la lumière et l'ombre seules (mode cohorts, Q3)",
     "ombre_semis_provisoire": "ombre des semis : réglages provisoires et sans source (mode cohorts)",
+    "limite_survie_semis_gaudio": "survie des semis de pin sylvestre : la lumière l'explique peu (Gaudio) ; un site, une essence (mode cohorts)",
     "total_cellules_sans_arbre": "total, sur toute la simulation : couples (cellule, année) sans arbre",
     "total_recrues_cellule_vide": "total, sur toute la simulation : recrues dans une cellule vide",
     "total_ser_sans_effet": "total : prédicteurs où la SER est sans effet",
@@ -78,7 +79,8 @@ KIND_TEXT = {
     "total_trouees_hors_de_portee": "total, sur toute la simulation : trouées hors de portée",
 }
 # sortes dont le message, écrit une fois, est recopié tel quel (mentions de la simulation, Q2, Q3 et ombre des semis)
-MENTION_KINDS = ("semis_non_simules", "stock_initial_en_regime", "lumiere_et_ombre_seules", "ombre_semis_provisoire")
+MENTION_KINDS = ("semis_non_simules", "stock_initial_en_regime", "lumiere_et_ombre_seules", "ombre_semis_provisoire",
+                 "limite_survie_semis_gaudio")
 # total_* de flags -> sorte comptée une à une dont il doit égaler le nombre de lignes
 TOTAL_OF = {"total_trouees_sans_recrue": "trouee_sans_recrue", "total_trouees_hors_de_portee": "trouee_hors_de_portee"}
 

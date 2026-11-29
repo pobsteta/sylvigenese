@@ -1031,3 +1031,45 @@ fn le_signalement_ombre_semis_provisoire_est_ecrit_et_nomme_l_essence_hors_plage
     }
     std::fs::remove_dir_all(&dossier).unwrap();
 }
+
+// ------------------------------------------------------------------------------------------
+// Signalement limite_survie_semis_gaudio (mission 099) : écrit seulement si le pin sylvestre a des semis
+
+#[test]
+fn le_code_du_pin_sylvestre_est_celui_de_species_csv() {
+    let racine = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let texte = std::fs::read_to_string(racine.join("contracts").join("species.csv")).unwrap();
+    let ligne = texte
+        .lines()
+        .find(|l| l.split(',').next() == Some(sorties::ESPAR_PIN_SYLVESTRE))
+        .expect("code espar du pin sylvestre absent de species.csv");
+    assert!(ligne.split(',').nth(1).unwrap().starts_with("Pinus sylvestris"), "{ligne}");
+}
+
+#[test]
+fn le_message_de_gaudio_cite_la_source_et_dit_un_site_une_essence() {
+    let message = sorties::message_limite_survie_semis_gaudio();
+    for mot in ["Gaudio", "tel-00587487", "un site, une essence", "lumière", "végétation concurrente", "attaques biotiques", "sous-bois"] {
+        assert!(message.contains(mot), "{mot} : {message}");
+    }
+}
+
+#[test]
+fn le_pin_sylvestre_a_des_semis_s_il_est_candidat_du_mode_cohorts() {
+    let sans = [parametres_a_tolerance("03", 3.0), parametres_a_tolerance("09", 3.0)];
+    assert!(!sorties::pin_sylvestre_a_des_semis(&sans));
+    let avec = [parametres_a_tolerance("03", 3.0), parametres_a_tolerance("52", 4.9)];
+    assert!(sorties::pin_sylvestre_a_des_semis(&avec));
+}
+
+#[test]
+fn sans_pin_sylvestre_le_signalement_de_gaudio_n_est_pas_ecrit() {
+    // La zone d'essai n'a que 03 et 09 : le pin sylvestre n'a pas de semis, rien n'est écrit.
+    let entrees = zone_cohortes(1);
+    let dossier = dossier_neuf("cohortes-sans-pin");
+    sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier).unwrap();
+    let sortes = chaines(&lire_parquet(&dossier.join("flags.parquet")), "kind");
+    std::fs::remove_dir_all(&dossier).unwrap();
+    assert!(sortes.iter().any(|k| k == "ombre_semis_provisoire"), "{sortes:?}");
+    assert!(!sortes.iter().any(|k| k == "limite_survie_semis_gaudio"), "{sortes:?}");
+}
