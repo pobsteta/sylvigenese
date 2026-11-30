@@ -261,6 +261,10 @@ fn rasters_valides() -> Rasters {
     }
 }
 
+fn toute_la_grille_en_foret() -> Vec<bool> {
+    vec![true; 1600]
+}
+
 fn table_ser() -> TableSer {
     TableSer::depuis_texte("\"value\",\"name\",\"alluvium_code\"\n1,\"H10\",\n2,\"H10\",\"L3\"\n", "ser.csv").unwrap()
 }
@@ -268,7 +272,7 @@ fn table_ser() -> TableSer {
 #[test]
 fn les_couches_sont_rangees_par_cellule_et_les_bandes_dans_l_ordre_du_contrat() {
     let grille = grille_fictive();
-    let couches = assembler_couches(&grille, rasters_valides(), table_ser()).unwrap();
+    let couches = assembler_couches(&grille, &toute_la_grille_en_foret(), rasters_valides(), table_ser()).unwrap().0;
     assert_eq!(couches.h0.len(), 1600);
     assert_eq!(couches.h0[0], 27.5);
     assert_eq!(couches.chm_date[7], 18_842.0);
@@ -285,14 +289,14 @@ fn un_raster_non_aligne_ou_incomplet_arrete_l_assemblage_code_2() {
     // Non aligné : site_potential décalé d'une cellule vers l'est.
     let mut r = rasters_valides();
     r.site_potential.origine_x += 25.0;
-    let erreur = assembler_couches(&grille, r, table_ser()).unwrap_err();
+    let erreur = assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("site_potential.tif"), "{}", erreur.message);
 
     // Une cellule de la grille sans donnée dans h0.
     let mut r = rasters_valides();
     r.h0.bandes[0][5] = -9999.0;
-    let erreur = assembler_couches(&grille, r, table_ser()).unwrap_err();
+    let erreur = assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("h0.tif"), "{}", erreur.message);
     assert!(erreur.message.contains("cell_id 5"), "{}", erreur.message);
@@ -300,14 +304,14 @@ fn un_raster_non_aligne_ou_incomplet_arrete_l_assemblage_code_2() {
     // NaN dans une bande de station_gradients.
     let mut r = rasters_valides();
     r.station_gradients.bandes[2][9] = f32::NAN;
-    let erreur = assembler_couches(&grille, r, table_ser()).unwrap_err();
+    let erreur = assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap_err();
     assert!(erreur.message.contains("station_gradients.tif"), "{}", erreur.message);
     assert!(erreur.message.contains("bande 3"), "{}", erreur.message);
 
     // Deux bandes au lieu de trois.
     let mut r = rasters_valides();
     r.station_gradients.bandes.pop();
-    let erreur = assembler_couches(&grille, r, table_ser()).unwrap_err();
+    let erreur = assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap_err();
     assert!(erreur.message.contains("2 bande(s) au lieu de 3"), "{}", erreur.message);
 }
 
@@ -319,7 +323,67 @@ fn une_cellule_sans_valeur_dans_grid_tif_peut_etre_sans_donnee_ailleurs() {
     let grille = Grille::depuis_raster(&g, "grid.tif", 25.0).unwrap();
     let mut r = rasters_valides();
     r.h0.bandes[0][5] = -9999.0;
-    assembler_couches(&grille, r, table_ser()).unwrap();
+    assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap();
+}
+
+#[test]
+fn un_sans_donnee_hors_foret_est_accepte_et_compte_par_fichier() {
+    let grille = grille_fictive();
+    // Les cellules 5 et 6 sont non forestières.
+    let mut foret = toute_la_grille_en_foret();
+    foret[5] = false;
+    foret[6] = false;
+    let mut r = rasters_valides();
+    r.h0.bandes[0][5] = -9999.0;
+    r.h0.bandes[0][6] = -9999.0;
+    r.station_gradients.bandes[1][5] = f32::NAN;
+    r.ser.bandes[0][6] = 65535.0;
+    let (couches, hors_foret) = assembler_couches(&grille, &foret, r, table_ser()).unwrap();
+    assert!(hors_foret.cellules[5] && hors_foret.cellules[6]);
+    assert_eq!(hors_foret.nombre(), 2);
+    assert!(!hors_foret.cellules[4] && !hors_foret.cellules[7]);
+    assert_eq!(
+        hors_foret.par_fichier,
+        vec![
+            ("h0.tif".to_string(), 2),
+            ("chm_date.tif".to_string(), 0),
+            ("site_potential.tif".to_string(), 0),
+            ("station_gradients.tif".to_string(), 1),
+            ("ser.tif".to_string(), 1),
+        ]
+    );
+    let ligne = hors_foret.ligne_du_journal();
+    assert!(ligne.contains("(2 au total)"), "{ligne}");
+    assert!(ligne.contains("h0.tif 2") && ligne.contains("ser.tif 1"), "{ligne}");
+    // Les cellules forestières voisines sont intactes.
+    assert_eq!(couches.h0[4], 27.5);
+    assert_eq!(couches.ser[6], 0);
+}
+
+#[test]
+fn un_sans_donnee_en_foret_reste_refuse_meme_si_le_voisin_est_hors_foret() {
+    let grille = grille_fictive();
+    let mut foret = toute_la_grille_en_foret();
+    foret[5] = false;
+    let mut r = rasters_valides();
+    r.h0.bandes[0][5] = -9999.0; // hors forêt : accepté
+    r.h0.bandes[0][8] = -9999.0; // en forêt : refusé
+    r.h0.bandes[0][9] = -9999.0;
+    let erreur = assembler_couches(&grille, &foret, r, table_ser()).unwrap_err();
+    assert_eq!(erreur.code_sortie(), 2);
+    assert!(erreur.message.contains("h0.tif : bande 1 : 2 cellule(s) de la grille sans donnée"), "{}", erreur.message);
+    assert!(erreur.message.contains("première : cell_id 8"), "{}", erreur.message);
+}
+
+#[test]
+fn une_cellule_hors_foret_sans_donnee_n_accepte_aucun_arbre_une_fois_retiree_de_la_grille() {
+    let mut grille = grille_fictive();
+    grille.valide[5] = false; // ce que fait Entrees::charger pour une cellule hors forêt sans donnée
+    // La cellule 0 reste valide ; la cellule 5 (ligne 0, colonne 5) est refusée.
+    assert_eq!(grille.cellule_de(grille.origine_x + 1.0, grille.origine_y - 1.0).unwrap(), 0);
+    let erreur = grille.cellule_de(grille.origine_x + 25.0 * 5.0 + 1.0, grille.origine_y - 1.0).unwrap_err();
+    assert_eq!(erreur.code_sortie(), 2);
+    assert!(erreur.message.contains("cellule 5"), "{}", erreur.message);
 }
 
 #[test]
@@ -327,7 +391,7 @@ fn une_valeur_de_ser_absente_de_ser_csv_est_refusee() {
     let grille = grille_fictive();
     let mut r = rasters_valides();
     r.ser.bandes[0][3] = 7.0;
-    let erreur = assembler_couches(&grille, r, table_ser()).unwrap_err();
+    let erreur = assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("ser.tif"), "{}", erreur.message);
     assert!(erreur.message.contains("ser.csv"), "{}", erreur.message);

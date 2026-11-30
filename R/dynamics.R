@@ -298,8 +298,10 @@ dyn_prepare_data <- function(trees, plots) {
     stop(sprintf("ifn/plots.parquet : DATEPOINT impossible (%s, placette %s) : entrée refusée",
                  plots$date_point[bad][1], plots$plot_id[bad][1]), call. = FALSE)
   }
-  d1 <- dates[plots$visit == 1L][match(revisited, p1$plot_id)]
-  d2 <- dates[plots$visit == 2L][match(revisited, p2$plot_id)]
+  # Les dates viennent de p1 et de p2 eux-mêmes (p1 est trié par plot_id, pas `plots`) : un
+  # appariement avec les dates dans l'ordre d'origine prendrait la date d'une autre placette.
+  d1 <- as.Date(p1$date_point, format = "%Y-%m-%d")[match(revisited, p1$plot_id)]
+  d2 <- as.Date(p2$date_point, format = "%Y-%m-%d")[match(revisited, p2$plot_id)]
   dt <- as.numeric(d2 - d1) / 365.25
   neg <- which(!is.na(dt) & dt <= 0)
   if (length(neg)) {
