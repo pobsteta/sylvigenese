@@ -36,6 +36,8 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [103-station-hpot-couchey](missions/103-station-hpot-couchey.md) · `dev` · en cours : poser les sorties de sylvostation et de typopeuplement (h_pot vide, refus attendu)
+
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
 - M6b (sur le PC de Pascal : aspect, images par seconde, rendu Compatibility, chemin « calé » sur le massif réel) · depuis le cycle 10

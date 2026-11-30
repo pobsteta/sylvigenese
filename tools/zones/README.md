@@ -22,6 +22,8 @@ Rscript tools/zones/assembler_zone_nemeton.R \
   [--nemeton-extdata <nemeton>/inst/extdata]  # groupe -> essence de la règle de nemeton (volume IFN dans la SER)
   [--generic exclude]                 # libellé générique : UG écartée et listée (inputs/nemeton_stands_ecartees.csv)
   [--inventory inventaire.csv]        # colonnes ug_id, source, et dbh_cm, height_m, density_ha, age_yr
+  [--sylvostation-dir <dossier C20/>]         # étape station : gradients.tif, types.tif, types.csv, fertilite.csv
+  [--typopeuplement-variables <variables.tif>] # étape h_pot : bande « h_pot » ; fiche_validation.md lue à côté
   [--buffer-m 1000] [--force-config]
   [--drop-tfv LA6]                    # codes code_tfv de la BD Forêt retirés du masque (défaut LA6)
   [--only forest_mask,ser]            # ne relance que ces étapes
@@ -34,6 +36,18 @@ Le projet nemeton doit avoir : `data/ugs.json`, `data/tenements.gpkg` (champ `ug
 Chaque étape est validée par `contracts/validate` sitôt écrite. Une étape refusée n'arrête pas les
 autres : le script les dit toutes à la fin et rend **2** si l'une l'a été. `zone.yml` et `config.yml`
 ne sont écrits que s'ils n'existent pas (`--force-config` pour les réécrire).
+
+## Étapes station et h_pot (mission 103)
+
+- `station` pose les sorties de sylvostation aux noms de la spec §3 : `gradients.tif` -> `station_gradients.tif`,
+  `types.tif` -> `station_type.tif`, `types.csv`, `fertilite.csv`. Elle vérifie d'abord que l'emprise couvre la grille de
+  la zone (refus nommé sinon), puis fait valider chaque fichier. Un seul écart de format est corrigé, car mécanique et dit :
+  `types.csv` de sylvostation a une colonne `azonal` (retirée si toutes les valeurs sont FALSE, sinon refus avec le
+  décompte) et l'ordre `type;id` au lieu de `id;type` du contrat `inputs.station_types`. Les valeurs restent du texte tel quel.
+- `h_pot` extrait la bande de nom EXACT `h_pot` de `variables.tif` (jamais `hpot`, `h_pot_sd` ni `h_dom`). Une bande sans
+  aucune valeur est refusée, avec la cause écrite dans la `fiche_validation.md` de typopeuplement. `h_pot` n'est jamais
+  remplacé par un autre calcul. Réserve : la spec attend un plafond par famille d'essences (une bande par famille, nommée
+  par sa famille, lue ainsi par `prepare`) ; typopeuplement donne une seule bande `h_pot`.
 
 ## Ce que le script ne devine pas
 

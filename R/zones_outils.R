@@ -72,3 +72,107 @@ check_lambert93_params <- function(crs, label = "dalle") {
   }
   invisible(TRUE)
 }
+
+# ------------------------------------------------------------------ sorties de sylvostation et de typopeuplement (mission 103)
+
+#' Correspondance des noms de fichiers de sylvostation (dossier C20/ d'une SER) vers les entrées de prepare
+#' (spec §3, ligne station_gradients.tif, station_type.tif, fertilite.csv ; types.csv est lu par prepare sous ce nom).
+SYLVOSTATION_FILES <- c("gradients.tif" = "station_gradients.tif", "types.tif" = "station_type.tif",
+                        "types.csv" = "types.csv", "fertilite.csv" = "fertilite.csv")
+
+#' Colonnes de types.csv au contrat inputs.station_types (contracts/tables/inputs/station_types.schema.json),
+#' dans l'ordre du contrat.
+STATION_TYPES_COLUMNS <- c("id", "type", "area_ha", "part_surface", "trophic", "hydric", "bioclim", "n_placettes")
+
+#' Met types.csv de sylvostation au contrat inputs.station_types. Écart connu, MÉCANIQUE et dit : sylvostation écrit
+#' `type;id;azonal;area_ha;...` alors que le contrat est `id;type;area_ha;...` (colonne `azonal` ajoutée par la mission 055 de
+#' sylvostation, ordre inversé). On retire `azonal` SEULEMENT si elle ne porte aucune station azonale (toutes FALSE) :
+#' sinon refus nommé avec le décompte, car la retirer perdrait une information. On remet les colonnes dans l'ordre du
+#' contrat, sans toucher aux valeurs (elles restent du texte tel quel). `df` : data.frame de colonnes en texte.
+#' Rend list(table, notes) ; `notes` dit chaque correction.
+station_types_to_contract <- function(df) {
+  notes <- character()
+  manque <- setdiff(STATION_TYPES_COLUMNS, names(df))
+  if (length(manque) > 0L) {
+    stop(sprintf("types.csv : colonne(s) du contrat absente(s) : %s ; trouvées : %s",
+                 paste(manque, collapse = ", "), paste(names(df), collapse = ", ")), call. = FALSE)
+  }
+  extra <- setdiff(names(df), STATION_TYPES_COLUMNS)
+  for (k in extra) {
+    if (identical(k, "azonal")) {
+      v <- toupper(trimws(df$azonal))
+      n_az <- sum(v != "FALSE")
+      if (n_az > 0L) {
+        stop(sprintf("types.csv : %d type(s) azonal(aux) sur %d (colonne azonal) : la retirer perdrait l'information ; le contrat inputs.station_types n'a pas cette colonne",
+                     n_az, nrow(df)), call. = FALSE)
+      }
+      notes <- c(notes, sprintf("colonne azonal retirée (FALSE sur les %d types) : absente du contrat inputs.station_types", nrow(df)))
+    } else {
+      stop(sprintf("types.csv : colonne inattendue « %s » (absente du contrat inputs.station_types) : refus, non retirée", k), call. = FALSE)
+    }
+  }
+  if (!identical(names(df)[names(df) %in% STATION_TYPES_COLUMNS], STATION_TYPES_COLUMNS)) {
+    notes <- c(notes, "colonnes remises dans l'ordre du contrat (id puis type)")
+  }
+  list(table = df[, STATION_TYPES_COLUMNS, drop = FALSE], notes = notes)
+}
+
+#' Écrit types.csv comme sylvostation (séparateur « ; », noms de colonnes et types entre guillemets, valeurs telles quelles).
+write_station_types <- function(df, path) {
+  head <- paste(sprintf("\"%s\"", names(df)), collapse = ";")
+  rows <- apply(df, 1L, function(r) {
+    r[["type"]] <- sprintf("\"%s\"", r[["type"]])
+    paste(r, collapse = ";")
+  })
+  writeLines(c(head, rows), path, useBytes = TRUE)
+  invisible(path)
+}
+
+#' Index de la bande de nom EXACT `name` ; refus nommé si elle manque ou si le nom est porté deux fois. Un nom voisin
+#' (« hpot », « h_pot_sd ») n'est jamais pris pour elle.
+band_index_by_name <- function(band_names, name = "h_pot") {
+  i <- which(band_names == name)
+  if (length(i) == 0L) {
+    stop(sprintf("bande « %s » absente ; bandes trouvées : %s", name, paste(band_names, collapse = ", ")), call. = FALSE)
+  }
+  if (length(i) > 1L) stop(sprintf("bande « %s » présente %d fois", name, length(i)), call. = FALSE)
+  i
+}
+
+#' Cause écrite par typopeuplement pour une hauteur potentielle vide, lue dans sa fiche de validation : la première ligne
+#' qui parle de « hauteur potentielle » ou de « h_pot ». NA si la fiche manque ou n'en parle pas.
+typopeuplement_h_pot_cause <- function(fiche_path) {
+  if (is.null(fiche_path) || !file.exists(fiche_path)) return(NA_character_)
+  l <- readLines(fiche_path, warn = FALSE, encoding = "UTF-8")
+  hit <- grep("hauteur potentielle|h_pot|milieu non fourni", l, ignore.case = TRUE, value = TRUE)
+  if (length(hit) == 0L) NA_character_ else sub("^[-* ]+", "", trimws(hit[1]))
+}
+
+#' Extrait la bande `h_pot` d'un raster de typopeuplement (variables.tif). Refus nommé si la bande manque ou n'a AUCUNE valeur
+#' (en citant la cause de la fiche si elle existe) : h_pot n'est jamais remplacé par h_dom ni par un autre calcul.
+#' Rend une couche nommée « h_pot ».
+extract_h_pot_band <- function(r, fiche_path = NULL) {
+  i <- band_index_by_name(names(r), "h_pot")
+  b <- r[[i]]
+  n_ok <- as.numeric(terra::global(b, "notNA")[1, 1])
+  if (is.na(n_ok) || n_ok == 0) {
+    cause <- typopeuplement_h_pot_cause(fiche_path)
+    stop(sprintf("bande h_pot vide : 0 valeur sur %d pixels ; cause écrite par typopeuplement : %s ; h_pot n'est remplacé par aucun autre calcul (ni h_dom)",
+                 terra::ncell(b), if (is.na(cause)) "aucune (fiche de validation absente ou muette)" else sprintf("« %s »", cause)),
+         call. = FALSE)
+  }
+  names(b) <- "h_pot"
+  b
+}
+
+#' Vérifie que l'emprise d'un raster couvre celle de la grille de la zone (`tmpl`) ; refus nommé sinon, avec l'écart.
+check_raster_covers_grid <- function(r, tmpl, label = "raster", tol = 1e-6) {
+  e <- as.vector(terra::ext(r)); g <- as.vector(terra::ext(tmpl))        # xmin, xmax, ymin, ymax
+  ecart <- c(ouest = e[[1]] - g[[1]], est = g[[2]] - e[[2]], sud = e[[3]] - g[[3]], nord = g[[4]] - e[[4]])
+  if (any(ecart > tol)) {
+    stop(sprintf("%s ne couvre pas la grille de la zone : manque %s m à l'%s",
+                 label, paste(sprintf("%g", ecart[ecart > tol]), collapse = " / "),
+                 paste(names(ecart)[ecart > tol], collapse = " / ")), call. = FALSE)
+  }
+  invisible(TRUE)
+}
