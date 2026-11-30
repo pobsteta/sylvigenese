@@ -353,8 +353,8 @@ fn un_sans_donnee_hors_foret_est_accepte_et_compte_par_fichier() {
             ("ser.tif".to_string(), 1),
         ]
     );
-    let ligne = hors_foret.ligne_du_journal();
-    assert!(ligne.contains("(2 au total)"), "{ligne}");
+    let ligne = hors_foret.ligne_du_journal(2);
+    assert!(ligne.contains("retirées de la grille simulée : 2, dont 2 sans donnée"), "{ligne}");
     assert!(ligne.contains("h0.tif 2") && ligne.contains("ser.tif 1"), "{ligne}");
     // Les cellules forestières voisines sont intactes.
     assert_eq!(couches.h0[4], 27.5);
@@ -402,8 +402,50 @@ fn la_preparation_retire_de_la_grille_les_cellules_hors_foret_sans_donnee() {
     assert_eq!(cellules.ser_code[5], "");
     assert_eq!(cellules.h0[4], 27.5);
     // La ligne du journal compte la cellule par fichier.
-    assert!(ligne.contains("(1 au total)"), "{ligne}");
+    assert!(ligne.contains("retirées de la grille simulée : 1, dont 1 sans donnée"), "{ligne}");
     assert!(ligne.contains("h0.tif 1") && ligne.contains("station_gradients.tif 1"), "{ligne}");
+}
+
+#[test]
+fn toute_cellule_non_forestiere_est_retiree_meme_avec_ses_donnees() {
+    let mut grille = grille_fictive();
+    let mut foret = toute_la_grille_en_foret();
+    foret[5] = false; // non forestière, avec toutes ses données
+    foret[6] = false; // non forestière, sans donnée dans h0
+    let mut r = rasters_valides();
+    r.h0.bandes[0][6] = -9999.0;
+    let (couches, ligne) = preparer_couches(&mut grille, &foret, r, table_ser()).unwrap();
+    assert!(!grille.valide[5] && !grille.valide[6]);
+    assert!(grille.valide[4] && grille.valide[7]);
+    assert_eq!(grille.nombre_valides(), 1598);
+    // Un arbre dans la cellule 5 (non forestière, avec données) est refusé, avec le motif.
+    let erreur = grille
+        .cellule_de(grille.origine_x + 25.0 * 5.0 + 1.0, grille.origine_y - 1.0)
+        .unwrap_err();
+    assert_eq!(erreur.code_sortie(), 2);
+    assert!(erreur.message.contains("forest_mask.tif"), "{}", erreur.message);
+    // Sortie : NaN et SER vide, bien que la cellule 5 ait ses données ; la 4 les garde.
+    let cellules = cellules_depuis(&grille, &couches).unwrap();
+    assert!(!cellules.simulee[5] && !cellules.simulee[6] && cellules.simulee[4]);
+    assert!(cellules.h0[5].is_nan() && cellules.trophic[5].is_nan());
+    assert_eq!(cellules.ser_code[5], "");
+    assert_eq!(cellules.h0[4], 27.5);
+    // Journal : 2 retirées, dont 1 sans donnée (h0).
+    assert!(ligne.contains("retirées de la grille simulée : 2, dont 1 sans donnée"), "{ligne}");
+    assert!(ligne.contains("h0.tif 1"), "{ligne}");
+}
+
+#[test]
+fn une_cellule_forestiere_sans_donnee_reste_refusee_par_la_preparation() {
+    let mut grille = grille_fictive();
+    let mut foret = toute_la_grille_en_foret();
+    foret[5] = false;
+    let mut r = rasters_valides();
+    r.h0.bandes[0][8] = -9999.0; // forestière
+    let erreur = preparer_couches(&mut grille, &foret, r, table_ser()).unwrap_err();
+    assert_eq!(erreur.code_sortie(), 2);
+    assert!(erreur.message.contains("première : cell_id 8"), "{}", erreur.message);
+    assert!(grille.valide[5], "rien n'est retiré quand l'entrée est refusée");
 }
 
 #[test]

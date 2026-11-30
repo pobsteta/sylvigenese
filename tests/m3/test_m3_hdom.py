@@ -60,18 +60,20 @@ def test_une_ligne_par_cellule_et_essence_qui_a_un_arbre_vivant_et_seulement_cel
 
 
 def test_une_cellule_sans_arbre_vivant_n_a_pas_de_ligne(chaine, arbres, grid, cellules):
-    # Une trouée sans recrue (décision de Pascal) n'a aucun arbre : elle ne doit avoir aucune ligne, et pas de h_dom_m inventé.
-    fl = H.Tab.from_arrow(pq.read_table(chaine["dir"] / "sim" / "flags.parquet"))
-    tr = fl.where(fl["kind"] == "trouee_sans_recrue")
-    assert len(tr) > 0, "aucune trouée signalée : test sans pouvoir"
-    annee = int(tr["year"][0])
-    vides = {int(e) for e, y in zip(tr["entity"], tr["year"]) if int(y) == annee}
-    a = arbres.where((arbres["year"] == annee) & (arbres["status"] == "alive"))
-    avec = set(map(int, grid.cell_id(a["x"], a["y"])))
-    vides -= avec
-    assert vides, "trouées signalées toutes peuplées : test sans pouvoir"
-    lignes = set(map(int, cellules.where(cellules["year"] == annee)["cell_id"]))
-    assert not (vides & lignes), f"{annee} : cellules sans arbre vivant avec une ligne : {sorted(vides & lignes)[:5]}"
+    # Mission 108 (décision de Pascal du 30/11/2026) : seules les cellules forestières sont simulées. La « trouée »
+    # du jeu fictif (62 cellules à h0 = 0) est hors forêt : elle n'est plus simulée, donc plus signalée. Une cellule
+    # sans arbre vivant n'a aucune ligne et pas de h_dom_m inventé, qu'elle soit hors forêt (jamais simulée) ou
+    # forestière (si le jeu en a une).
+    foret = grid.raster("forest_mask") == 1
+    hors_foret = {int(i) for i in np.flatnonzero(~foret.ravel())}
+    assert len(hors_foret) >= 60, "le jeu fictif n'a plus de cellules hors forêt : test sans pouvoir"
+    for annee in (T0, T0 + 1, T0 + ANNEES):
+        a = arbres.where((arbres["year"] == annee) & (arbres["status"] == "alive"))
+        avec = set(map(int, grid.cell_id(a["x"], a["y"])))
+        lignes = set(map(int, cellules.where(cellules["year"] == annee)["cell_id"]))
+        assert not (hors_foret & lignes), f"{annee} : cellules hors forêt avec une ligne : {sorted(hors_foret & lignes)[:5]}"
+        assert not (hors_foret & avec), f"{annee} : arbres vivants hors forêt : {sorted(hors_foret & avec)[:5]}"
+        assert lignes <= avec, f"{annee} : cellules sans arbre vivant avec une ligne : {sorted(lignes - avec)[:5]}"
 
 
 def test_h_dom_m_n_est_pas_corrige_au_plafond(chaine, grid, cellules):
