@@ -391,8 +391,18 @@ resample_categorical <- function(r, tmpl, report, label) {
 
 #' H0 par cellule : percentile 95 du MNH à 50 cm sur la cellule (PROVISOIRE, spec §5).
 #' Le MNH n'est pas rééchantillonné : il est agrégé par blocs entiers, sur une grille alignée.
-#' Arrête si le MNH n'est pas aligné sur la grille ou si sa maille ne la divise pas.
-aggregate_h0 <- function(chm, tmpl, probability = H0_PROBABILITY) {
+#' Deux alignements sont acceptés, axe par axe (tolérance 1e-6 pixel) :
+#'  - décalage entier de pixels : les bords du MNH tombent sur ceux de la grille ;
+#'  - décalage d'exactement un demi-pixel : convention des dalles LiDAR HD de l'IGN (origine en
+#'    842 999,75, centres de pixels en 843 000,0, 843 000,5, ...). Chaque pixel va à la cellule qui
+#'    contient son centre (cellule semi-ouverte : un centre sur une limite va à la cellule qui
+#'    commence là, vers l'est en x, vers le sud en y, comme la lecture d'un point par GDAL/terra).
+#'    Seule l'étiquette d'emprise du MNH est déplacée d'un demi-pixel (aucune valeur n'est
+#'    interpolée ni déplacée), puis l'agrégation est la même. Un décalage mixte (un demi-pixel sur
+#'    un seul axe) est traité de même, axe par axe : la règle du centre est la même sur chaque axe.
+#' Toute autre fraction est refusée. Arrête aussi si la maille du MNH ne divise pas la grille.
+#' `report`, s'il est donné, reçoit la ligne qui dit l'affectation par le centre.
+aggregate_h0 <- function(chm, tmpl, probability = H0_PROBABILITY, report = NULL) {
   res_chm <- terra::res(chm)[1]
   res_grid <- terra::res(tmpl)[1]
   k <- res_grid / res_chm
@@ -401,12 +411,32 @@ aggregate_h0 <- function(chm, tmpl, probability = H0_PROBABILITY) {
                  res_chm, res_grid), call. = FALSE)
   }
   k <- as.integer(round(k))
-  # alignement : les bords de la grille doivent tomber sur des bords de cellules du MNH
+  # alignement : les bords de la grille doivent tomber sur des bords de cellules du MNH,
+  # ou (convention IGN) sur le milieu exact des cellules du MNH
   shift_x <- (terra::xmin(chm) - terra::xmin(tmpl)) / res_chm
   shift_y <- (terra::ymax(chm) - terra::ymax(tmpl)) / res_chm
-  if (abs(shift_x - round(shift_x)) > 1e-6 || abs(shift_y - round(shift_y)) > 1e-6) {
+  frac <- function(s) abs(s - round(s))   # 0 : entier ; 0,5 : demi-pixel
+  tol <- 1e-6
+  whole <- function(s) frac(s) <= tol
+  half <- function(s) abs(frac(s) - 0.5) <= tol
+  if (!((whole(shift_x) || half(shift_x)) && (whole(shift_y) || half(shift_y)))) {
     stop("le MNH n'est pas aligné sur la grille (origine décalée d'une fraction de cellule) ; il n'est jamais rééchantillonné",
          call. = FALSE)
+  }
+  if (half(shift_x) || half(shift_y)) {
+    # Un pixel de centre c est rangé comme un pixel dont le bord ouest (x) ou nord (y) vaut c :
+    # xmin + res/2 et ymax - res/2, sur l'axe concerné seulement. Les valeurs ne bougent pas.
+    dx <- if (half(shift_x)) res_chm / 2 else 0
+    dy <- if (half(shift_y)) res_chm / 2 else 0
+    e <- terra::ext(chm)
+    terra::ext(chm) <- c(terra::xmin(e) + dx, terra::xmax(e) + dx,
+                         terra::ymin(e) - dy, terra::ymax(e) - dy)
+    if (!is.null(report)) {
+      report_add(report, "H0", sprintf(
+        "h0.tif : affectation par le centre du pixel, convention de l'IGN (le MNH est décalé d'un demi-pixel sur la grille : %s m en x, %s m en y) ; chaque pixel va à la cellule de %s m qui contient son centre, sans rééchantillonnage ni changement de valeur",
+        fr_num(dx, 2), fr_num(dy, 2),
+        fr_num(res_grid)))
+    }
   }
   if (terra::xmax(chm) <= terra::xmin(tmpl) || terra::xmin(chm) >= terra::xmax(tmpl) ||
       terra::ymax(chm) <= terra::ymin(tmpl) || terra::ymin(chm) >= terra::ymax(tmpl)) {
@@ -646,7 +676,7 @@ prepare_grid <- function(zone_dir, cfg, validate = TRUE, report = new_report()) 
 
   # -- MNH : H0 (percentile 95, PROVISOIRE) ; le MNH n'est pas rééchantillonné
   chm <- read_raster_2154(inputs$inputs.chm)
-  h0 <- aggregate_h0(chm, tmpl)
+  h0 <- aggregate_h0(chm, tmpl, report = report)
   report_add(report, "H0", sprintf(
     "h0.tif : percentile %s du MNH de %s m sur chaque cellule de %s m (agrégation, sans rééchantillonnage) ; PROVISOIRE, à remplacer par le h_dom de typopeuplement (spec §5)",
     fr_num(100 * H0_PROBABILITY), fr_num(terra::res(chm)[1]), fr_num(res)))
