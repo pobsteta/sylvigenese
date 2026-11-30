@@ -90,13 +90,52 @@ def test_les_chiffres_de_chaque_annee_sont_ceux_de_sim_cells(cellules, temps_cel
     assert not faux, f"{champ} : {len(faux)} écarts (cellule, année, fiche, sim/cells), ex. {faux[:4]}"
 
 
-def test_une_annee_sans_ligne_dans_sim_cells_est_une_cellule_sans_arbre_vivant(cellules, temps_cells):
+@pytest.fixture(scope="module")
+def cellule_sans_arbre_apres_t0(temps, temps_cells):
+    """Mission 108 : depuis que seules les cellules forestières sont simulées, le jeu fictif n'a plus de cellule
+    forestière sans arbre vivant (la trouée à h0 = 0 est hors forêt). Le cas est donc FABRIQUÉ : copie (liens
+    physiques) de la zone `temps` où l'on retire de sim/cells toutes les lignes d'une cellule forestière pour les
+    années retenues après t0, puis `assets` ; le jeu fictif partagé n'est pas modifié. Écart assumé : sim/trees
+    garde les arbres vivants de cette cellule. Il est sans effet sur ce qui est testé : les fiches v2 sont tirées
+    de sim/cells seules (assets_lib/cell_sheets.py:356-358), sim/trees ne sert qu'aux tuiles 3D."""
+    import pyarrow.compute as pc
+    zdir = T.exige_temps(temps)
+    portees = [c for c in sorted({c for (c, y) in temps_cells}) if all((c, y) in temps_cells for y in ANNEES)]
+    assert portees, "aucune cellule forestière portant des arbres toutes les années retenues"
+    cid = portees[0]
+    annees_vides = [y for y in ANNEES if y > T.T0]
+    assert annees_vides, "aucune année retenue après t0"
+    nom = "m4_vide_t00"
+    d = H.ROOT / "data" / nom
+    try:
+        T.link_copy(zdir, d)
+        for y in annees_vides:
+            for f in sorted((d / "sim" / "cells" / f"year={y}").glob("*.parquet")):
+                T.rewrite_parquet(f, lambda t: t.filter(pc.not_equal(t.column("cell_id"), cid)))
+        cfg = T.write_config(d, nom, T.sim_block(), {"year_step": T.STEP}, "config_m4_vide.yml")
+        p = H.run_assets(cfg)
+        assert p.returncode == 0, p.stdout[-1500:] + p.stderr[-1500:]
+        yield {"cid": cid, "annees_vides": annees_vides,
+               "cellules": H.sheet_cells(H.read_sheets(d)),
+               "temps_cells": T.cell_year_table(T.cells_rows(d))}
+    finally:
+        H.remove_zone_copy(nom)
+
+
+def test_une_annee_sans_ligne_dans_sim_cells_est_une_cellule_sans_arbre_vivant(cellule_sans_arbre_apres_t0):
+    cellules = cellule_sans_arbre_apres_t0["cellules"]
+    temps_cells = cellule_sans_arbre_apres_t0["temps_cells"]
     vides = [(cid, e) for cid, c in cellules.items() for e in c["years"] if (cid, e["year"]) not in temps_cells]
     assert vides, "aucune année de cellule sans arbre vivant sur la zone (trouées) : le test n'a pas de pouvoir"
+    cid0 = cellule_sans_arbre_apres_t0["cid"]
+    fabriquees = {(cid, e["year"]) for cid, e in vides}
+    assert fabriquees == {(cid0, y) for y in cellule_sans_arbre_apres_t0["annees_vides"]}, \
+        f"années sans ligne : {sorted(fabriquees)[:6]} au lieu de la cellule {cid0} après t0"
     for cid, e in vides:
         assert e["stems_ha"] == 0 and e["basal_area_m2_ha"] == 0, f"cellule {cid}, {e['year']} : {e}"
         assert e["h_dom_m"] is None and e["d130_mean_cm"] is None and e["composition"] == [], \
             f"cellule {cid}, {e['year']} : valeur inventée pour une cellule sans ligne dans sim/cells : {e}"
+
 
 
 def test_la_composition_de_chaque_annee_est_celle_de_sim_cells(cellules, temps_cells):

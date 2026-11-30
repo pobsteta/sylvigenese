@@ -132,7 +132,8 @@ impl Grille {
     /// Le `cell_id` de la cellule qui contient le point (x est ; y nord), EPSG:2154.
     ///
     /// Code 2 si une coordonnée n'est pas finie, si le point est hors de l'emprise (bords sud et
-    /// est exclus), ou si la cellule n'a pas de valeur dans `grid.tif`.
+    /// est exclus), ou si la cellule n'a pas de valeur dans `grid.tif` ou n'est pas forestière (retirée de la grille par
+    /// `entrees::preparer_couches`, mission 108).
     pub fn cellule_de(&self, x: f64, y: f64) -> Result<u64, Erreur> {
         if !x.is_finite() || !y.is_finite() {
             return Err(Erreur::entree_refusee(format!(
@@ -157,7 +158,7 @@ impl Grille {
         let cell_id = self.cell_id(ligne_reelle as usize, colonne_reelle as usize);
         if !self.est_valide(cell_id) {
             return Err(Erreur::entree_refusee(format!(
-                "point (x est {x} ; y nord {y}) : la cellule {cell_id} n'a pas de valeur dans grid.tif, ou est non forestière sans donnée dans un raster (hors zone simulée)"
+                "point (x est {x} ; y nord {y}) : la cellule {cell_id} n'a pas de valeur dans grid.tif ou n'est pas forestière dans forest_mask.tif (hors zone simulée : seules les cellules forestières sont simulées)"
             )));
         }
         Ok(cell_id)

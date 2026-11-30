@@ -170,6 +170,8 @@
 
 ## 6. Dynamique
 
+*Note du 30/11/2026 (mission 108), décision de Pascal : seules les cellules forestières de `forest_mask.tif` sont simulées. Toute cellule non forestière sort de la grille simulée de `simulate`, avec ou sans ses données : elle sort en NaN, aucun arbre ne peut y être placé, et le journal en donne le compte, dont celles sans donnée. Un champ à `h_dom = 0` n'est donc plus une trouée ouverte au recrutement : la spec simule des peuplements forestiers, pas l'enfrichement des champs.*
+
 - **Variables à l'ajustement et en simulation :**
 
   | Variable | À l'ajustement (IFN) | En simulation |

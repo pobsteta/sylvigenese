@@ -1,6 +1,10 @@
 """M3a, trouées (décision de Pascal, 25/11/2026) : pas de recrue dans une cellule tant que sa hauteur dominante est
 nulle ; le fait est compté et signalé ; la recolonisation des trouées viendra en M5 par les cohortes.
 
+MISSION 108 (décision de Pascal du 30/11/2026) : seules les cellules forestières de forest_mask.tif sont simulées.
+La trouée du jeu fictif est hors forêt : elle n'est plus simulée, ni signalée (aucun signalement
+trouee_sans_recrue, pas de total) ; la règle de la trouée en forêt reste couverte par les tests Rust de simulate (pas.rs).
+
 Le jeu fictif porte une trouée : 62 cellules dont h0.tif vaut 0, sans aucun arbre à t0 (S03, spec §5). Sans arbre,
 sa H_dom n'avance pas (aucune essence ne la fait grandir) : elle reste nulle sur les 100 ans, donc aucune recrue ne
 doit y naître, quelle que soit l'année. Le contrôle positif (des recrues naissent ailleurs, dans des cellules de
@@ -73,22 +77,19 @@ def _sortes_documentees() -> str:
     return next(f["description"] for f in schema["fields"] if f["name"] == "kind")
 
 
-def test_la_trouee_sans_recrue_est_comptee_et_signalee(chaine, trouee):
-    """Sortes documentées dans flags.schema.json : `trouee_sans_recrue` (une ligne par cellule de la trouée et par
-    année simulée après t0 ; valeur : H_dom, 0) et `total_trouees_sans_recrue` (zone, dernière année, total)."""
+def test_la_trouee_hors_foret_n_est_plus_simulee_donc_pas_signalee(chaine, trouee, grid):
+    """Mission 108 : la trouée du jeu fictif (h0 = 0) est hors de forest_mask.tif. Aucun signalement
+    `trouee_sans_recrue` ni total ne la concerne ; la sorte reste documentée dans flags.schema.json."""
     t = H.Tab.from_arrow(pq.read_table(chaine["dir"] / "sim" / "flags.parquet"))
     doc = _sortes_documentees()
     for k in ("trouee_sans_recrue", "total_trouees_sans_recrue"):
         assert k in doc, f"sorte {k} non documentée dans flags.schema.json (champ kind)"
+    foret = (grid.raster("forest_mask") == 1).ravel()
+    assert not foret[sorted(trouee)].any(), "précondition : la trouée du jeu fictif est hors forêt"
     par = t.where(t["kind"] == "trouee_sans_recrue")
-    couples = set(zip(par["entity"].tolist(), par["year"].tolist()))
-    assert len(couples) == len(par), "signalements trouee_sans_recrue en double"
-    attendu = {(str(c), y) for c in trouee for y in range(T0 + 1, T0 + ANNEES + 1)}
-    assert couples == attendu, (f"{len(attendu - couples)} couples (cellule, année) manquants, "
-                                f"{len(couples - attendu)} en trop ; ex. manquants {sorted(attendu - couples)[:3]}")
-    assert (par["value"] == 0).all(), "la valeur d'un signalement de trouée est la H_dom (0 m)"
-    assert all("recrue" in m.lower() for m in par["message"].tolist()[:50])
-    tot = t.where(t["kind"] == "total_trouees_sans_recrue")
-    assert len(tot) == 1, f"{len(tot)} lignes total_trouees_sans_recrue"
-    assert tot["entity"][0] == chaine["name"] and tot["year"][0] == T0 + ANNEES
-    assert tot["value"][0] == len(attendu), (tot["value"][0], len(attendu))
+    dedans = [e for e in par["entity"].tolist() if str(e) in {str(c) for c in trouee}]
+    assert not dedans, f"{len(dedans)} signalements de trouée sur des cellules hors forêt, ex. {dedans[:3]}"
+    assert len(par) == 0, f"{len(par)} trouées signalées alors que le jeu n'a pas de cellule forestière à H_dom nulle"
+    assert len(t.where(t["kind"] == "total_trouees_sans_recrue")) == 0
+
+

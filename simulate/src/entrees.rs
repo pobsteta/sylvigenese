@@ -10,12 +10,14 @@
 //! 3. `forest_mask.tif` (obligatoire au niveau SER ; au niveau massif, son absence est dite sur le
 //!    journal et rend toute la grille forestière, donc aucun « sans donnée » accepté), puis les autres rasters (`h0`, `chm_date`,
 //!    `site_potential`, `station_gradients` à trois bandes `trophic`, `hydric`, `bioclim`, `ser`
-//!    avec `ser.csv`), chacun **aligné sur `grid.tif`**. Règle du « sans donnée » (mission 107) :
-//!    refusé dans une cellule **forestière** de la grille ; accepté dans une cellule **non
-//!    forestière** (la station de sylvostation et `h_pot` n'ont pas de valeur hors forêt, par
-//!    construction). Une telle cellule sort de la grille simulée (`Grille::valide` passe à faux) :
-//!    aucune de ses valeurs n'est lue, aucun arbre n'y est accepté, elle sort en NaN. Le nombre de
-//!    ces cellules, par fichier, est écrit sur une ligne du journal (stderr) ;
+//!    avec `ser.csv`), chacun **aligné sur `grid.tif`**. Règles (missions 107 et 108) : le « sans
+//!    donnée » est refusé dans une cellule **forestière** de la grille ; il est accepté dans une
+//!    cellule **non forestière** (la station de sylvostation et `h_pot` n'ont pas de valeur hors
+//!    forêt, par construction). **Seules les cellules forestières sont simulées** (décision de
+//!    Pascal du 30/11/2026, mission 108) : toute cellule non forestière, avec ou sans donnée, sort
+//!    de la grille simulée (`Grille::valide` passe à faux, [`preparer_couches`]) ; aucune de ses
+//!    valeurs n'est lue, elle sort en NaN. Une ligne du journal (stderr) donne le nombre de
+//!    cellules retirées, dont celles sans donnée, par fichier ;
 //! 4. les paramètres : `growth`, `mortality`, `recruitment`, `height_curve` (contrat
 //!    `dynamics_params`) et `allometry` (contrat `parameters`, modèles `hcb` et `cw`), plus
 //!    `contracts/species.csv` ; chaque essence de `trees_init` doit y avoir ses paramètres
@@ -937,7 +939,8 @@ fn bandes_controlees(
     })
 }
 
-/// Les cellules non forestières sans donnée, que `simulate` ne simule pas (mission 107).
+/// Les cellules non forestières sans donnée (mission 107) ; toutes les cellules non forestières sont
+/// de toute façon retirées de la grille simulée (mission 108, [`preparer_couches`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HorsForetSansDonnee {
     /// Vrai pour chaque cellule non forestière sans donnée dans au moins un raster.
@@ -953,15 +956,16 @@ impl HorsForetSansDonnee {
         self.cellules.iter().filter(|c| **c).count() as u64
     }
 
-    /// La ligne du journal : le compte par fichier.
-    pub fn ligne_du_journal(&self) -> String {
+    /// La ligne du journal : `retirees` cellules non forestières retirées de la grille simulée,
+    /// dont `nombre()` sans donnée, avec le compte par fichier.
+    pub fn ligne_du_journal(&self, retirees: u64) -> String {
         let comptes: Vec<String> = self
             .par_fichier
             .iter()
             .map(|(nom, nombre)| format!("{nom} {nombre}"))
             .collect();
         format!(
-            "[simulate] cellules non forestières sans donnée, non simulées ({} au total) : {}",
+            "[simulate] cellules non forestières retirées de la grille simulée : {retirees}, dont {} sans donnée ({})",
             self.nombre(),
             comptes.join(", ")
         )
@@ -1064,11 +1068,15 @@ pub fn assembler_couches(
     Ok((couches, hors_foret))
 }
 
-/// Assemble les couches (voir [`assembler_couches`]) puis retire de la grille simulée les cellules non
-/// forestières sans donnée : `grille.valide` y passe à faux, donc aucune de leurs valeurs n'est lue,
-/// aucun arbre n'y est accepté ([`Grille::cellule_de`]) et elles sortent en NaN
-/// ([`crate::sorties::cellules_depuis`]). Rend les couches et la ligne du journal qui compte ces
-/// cellules par fichier (mission 107).
+/// Assemble les couches (voir [`assembler_couches`]) puis retire de la grille simulée **toute**
+/// cellule non forestière de `forest_mask.tif`, qu'elle ait ses données ou non (décision de Pascal
+/// du 30/11/2026, mission 108 ; la mission 107 ne retirait que celles sans donnée) : `grille.valide`
+/// y passe à faux, donc aucune de leurs valeurs n'est lue, aucun arbre n'y est accepté
+/// ([`Grille::cellule_de`]) et elles sortent en NaN ([`crate::sorties::cellules_depuis`]).
+/// Une cellule forestière sans donnée reste refusée (voir [`assembler_couches`]).
+///
+/// Rend les couches et la ligne du journal : « non forestières retirées : N, dont M sans donnée
+/// (par fichier) ».
 pub fn preparer_couches(
     grille: &mut Grille,
     foret: &[bool],
@@ -1076,12 +1084,14 @@ pub fn preparer_couches(
     table_ser: TableSer,
 ) -> Result<(Couches, String), Erreur> {
     let (couches, hors_foret) = assembler_couches(grille, foret, rasters, table_ser)?;
-    for (cellule, retiree) in hors_foret.cellules.iter().enumerate() {
-        if *retiree {
+    let mut retirees: u64 = 0;
+    for cellule in 0..grille.nombre_cellules() {
+        if grille.valide[cellule] && !foret[cellule] {
             grille.valide[cellule] = false;
+            retirees += 1;
         }
     }
-    Ok((couches, hors_foret.ligne_du_journal()))
+    Ok((couches, hors_foret.ligne_du_journal(retirees)))
 }
 
 // ------------------------------------------------------------------------------------------
