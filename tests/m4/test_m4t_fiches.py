@@ -95,7 +95,9 @@ def cellule_sans_arbre_apres_t0(temps, temps_cells):
     """Mission 108 : depuis que seules les cellules forestières sont simulées, le jeu fictif n'a plus de cellule
     forestière sans arbre vivant (la trouée à h0 = 0 est hors forêt). Le cas est donc FABRIQUÉ : copie (liens
     physiques) de la zone `temps` où l'on retire de sim/cells toutes les lignes d'une cellule forestière pour les
-    années retenues après t0, puis `assets` ; le jeu fictif partagé n'est pas modifié."""
+    années retenues après t0, puis `assets` ; le jeu fictif partagé n'est pas modifié. Écart assumé : sim/trees
+    garde les arbres vivants de cette cellule. Il est sans effet sur ce qui est testé : les fiches v2 sont tirées
+    de sim/cells seules (assets_lib/cell_sheets.py:356-358), sim/trees ne sert qu'aux tuiles 3D."""
     import pyarrow.compute as pc
     zdir = T.exige_temps(temps)
     portees = [c for c in sorted({c for (c, y) in temps_cells}) if all((c, y) in temps_cells for y in ANNEES)]
