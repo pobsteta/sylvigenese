@@ -257,6 +257,36 @@
         }
       ]
     },
+    "import_tarif": {
+      "description": "réglages de import_tarif (mission 106). `borrow` : emprunt DÉCLARÉ des coefficients d'une essence à une autre, {code espar cible: {from: code espar source, reason: motif obligatoire}}, codes entre guillemets (zéro de tête). import_tarif recopie TOUS les modèles de la source (etage_b, hcb, cw, tarif de volume) pour la cible, chaque ligne gardant sa valeur et prenant une source qui dit l'emprunt, provisoire vrai, une ligne de rapport par essence. Refusés par import_tarif (code 2) : un code absent de contracts/species.csv, une cible qui a déjà des coefficients (jamais d'écrasement), une chaîne d'emprunts, une source sans coefficients. Absente : aucun emprunt, sortie inchangée.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "borrow": {
+          "description": "{code espar cible: {from: code espar source, reason: motif}}, ex. {\"54\": {\"from\": \"52\", \"reason\": \"décision de Pascal du 30/11/2026\"}} ; reason (texte non vide : décision, date) est obligatoire et écrit dans la source de chaque ligne empruntée",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "from",
+              "reason"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      }
+    },
     "assets": {
       "description": "réglages de assets (plan m4a-suite-temps §3, T1) ; exigé dès que sim/ existe : sans lui, assets s'arrête (code 2), aucune valeur par défaut silencieuse. Le schéma ne peut pas savoir si sim/ existe : c'est assets qui refuse. Mission 068 (M6a) : bloc facultatif `models` (réglages de construction des .glb), exigé par assets dès qu'il bâtit des modèles du générateur.",
       "type": "object",

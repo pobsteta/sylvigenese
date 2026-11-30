@@ -45,6 +45,14 @@ Le modèle `racines` n'existe pas dans le CSV (GIEC 2006, tableau 4.4, pas encor
 n'est écrite et `post` n'aura pas de carbone des racines. Fichier absent : signalé, rien n'est
 écrit (un `params/tarif.parquet` existant est laissé tel quel).
 
+Emprunt déclaré (mission 106) : la clé `import_tarif.borrow` de config.yml
+(`{"54": {from: "52", reason: "décision de Pascal du 30/11/2026"}}`, motif obligatoire) dit,
+pour une essence cible sans coefficients, l'essence source dont elle reprend TOUS les modèles
+(`etage_b`, `hcb`, `cw`, et les lignes de `params/tarif.parquet`). Chaque ligne garde sa valeur et
+sa source dit l'emprunt ; une ligne de rapport par essence ; `provisoire` reste vrai. Refus nommés :
+code absent de contracts/species.csv, cible qui a déjà des coefficients (jamais d'écrasement),
+chaîne d'emprunts, source sans coefficients. Sans la clé, la sortie est identique.
+
 Source des CSV : https://github.com/pobsteta/tarif-nemeton (dépôt sans licence : seuls des
 résultats sont lus ; le commit lu est cité dans la colonne `source`).
 Sortie : `data/<zone>/params/allometry.parquet` (jeu fictif : `tests/fixtures/zone_fictive`),
@@ -195,8 +203,83 @@ def read_coefficients(path: Path) -> dict[str, dict[str, float | None]]:
             result[species_name] = {"a": a, "b": b, "c": None if (c is None or c == 0.0) else c}
     return result
 
+def read_species_names(path: Path) -> dict[str, str]:
+    """Code espar -> nom latin (contracts/species.csv), pour dire l'emprunt."""
+    if not path.is_file():
+        raise ModuleError(f"contracts/species.csv introuvable : {path}")
+    with path.open(encoding="utf-8", newline="") as stream:
+        return {row["espar"]: (row.get("latin") or "").strip() for row in csv.DictReader(stream)}
 
-def build_rows(directory: Path, espar_mapping: dict[str, list[str]]) -> tuple[list[dict], list[str]]:
+
+def read_borrow(config: dict, species_names: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """`import_tarif.borrow` de config.yml, contrôlé : {cible: (source, motif)} ; {} si la clé est absente."""
+    block = config.get("import_tarif")
+    if block is None:
+        return {}
+    borrow = block.get("borrow") if isinstance(block, dict) else None
+    if borrow is None:
+        return {}
+    if not isinstance(borrow, dict):
+        raise ModuleError("import_tarif.borrow : une table {code cible: {from: code source, reason: motif}} est attendue")
+    result: dict[str, tuple[str, str]] = {}
+    for target, entry in borrow.items():
+        if not isinstance(entry, dict) or set(entry) - {"from", "reason"}:
+            raise ModuleError(f"import_tarif.borrow : {target} : {{from: code source, reason: motif}} attendu")
+        source, reason = entry.get("from"), entry.get("reason")
+        if not isinstance(target, str) or not isinstance(source, str):
+            raise ModuleError(f"import_tarif.borrow : les codes espar s'écrivent entre guillemets "
+                              f"(\"{target}\"), pour garder un zéro de tête")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ModuleError(f"import_tarif.borrow : emprunt {target} <- {source} sans reason : le motif "
+                              "(décision, date) est obligatoire, il est écrit dans la source de chaque ligne")
+        for code in (target, source):
+            if code not in species_names:
+                raise ModuleError(f"import_tarif.borrow : code espar {code} inconnu de contracts/species.csv "
+                                  f"(emprunt {target} <- {source})")
+        if target == source:
+            raise ModuleError(f"import_tarif.borrow : {target} ne peut pas s'emprunter à lui-même")
+        result[target] = (source, reason.strip())
+    for target, (source, _) in result.items():
+        if source in result:
+            raise ModuleError(f"import_tarif.borrow : chaîne d'emprunts refusée ({target} <- {source} <- "
+                              f"{result[source][0]}) : une source ne peut pas être elle-même une cible")
+    return result
+
+
+def apply_borrow(rows: list[dict], borrow: dict[str, tuple[str, str]], species_names: dict[str, str], key: str,
+                 source_columns: tuple[str, ...], what: str) -> tuple[list[dict], list[str]]:
+    """Ajoute à `rows` les lignes empruntées (`key` : colonne de l'essence). Rend (lignes ajoutées, rapport)."""
+    present = {r[key] for r in rows if r[key]}
+    added: list[dict] = []
+    report: list[str] = []
+    for target, (source, reason) in sorted(borrow.items()):
+        if target in present:
+            raise ModuleError(f"import_tarif.borrow : l'essence {target} a déjà des coefficients ({what}) ; "
+                              f"un emprunt ne les écrase jamais ({target} <- {source})")
+        copies = [r for r in rows if r[key] == source]
+        if not copies:
+            if what == "tarif":
+                report.append(f"emprunt {target} <- {source} : {source} n'a aucune ligne de tarif de volume, "
+                              f"rien à emprunter pour le tarif")
+                continue
+            raise ModuleError(f"import_tarif.borrow : l'essence {source} n'a aucun coefficient ({what}) : "
+                              f"rien à emprunter pour {target}")
+        text = f"emprunté à {source} ({species_names[source]}), {reason}, à vérifier"
+        for r in copies:
+            new = dict(r)
+            new[key] = target
+            for column in source_columns:
+                new[column] = f"{text} ; source d'origine : {r[column]}"
+            added.append(new)
+        models = sorted({r.get("model") or r.get("modele") for r in copies})
+        report.append(f"{target} : coefficients empruntés à {source} ({species_names[source]}) pour {what} "
+                      f"(modèles {', '.join(models)} ; {len(copies)} ligne(s)), {reason}, "
+                      f"provisoire, à vérifier")
+    return added, report
+
+
+def build_rows(directory: Path, espar_mapping: dict[str, list[str]], borrow: dict[str, tuple[str, str]] | None = None,
+               species_names: dict[str, str] | None = None) -> tuple[list[dict], list[str]]:
     """Lignes du format long, et lignes de rapport (signalements)."""
     results_dir = directory / RESULTS_DIR
     with_crown = read_coefficients(results_dir / CROWN_FILE)
@@ -254,6 +337,10 @@ def build_rows(directory: Path, espar_mapping: dict[str, list[str]]) -> tuple[li
         lacking = sorted(stage_b - with_crown)
         if lacking:
             report.append(f"essence(s) {', '.join(lacking)} avec l'étage B mais sans hcb ni cw : simulate les refusera")
+    if borrow:
+        added, borrow_report = apply_borrow(rows, borrow, species_names or {}, "species", ("source",), "allométrie")
+        rows.extend(added)
+        report.extend(borrow_report)
     rows.sort(key=lambda r: (r["species"].encode(), r["model"], r["term"]))
     return rows, report
 
@@ -472,7 +559,8 @@ def read_tarif_csv(directory: Path) -> list[dict]:
     return out
 
 
-def build_tarif_rows(directory: Path, espar_mapping: dict[str, list[str]]) -> tuple[list[dict], list[str]]:
+def build_tarif_rows(directory: Path, espar_mapping: dict[str, list[str]], borrow: dict[str, tuple[str, str]] | None = None,
+                     species_names: dict[str, str] | None = None) -> tuple[list[dict], list[str]]:
     """Lignes de params/tarif.parquet (contrat import_tarif.tarif) et signalements."""
     commit = read_commit(directory)
     if not commit:
@@ -593,6 +681,12 @@ def build_tarif_rows(directory: Path, espar_mapping: dict[str, list[str]]) -> tu
                   "n'écrira pas de carbone des racines")
     if not any(r["modele"] in ("volume_feuillus", "profil_tige_resineux") for r in rows.values()):
         raise ModuleError(f"{file} : aucun modèle de volume pour une essence du référentiel : rien à écrire")
+    if borrow:
+        added, borrow_report = apply_borrow(list(rows.values()), borrow, species_names or {}, "essence",
+                                            ("source_code",), "tarif")
+        for r in added:
+            rows[(r["essence"], "", r["modele"], r["terme"])] = r
+        report.extend(borrow_report)
     out = sorted(rows.values(), key=lambda r: ((r["essence"] or "").encode(), r["groupe"] or "", r["modele"], r["terme"]))
     return out, report
 
@@ -602,7 +696,8 @@ def write_tarif(rows: list[dict], path: Path) -> None:
     pq.write_table(pa.Table.from_pylist(rows, schema=TARIF_SCHEMA), path)
 
 
-def import_tarif_v5(config: dict, directory: Path, espar_mapping: dict[str, list[str]]) -> Path | None:
+def import_tarif_v5(config: dict, directory: Path, espar_mapping: dict[str, list[str]],
+                    borrow: dict[str, tuple[str, str]] | None = None, species_names: dict[str, str] | None = None) -> Path | None:
     """params/tarif.parquet depuis parametres_tarif_v5.csv ; None si le fichier n'existe pas (signalé)."""
     output = zone_dir(config) / "params" / "tarif.parquet"
     if not (directory / TARIF_FILE).is_file():
@@ -610,7 +705,7 @@ def import_tarif_v5(config: dict, directory: Path, espar_mapping: dict[str, list
         print(f"[{NAME}] {TARIF_FILE.as_posix()} absent de {directory} (fichier de la mission 050, PR de tarif-nemeton) : "
               f"tarif non importé, rien n'est inventé{kept}", file=sys.stderr)
         return None
-    rows, report = build_tarif_rows(directory, espar_mapping)
+    rows, report = build_tarif_rows(directory, espar_mapping, borrow, species_names)
     staging = output.with_name(".tarif_en_cours.parquet")
     write_tarif(rows, staging)
     try:
@@ -652,9 +747,11 @@ def run_import(config: dict) -> Path:
     if not directory.is_dir():
         raise ModuleError(f"external.tarif_nemeton_dir : dossier introuvable : {directory}")
     espar_mapping = read_espar_mapping(root() / "contracts" / "species.csv")
-    rows, report = build_rows(directory, espar_mapping)
+    species_names = read_species_names(root() / "contracts" / "species.csv")
+    borrow = read_borrow(config, species_names)
+    rows, report = build_rows(directory, espar_mapping, borrow, species_names)
     # le tarif d'abord : un tarif refusé (code 2) ne laisse pas une allométrie neuve à côté d'un tarif ancien
-    import_tarif_v5(config, directory, espar_mapping)
+    import_tarif_v5(config, directory, espar_mapping, borrow, species_names)
     output = zone_dir(config) / "params" / "allometry.parquet"
     write_allometry(rows, output)
     for text in report:

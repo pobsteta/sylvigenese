@@ -516,3 +516,92 @@ def test_tarif_v5_sans_commit_lisible_refuse(v5_setup, capsys):
     assert import_tarif.main(["--config", str(v5_setup["config"])]) == 2
     assert "source_commit est exigé" in capsys.readouterr().err
     assert not v5_setup["tarif_output"].exists()
+
+
+# ------------------------------------------------------------------ emprunt déclaré (mission 106)
+# Valeurs d'essai : 61 (sapin, tous les modèles : etage_b, hcb, cw, tarif) prête à 54, qui n'a rien.
+@pytest.fixture
+def borrow_setup(crown_setup, v5_setup):
+    assert crown_setup is v5_setup      # le même dossier tarif-nemeton porte le houppier et le tarif
+    return v5_setup
+
+
+REASON = "décision de Pascal du 30/11/2026"
+
+
+def _declare(setup, borrow):
+    """borrow : {cible: source} ; le motif REASON est ajouté, sauf si l'entrée est déjà une table."""
+    borrow = {t: (v if isinstance(v, dict) else {"from": v, "reason": REASON}) for t, v in borrow.items()}
+    content = yaml.safe_load(setup["config"].read_text(encoding="utf-8"))
+    content["import_tarif"] = {"borrow": borrow}
+    setup["config"].write_text(yaml.safe_dump(content), encoding="utf-8")
+
+
+def test_emprunt_ecrit_tous_les_modeles_avec_la_source_dite(borrow_setup, capsys):
+    _declare(borrow_setup, {"54": "61"})
+    assert import_tarif.main(["--config", str(borrow_setup["config"])]) == 0   # validateurs passent
+    err = capsys.readouterr().err
+    allometry = pq.read_table(borrow_setup["output"]).to_pylist()
+    mine = [r for r in allometry if r["species"] == "54"]
+    theirs = {(r["model"], r["term"]): r["value"] for r in allometry if r["species"] == "61"}
+    assert {(r["model"], r["term"]): r["value"] for r in mine} == theirs
+    assert {r["model"] for r in mine} == {"etage_b", "hcb", "cw"}
+    for r in mine:
+        assert r["provisoire"] is True
+        assert r["source"].startswith("emprunté à 61 (Abies alba), décision de Pascal du 30/11/2026, à vérifier")
+        assert "source d'origine : tarif-nemeton" in r["source"]
+    tarif = pq.read_table(borrow_setup["tarif_output"]).to_pylist()
+    mine_t = {(r["modele"], r["terme"]): r["valeur"] for r in tarif if r["essence"] == "54"}
+    assert mine_t == {(r["modele"], r["terme"]): r["valeur"] for r in tarif if r["essence"] == "61"} and mine_t
+    assert all(r["provisoire"] and r["source_code"].startswith("emprunté à 61") for r in tarif if r["essence"] == "54")
+    assert "54 : coefficients empruntés à 61 (Abies alba) pour allométrie" in err
+    assert "54 : coefficients empruntés à 61 (Abies alba) pour tarif" in err
+
+
+def test_sans_la_cle_sortie_identique_au_bit_pres(borrow_setup):
+    config = borrow_setup["config"]
+    assert import_tarif.main(["--config", str(config)]) == 0
+    first = (borrow_setup["output"].read_bytes(), borrow_setup["tarif_output"].read_bytes())
+    _declare(borrow_setup, {})
+    assert import_tarif.main(["--config", str(config)]) == 0
+    assert (borrow_setup["output"].read_bytes(), borrow_setup["tarif_output"].read_bytes()) == first
+    assert not any(r["species"] == "54" for r in pq.read_table(borrow_setup["output"]).to_pylist())
+
+
+def test_emprunt_vers_une_cible_qui_a_deja_des_coefficients_refuse(borrow_setup, capsys):
+    _declare(borrow_setup, {"02": "61"})    # 02 (chêne) a ses coefficients
+    assert import_tarif.main(["--config", str(borrow_setup["config"])]) == 2
+    assert "l'essence 02 a déjà des coefficients" in capsys.readouterr().err
+    assert not borrow_setup["output"].exists()
+
+
+@pytest.mark.parametrize("borrow, message", [
+    ({"99Z": "61"}, "code espar 99Z inconnu de contracts/species.csv"),
+    ({"54": "99Z"}, "code espar 99Z inconnu de contracts/species.csv"),
+    ({"54": "54"}, "ne peut pas s'emprunter à lui-même"),
+    ({"54": "61", "61": "02"}, "chaîne d'emprunts refusée"),
+    ({"54": "52", "52": "61"}, "chaîne d'emprunts refusée"),
+    ({"54": "04"}, "l'essence 04 n'a aucun coefficient"),
+    ({"54": {"from": "61"}}, "config.yml non conforme"),
+    ({"54": {"from": "61", "reason": "  "}}, "config.yml non conforme"),
+])
+def test_emprunt_refuse_code_inconnu_chaine_ou_source_vide(borrow_setup, capsys, borrow, message):
+    _declare(borrow_setup, borrow)
+    assert import_tarif.main(["--config", str(borrow_setup["config"])]) == 2
+    assert message in capsys.readouterr().err
+    assert not borrow_setup["output"].exists() and not borrow_setup["tarif_output"].exists()
+
+
+def test_le_motif_vient_de_la_config_pas_du_code(borrow_setup):
+    _declare(borrow_setup, {"54": {"from": "61", "reason": "essai du 01/02/2030"}})
+    assert import_tarif.main(["--config", str(borrow_setup["config"])]) == 0
+    sources = {r["source"] for r in pq.read_table(borrow_setup["output"]).to_pylist() if r["species"] == "54"}
+    assert sources and all(t.startswith("emprunté à 61 (Abies alba), essai du 01/02/2030, à vérifier ; source d'origine")
+                           for t in sources)
+
+
+def test_motif_vide_refuse_par_import_tarif_lui_meme(borrow_setup, capsys):
+    config = yaml.safe_load(borrow_setup["config"].read_text(encoding="utf-8"))
+    config["import_tarif"] = {"borrow": {"54": {"from": "61", "reason": " "}}}
+    with pytest.raises(ModuleError, match="sans reason"):
+        import_tarif.read_borrow(config, {"54": "x", "61": "y"})
