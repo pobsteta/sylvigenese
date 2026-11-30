@@ -45,9 +45,13 @@ ne sont écrits que s'ils n'existent pas (`--force-config` pour les réécrire).
   `types.csv` de sylvostation a une colonne `azonal` (retirée si toutes les valeurs sont FALSE, sinon refus avec le
   décompte) et l'ordre `type;id` au lieu de `id;type` du contrat `inputs.station_types`. Les valeurs restent du texte tel quel.
 - `h_pot` extrait la bande de nom EXACT `h_pot` de `variables.tif` (jamais `hpot`, `h_pot_sd` ni `h_dom`). Une bande sans
-  aucune valeur est refusée, avec la cause écrite dans la `fiche_validation.md` de typopeuplement. `h_pot` n'est jamais
-  remplacé par un autre calcul. Réserve : la spec attend un plafond par famille d'essences (une bande par famille, nommée
-  par sa famille, lue ainsi par `prepare`) ; typopeuplement donne une seule bande `h_pot`.
+  aucune valeur est refusée, avec la cause écrite dans la `fiche_validation.md` de typopeuplement (celle qui est à côté de
+  `variables.tif`, ou `--typopeuplement-fiche <fiche.md>`). `h_pot` n'est jamais remplacé par un autre calcul.
+  Sa **couverture** de la grille est dite, non exigée : part des cellules de forêt dans l'emprise et avec une valeur, marges
+  manquantes par côté en mètres ; c'est `prepare` qui signale les cellules sans plafond (spec §3, `R/prepare_grid.R`). Refus
+  seulement si `h_pot` ne recouvre aucune cellule. L'étape `station` garde son contrôle d'emprise strict.
+  Réserve : la spec parle d'un plafond par famille d'essences, mais `biomes` n'accepte qu'une bande (`R/biomes.R:152-160`,
+  il s'arrête sinon) : la bande unique de typopeuplement est donc le cas qui tourne.
 
 ## Ce que le script ne devine pas
 

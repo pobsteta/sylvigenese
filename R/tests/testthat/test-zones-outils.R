@@ -140,11 +140,40 @@ test_that("bande h_pot renseignée : extraite, nommée h_pot, valeurs de h_pot e
   expect_equal(terra::global(extract_h_pot_band(raster_variables(one)), "notNA")[1, 1], 1)
 })
 
-test_that("emprise : un raster qui ne couvre pas la grille est refusé, avec l'écart", {
+test_that("station : un raster qui ne couvre pas la grille reste refusé (contrôle strict), avec l'écart", {
   grille <- terra::rast(xmin = 700000, xmax = 700100, ymin = 6500000, ymax = 6500100, resolution = 25, crs = "EPSG:2154")
   large <- terra::rast(xmin = 699900, xmax = 700200, ymin = 6499900, ymax = 6500200, resolution = 25, crs = "EPSG:2154")
   expect_true(check_raster_covers_grid(large, grille))
   expect_true(check_raster_covers_grid(grille, grille))
   court <- terra::rast(xmin = 700000, xmax = 700060, ymin = 6500000, ymax = 6500100, resolution = 20, crs = "EPSG:2154")
   expect_error(check_raster_covers_grid(court, grille, label = "gradients.tif"), "gradients.tif ne couvre pas la grille de la zone : manque 40 m à l'est")
+})
+
+test_that("h_pot : couverture partielle dite (part des cellules de forêt, marges), non refusée ; aucune cellule recouverte : refus", {
+  grille <- terra::rast(xmin = 700000, xmax = 700100, ymin = 6500000, ymax = 6500100, resolution = 25, crs = "EPSG:2154")
+  foret <- terra::setValues(grille, 1)                                    # 16 cellules de forêt
+  moitie <- terra::rast(xmin = 700000, xmax = 700050, ymin = 6500000, ymax = 6500100, resolution = 25, crs = "EPSG:2154")
+  terra::values(moitie) <- 15
+  cov <- grid_coverage_report(moitie, grille, foret)
+  expect_equal(cov$share_extent, 0.5)
+  expect_equal(cov$share_values, 0.5)
+  expect_equal(unname(cov$margins), c(0, 50, 0, 0))                      # manque 50 m à l'est
+  expect_match(cov$text, "50.0 % des 16 cellules de forêt")
+  expect_match(cov$text, "est 50")
+  # emprise couverte mais valeurs absentes sur une partie : la part avec valeur le dit
+  trous <- terra::setValues(grille, c(rep(NA_real_, 4), rep(10, 12)))
+  expect_equal(grid_coverage_report(trous, grille, foret)$share_values, 0.75)
+  # couverture complète
+  expect_equal(grid_coverage_report(grille, grille, foret)$share_extent, 1)
+  # aucune cellule recouverte : refus nommé
+  loin <- terra::rast(xmin = 800000, xmax = 800100, ymin = 6500000, ymax = 6500100, resolution = 25, crs = "EPSG:2154")
+  expect_error(grid_coverage_report(loin, grille, foret), "ne recouvre aucune cellule de la grille")
+})
+
+test_that("types.csv : une cellule azonal vide dit « valeur vide », pas « type azonal »", {
+  d <- types_sylvostation(c("FALSE", ""))
+  expect_error(station_types_to_contract(d), "1 valeur\\(s\\) vide\\(s\\) sur 2")
+  err <- tryCatch(station_types_to_contract(d), error = function(e) conditionMessage(e))
+  expect_false(grepl("azonal\\(aux\\)", err))
+  expect_error(station_types_to_contract(types_sylvostation(c("FALSE", "peut-etre"))), "ni TRUE ni FALSE")
 })

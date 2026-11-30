@@ -101,7 +101,16 @@ station_types_to_contract <- function(df) {
   for (k in extra) {
     if (identical(k, "azonal")) {
       v <- toupper(trimws(df$azonal))
-      n_az <- sum(v != "FALSE")
+      n_vide <- sum(is.na(df$azonal) | v == "")
+      if (n_vide > 0L) {
+        stop(sprintf("types.csv : colonne azonal : %d valeur(s) vide(s) sur %d, ni TRUE ni FALSE : refus, rien n'est deviné", n_vide, nrow(df)), call. = FALSE)
+      }
+      n_autre <- sum(!v %in% c("TRUE", "FALSE"))
+      if (n_autre > 0L) {
+        stop(sprintf("types.csv : colonne azonal : %d valeur(s) ni TRUE ni FALSE sur %d (par exemple « %s ») : refus", n_autre, nrow(df),
+                     df$azonal[!v %in% c("TRUE", "FALSE")][1]), call. = FALSE)
+      }
+      n_az <- sum(v == "TRUE")
       if (n_az > 0L) {
         stop(sprintf("types.csv : %d type(s) azonal(aux) sur %d (colonne azonal) : la retirer perdrait l'information ; le contrat inputs.station_types n'a pas cette colonne",
                      n_az, nrow(df)), call. = FALSE)
@@ -175,4 +184,27 @@ check_raster_covers_grid <- function(r, tmpl, label = "raster", tol = 1e-6) {
                  paste(names(ecart)[ecart > tol], collapse = " / ")), call. = FALSE)
   }
   invisible(TRUE)
+}
+
+#' Couverture d'une grille par un raster (h_pot, mission 103) : marges manquantes par côté (m, 0 si couvert), part des cellules de
+#' forêt (`forest` : raster de la grille, 1 en forêt) dont le centre tombe dans l'emprise du raster, et part de celles où il porte
+#' une valeur. Refus nommé SEULEMENT si le raster ne recouvre aucune cellule de la grille. Rend list(margins, share_extent,
+#' share_values, text).
+grid_coverage_report <- function(r, tmpl, forest) {
+  e <- as.vector(terra::ext(r)); g <- as.vector(terra::ext(tmpl))
+  margins <- c(ouest = max(0, e[[1]] - g[[1]]), est = max(0, g[[2]] - e[[2]]), sud = max(0, e[[3]] - g[[3]]), nord = max(0, g[[4]] - e[[4]]))
+  cells <- which(terra::values(forest, mat = FALSE) == 1)
+  xy <- terra::xyFromCell(forest, cells)
+  inside <- xy[, 1] >= e[[1]] & xy[, 1] <= e[[2]] & xy[, 2] >= e[[3]] & xy[, 2] <= e[[4]]
+  if (!any(inside) || e[[2]] <= g[[1]] || e[[1]] >= g[[2]] || e[[4]] <= g[[3]] || e[[3]] >= g[[4]]) {
+    stop(sprintf("le raster ne recouvre aucune cellule de la grille (emprise x %g-%g, y %g-%g ; grille x %g-%g, y %g-%g)",
+                 e[[1]], e[[2]], e[[3]], e[[4]], g[[1]], g[[2]], g[[3]], g[[4]]), call. = FALSE)
+  }
+  val <- terra::extract(r[[1]], xy[inside, , drop = FALSE])[, 1]
+  share_extent <- sum(inside) / length(cells)
+  share_values <- sum(!is.na(val)) / length(cells)
+  text <- sprintf("%.1f %% des %d cellules de forêt dans l'emprise du raster, %.1f %% avec une valeur ; marges manquantes (m) : %s",
+                  100 * share_extent, length(cells), 100 * share_values,
+                  paste(sprintf("%s %g", names(margins), margins), collapse = ", "))
+  list(margins = margins, share_extent = share_extent, share_values = share_values, text = text)
 }
