@@ -2,8 +2,8 @@
 
 - **Propriétaire :** Pascal
 - **Date de l'état des lieux :** 2026-11-30 (ajout seul : une version ultérieure s'ajoute, ne remplace pas)
-- **Mission redite :** établir, sur l'export réel de l'IFN et sur les sorties de sylvostation, ce que chaque fichier fournit pour construire les types de végétation de `biomes` (strates arborée, arbustive, herbacée ; sol ; nom par le code d'habitat `HAB`, puis par un code EUNIS). **Aucun type n'est calculé ici** : on lit, on compte, on propose un plan chiffré.
-- **Décision éclairée :** l'approche nationale retenue par Pascal le 30/11/2026 (valeurs : placettes IFN de la GRECO ; clé de station : celle de sylvostation, seuils par GRECO ; nom : `HAB` de l'IFN rattaché en plus à EUNIS). Le catalogue `biomes/*.yml` ne porte que les 16 types inventés du jeu fictif ; sur Couchey, 33 128 cellules de forêt n'ont aucun type (journal, 30/11/2026).
+- **Mission redite :** établir, sur l'export réel de l'IFN et sur les sorties de sylvostation, ce que chaque fichier fournit pour construire les types de végétation de `biomes` (strates arborée, arbustive, herbacée ; sol ; nom par le code d'habitat `HAB`, puis par un code EUNIS ; **EUNIS écarté par Pascal le 30/11/2026, voir §5**). **Aucun type n'est calculé ici** : on lit, on compte, on propose un plan chiffré.
+- **Décision éclairée :** l'approche nationale retenue par Pascal le 30/11/2026 (valeurs : placettes IFN de la GRECO ; clé de station : celle de sylvostation, seuils par GRECO ; nom : `HAB` de l'IFN rattaché en plus à EUNIS ; **EUNIS écarté le 30/11/2026, §5 : code CORINE seul**). Le catalogue `biomes/*.yml` ne porte que les 16 types inventés du jeu fictif ; sur Couchey, 33 128 cellules de forêt n'ont aucun type (journal, 30/11/2026).
 
 ## Sources lues et conventions de comptage
 
@@ -27,7 +27,7 @@
 4. **Station par placette : sylvostation ne l'écrit pas** (seulement les effectifs par type, GRECO C). Il faut lui faire écrire deux fichiers (point 2).
 5. **Effectifs** : 4 698 placettes de C20 et 8 478 de GRECO C sont « retenues » (règle de sylvostation : relevé en saison, sans incident). Le croisement station × peuplement × stade **ne peut pas être compté aujourd'hui** (point 3).
 6. **HAB** : 8 300 placettes de C20 (79,1 %) ont un habitat, tous de 2013 et après ; 46 codes distincts dont 11 sur au moins 30 placettes ; un seul (`41.13J`) en porte 65 %.
-8. **Contrat** : `biome.schema.json` refuse tout champ en plus (`additionalProperties: false`) ; l'ajout de `habitat` et `effectif` demande une version du schéma (point 6).
+7. **Contrat** : `biome.schema.json` refuse tout champ en plus (`additionalProperties: false`) ; l'ajout de `habitat` et `effectif` demande une version du schéma (point 6).
 
 ## 1. Ce que fournit l'export IFN
 
@@ -65,7 +65,7 @@ Constats (C20, arbres **vivants** de 1re visite : `VEGET` = 0, ou `Z` = « vif a
 | `HERB` (ECOLOGIE) | couvert des herbacées **et muscinales**, en dixièmes (l. 76) | 2005-2025 | 10 447 | 20 728 |
 | `MOUSSE` (ECOLOGIE) | couvert des bryophytes, en dixièmes (l. 97) | 2010-2025 | 7 860 | 15 636 |
 
-- **Échelle d'`ABOND`** (l. 428-433) : 1 = recouvrement < 5 % et présence faible ; 2 = < 25 % et présence nette ; 3 = 25-50 % ; 4 = 50-75 % ; 5 = ≥ 75 %. En C20 : 127 677 lignes à 1, 116 425 à 2, 19 135 à 3, 5 878 à 4, 2 623 à 5. Classes, pas des pourcentages : le passage à un couvert (un choix de valeur par classe) n'est pas dans l'export.
+- **Échelle d'`ABOND`** (l. 428-432) : 1 = recouvrement < 5 % et présence faible ; 2 = < 25 % et présence nette ; 3 = 25-50 % ; 4 = 50-75 % ; 5 = ≥ 75 %. En C20 : 127 677 lignes à 1, 116 425 à 2, 19 135 à 3, 5 878 à 4, 2 623 à 5. Classes, pas des pourcentages : le passage à un couvert (un choix de valeur par classe) n'est pas dans l'export.
 - **Pas de strate dans `FLORE`.** Une ligne = (relevé, taxon, abondance). Pour séparer arbustes et herbacées il faut **une source du port de chaque espèce**, qui n'est ni dans l'export ni dans TAXREF (colonnes lues dans l'en-tête de TAXREF v18 du cache de sylvostation : aucune forme biologique) ni dans le tableau de Tichý et al. 2023 du cache (colonnes `L`, `T`, `M`, `R`, `N`, `S` : valeurs d'Ellenberg, pas de port). Source à désigner par Pascal (question 4) ; sans elle, on ne distingue que : (i) les taxons de la liste ESPAR (91 des 1 097 taxons de C20, 74 845 des 271 738 lignes), arbres et quelques arbustes ; (ii) le reste, non classé.
 - **Flore en C20** : 1 097 taxons, 10 445 relevés, 26 taxons par relevé en médiane (de 1 à 83). 606 taxons sont présents dans au moins 5 relevés, 422 dans au moins 15. La flore n'est relevée qu'**en 1re visite** (10 439 relevés de 1re visite, 6 de 2e en C20 ; notice `IGN_DB_doc_flore.pdf`).
 - **Couvert par strate sans composition** : `LIGN1`, `LIGN2`, `HERB` sont renseignés sur 10 446-10 447 placettes de C20 (modalités 0 à 10, dixièmes). C'est la source directe du `couvert` des strates arbustive et herbacée du contrat (valeur de 0 à 1 par dixième), à l'exception de `HERB` qui **mêle herbacées et mousses** (l. 76).

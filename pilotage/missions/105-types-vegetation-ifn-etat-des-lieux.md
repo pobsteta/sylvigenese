@@ -45,7 +45,7 @@ de la rattacher à un code EUNIS en plus ? ». Elle tient en trois règles :
 2. **La clé de station par placette.** Sylvostation écrit-il, pour chaque placette IFN, sa classe
    de station (`T?-H?-B?`) ou ses gradients ?
    - Chercher dans ses sorties de C20, qui ont été recopiées dans le scratchpad (voir
-     `pilotage/journal.md`, 30/11/2026), et dans son code (`~/dev/sylvostation/R/`, lecture
+     `pilotage/journal.md`, 30/11/2026), et dans son code (`<sylvostation>/R/`, lecture
      seule).
    - Si cette sortie n'existe pas : dire ce qu'il faudrait lui ajouter. Ne pas toucher à son dépôt.
    - Rappel : jamais de croisement d'une placette floutée avec un raster fin. La classe d'une
@@ -81,7 +81,7 @@ date et les sources citées. On n'efface rien.
 ## Harnais
 
 - **Peut :**
-  - lire l'export IFN, `~/dev/sylvostation` (lecture seule), `data/couchey/` et le scratchpad ;
+  - lire l'export IFN, `<sylvostation>` (lecture seule), `data/couchey/` et le scratchpad ;
   - écrire `docs/referentiels/types-vegetation-ifn.md` et des scripts de comptage dans le
     scratchpad.
 - **Ne doit pas :**
