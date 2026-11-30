@@ -36,6 +36,7 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [107-couchey-dynamics-simulate](missions/107-couchey-dynamics-simulate.md) · `dev` · en cours
 - [106-emprunt-essence-tarif](missions/106-emprunt-essence-tarif.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
