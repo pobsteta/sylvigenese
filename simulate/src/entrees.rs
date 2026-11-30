@@ -1064,6 +1064,26 @@ pub fn assembler_couches(
     Ok((couches, hors_foret))
 }
 
+/// Assemble les couches (voir [`assembler_couches`]) puis retire de la grille simulée les cellules non
+/// forestières sans donnée : `grille.valide` y passe à faux, donc aucune de leurs valeurs n'est lue,
+/// aucun arbre n'y est accepté ([`Grille::cellule_de`]) et elles sortent en NaN
+/// ([`crate::sorties::cellules_depuis`]). Rend les couches et la ligne du journal qui compte ces
+/// cellules par fichier (mission 107).
+pub fn preparer_couches(
+    grille: &mut Grille,
+    foret: &[bool],
+    rasters: Rasters,
+    table_ser: TableSer,
+) -> Result<(Couches, String), Erreur> {
+    let (couches, hors_foret) = assembler_couches(grille, foret, rasters, table_ser)?;
+    for (cellule, retiree) in hors_foret.cellules.iter().enumerate() {
+        if *retiree {
+            grille.valide[cellule] = false;
+        }
+    }
+    Ok((couches, hors_foret.ligne_du_journal()))
+}
+
 // ------------------------------------------------------------------------------------------
 // Tout ensemble
 
@@ -1143,15 +1163,9 @@ impl Entrees {
             ser: lire_raster("ser.tif")?,
         };
         let table_ser = TableSer::lire(&dossier_zone.join("ser.csv"))?;
-        let (couches, hors_foret) = assembler_couches(&grille, &est_foret, rasters, table_ser)?;
-        // Une cellule non forestière sans donnée sort de la grille simulée : aucune de ses valeurs
-        // n'est lue, aucun arbre n'y est accepté (`Grille::cellule_de`), elle sort en NaN.
-        for (cellule, retiree) in hors_foret.cellules.iter().enumerate() {
-            if *retiree {
-                grille.valide[cellule] = false;
-            }
-        }
-        eprintln!("{}", hors_foret.ligne_du_journal());
+        let (couches, ligne_du_journal) =
+            preparer_couches(&mut grille, &est_foret, rasters, table_ser)?;
+        eprintln!("{ligne_du_journal}");
 
         let referentiel = Referentiel::lire(chemin_especes)?;
         let parametres = lire_parametres(&dossier_zone.join("params"))?;

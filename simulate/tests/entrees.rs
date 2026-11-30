@@ -15,13 +15,14 @@ use parquet::arrow::ArrowWriter;
 
 use simulate::config::{self, NiveauSimulation};
 use simulate::entrees::{
-    affecter_aux_cellules, assembler_couches, essences_des_arbres, lire_allometrie, lire_arbres,
+    affecter_aux_cellules, assembler_couches, essences_des_arbres, preparer_couches, lire_allometrie, lire_arbres,
     lire_arbres_fichier, verifier_parametres_des_essences, ArbreBrut, JeuxDeParametres, Rasters,
     TableSer,
 };
 use simulate::erreurs::CodeSortie;
 use simulate::geotiff::Raster;
 use simulate::grille::Grille;
+use simulate::sorties::cellules_depuis;
 use simulate::parametres::{LigneParametre, Parametres, Referentiel};
 
 // ------------------------------------------------------------------------------------------
@@ -376,14 +377,33 @@ fn un_sans_donnee_en_foret_reste_refuse_meme_si_le_voisin_est_hors_foret() {
 }
 
 #[test]
-fn une_cellule_hors_foret_sans_donnee_n_accepte_aucun_arbre_une_fois_retiree_de_la_grille() {
+fn la_preparation_retire_de_la_grille_les_cellules_hors_foret_sans_donnee() {
     let mut grille = grille_fictive();
-    grille.valide[5] = false; // ce que fait Entrees::charger pour une cellule hors forêt sans donnée
-    // La cellule 0 reste valide ; la cellule 5 (ligne 0, colonne 5) est refusée.
-    assert_eq!(grille.cellule_de(grille.origine_x + 1.0, grille.origine_y - 1.0).unwrap(), 0);
-    let erreur = grille.cellule_de(grille.origine_x + 25.0 * 5.0 + 1.0, grille.origine_y - 1.0).unwrap_err();
+    let mut foret = toute_la_grille_en_foret();
+    foret[5] = false;
+    let mut r = rasters_valides();
+    r.h0.bandes[0][5] = -9999.0;
+    r.station_gradients.bandes[0][5] = f32::NAN;
+    let (couches, ligne) = preparer_couches(&mut grille, &foret, r, table_ser()).unwrap();
+    // La cellule 5 sort de la grille simulée ; ses voisines non.
+    assert!(!grille.valide[5]);
+    assert!(grille.valide[4] && grille.valide[6]);
+    assert_eq!(grille.nombre_valides(), 1599);
+    // Aucun arbre n'y est accepté.
+    let erreur = grille
+        .cellule_de(grille.origine_x + 25.0 * 5.0 + 1.0, grille.origine_y - 1.0)
+        .unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("cellule 5"), "{}", erreur.message);
+    // Elle sort en NaN et sans code de SER ; une cellule voisine garde ses valeurs.
+    let cellules = cellules_depuis(&grille, &couches).unwrap();
+    assert!(!cellules.simulee[5] && cellules.simulee[4]);
+    assert!(cellules.h0[5].is_nan() && cellules.trophic[5].is_nan());
+    assert_eq!(cellules.ser_code[5], "");
+    assert_eq!(cellules.h0[4], 27.5);
+    // La ligne du journal compte la cellule par fichier.
+    assert!(ligne.contains("(1 au total)"), "{ligne}");
+    assert!(ligne.contains("h0.tif 1") && ligne.contains("station_gradients.tif 1"), "{ligne}");
 }
 
 #[test]
