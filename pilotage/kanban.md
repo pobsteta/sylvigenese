@@ -36,7 +36,7 @@ _Modèle de carte :_
 
 ## Planifié
 
-
+- [104-mnh-centres-ign](missions/104-mnh-centres-ign.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
 - M6b (sur le PC de Pascal : aspect, images par seconde, rendu Compatibility, chemin « calé » sur le massif réel) · depuis le cycle 10
