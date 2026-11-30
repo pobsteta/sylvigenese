@@ -16,6 +16,8 @@
 #     [--flight-date AAAA-MM-JJ | --flight-dates dalles.csv] \
 #     [--species-choice choix.csv] [--inventory inventaire.csv] \
 #     [--nemeton-extdata <nemeton>/inst/extdata] [--generic exclude] \
+#     [--sylvostation-dir <C20/>] [--typopeuplement-variables <variables.tif>] [--typopeuplement-fiche <fiche.md>] \
+#       (la fiche, par défaut fiche_validation.md à côté de variables.tif, donne la cause d'une bande h_pot vide) \
 #     [--buffer-m 1000] [--drop-tfv LA6] [--only forest_mask,ser,...] [--root .] [--force-config]
 #
 # Étapes, chacune validée par contracts/validate sitôt écrite :
@@ -30,6 +32,9 @@
 #                                    traitement) et n'est jamais devinée. Sans elle : refus nommé.
 #   inputs/nemeton_stands.gpkg       export_nemeton_stands() (R/export_nemeton.R) ; refus nommé si une
 #                                    essence reste ambiguë
+#   inputs/station_*.tif, types.csv, fertilite.csv   sorties de sylvostation (--sylvostation-dir)
+#   inputs/h_pot.tif                 bande h_pot de typopeuplement (--typopeuplement-variables) ; refus nommé si vide ;
+#                                    la couverture de la grille est dite, non exigée (refus si aucune cellule recouverte)
 #   zone.yml, config.yml             écrits s'ils n'existent pas (ou avec --force-config)
 # Une étape refusée n'arrête pas les autres ; le script rend 2 si au moins une l'a été.
 
@@ -72,9 +77,11 @@ say <- function(...) cat(sprintf(...), "\n", sep = "")
 refus <- character()       # étapes refusées, avec le motif
 used_dates <- NULL         # dates de vol écrites dans lidar_tiles.gpkg (t0 en découle)
 
+# --only a,b : une étape est choisie si son nom COMMENCE par l'un de ces mots (sans --only : toutes)
+selected <- function(name) is.null(opt$only) || any(startsWith(name, strsplit(opt$only, "[, ]+")[[1]]))
 step <- function(name, expr) {
   # --only a,b : ne lance que les étapes dont le nom commence par l'un de ces mots (ex. forest_mask)
-  if (!is.null(opt$only) && !any(startsWith(name, strsplit(opt$only, "[, ]+")[[1]]))) return(invisible(TRUE))
+  if (!selected(name)) return(invisible(TRUE))
   say("== %s", name)
   r <- tryCatch({ force(expr); TRUE }, error = function(e) {
     refus[[name]] <<- conditionMessage(e)
@@ -224,6 +231,64 @@ step("nemeton_stands.gpkg (export_nemeton_stands)", {
                         inventory = if (is.null(opt[["inventory"]])) NULL else path.expand(opt[["inventory"]]),
                         nemeton_extdata = if (is.null(opt[["nemeton-extdata"]])) NULL else path.expand(opt[["nemeton-extdata"]]),
                         generic = if (is.null(opt[["generic"]])) "refuse" else opt[["generic"]])
+})
+
+# -- station : sorties de sylvostation (--sylvostation-dir), posées aux noms de la spec §3 (SYLVOSTATION_FILES)
+grille_zone <- function() {
+  mask <- file.path(inputs, "forest_mask.gpkg")
+  if (!file.exists(mask)) stop("forest_mask.gpkg absent : la grille de la zone n'est pas connue (lancer l'étape forest_mask d'abord)", call. = FALSE)
+  cfgf <- file.path(zone_dir, "config.yml")
+  res <- if (file.exists(cfgf)) read_config(cfgf)$grid$resolution_m else 25
+  grid_template(sf::st_bbox(sf::st_read(mask, quiet = TRUE)), res)
+}
+if (is.null(opt[["sylvostation-dir"]])) {
+  if (selected("station")) say("== station : non demandée (--sylvostation-dir absent)")
+} else step("station (sorties de sylvostation)", {
+  sdir <- normalizePath(path.expand(opt[["sylvostation-dir"]]), mustWork = TRUE)
+  absents <- names(SYLVOSTATION_FILES)[!file.exists(file.path(sdir, names(SYLVOSTATION_FILES)))]
+  if (length(absents) > 0L) stop(sprintf("%s : fichier(s) de sylvostation absent(s) : %s", sdir, paste(absents, collapse = ", ")), call. = FALSE)
+  tmpl <- grille_zone()
+  # emprise : refus nommé avant toute copie
+  for (f in c("gradients.tif", "types.tif")) check_raster_covers_grid(terra::rast(file.path(sdir, f)), tmpl, label = f)
+  say("   emprise : gradients.tif et types.tif couvrent la grille de la zone (%d x %d cellules de %g m)", terra::ncol(tmpl), terra::nrow(tmpl), terra::res(tmpl)[1])
+  for (f in names(SYLVOSTATION_FILES)) {
+    dst <- file.path(inputs, SYLVOSTATION_FILES[[f]])
+    if (f == "types.csv") {
+      raw <- utils::read.table(file.path(sdir, f), sep = ";", dec = ".", header = TRUE, quote = "\"", colClasses = "character",
+                               na.strings = character(0), check.names = FALSE, fileEncoding = "UTF-8", comment.char = "")
+      fx <- station_types_to_contract(raw)
+      for (n in fx$notes) say("   types.csv : %s", n)
+      write_station_types(fx$table, dst)
+    } else {
+      file.copy(file.path(sdir, f), dst, overwrite = TRUE)
+    }
+  }
+  say("   fichiers posés : %s", paste(sprintf("%s -> %s", names(SYLVOSTATION_FILES), SYLVOSTATION_FILES), collapse = " ; "))
+  codes <- c(inputs.station_gradients = "station_gradients.tif", inputs.station_type = "station_type.tif",
+             inputs.station_types = "types.csv", inputs.fertilite = "fertilite.csv")
+  rc <- vapply(names(codes), function(k) call_validator(c(k, file.path(inputs, codes[[k]]))), integer(1))
+  if (any(rc != 0L)) stop(sprintf("refusé par le validateur : %s", paste(sprintf("%s (code %d)", codes[rc != 0L], rc[rc != 0L]), collapse = ", ")), call. = FALSE)
+})
+
+# -- h_pot : bande « h_pot » de variables.tif de typopeuplement (--typopeuplement-variables)
+if (is.null(opt[["typopeuplement-variables"]])) {
+  if (selected("h_pot")) say("== h_pot : non demandée (--typopeuplement-variables absent)")
+} else step("h_pot (typopeuplement)", {
+  vf <- normalizePath(path.expand(opt[["typopeuplement-variables"]]), mustWork = TRUE)
+  fiche <- if (is.null(opt[["typopeuplement-fiche"]])) file.path(dirname(vf), "fiche_validation.md") else path.expand(opt[["typopeuplement-fiche"]])
+  v <- terra::rast(vf)
+  say("   bandes de %s : %s", basename(vf), paste(names(v), collapse = ", "))
+  b <- extract_h_pot_band(v, fiche)                       # refus nommé : bande absente ou vide
+  # Couverture de h_pot : dite, non exigée (spec §3 ; R/prepare_grid.R:712-714 : prepare signale les cellules sans plafond,
+  # sans rien deviner). Refus seulement si h_pot ne recouvre aucune cellule de la grille.
+  tmpl <- grille_zone()
+  forest <- rasterize_polygons(sf::st_read(file.path(inputs, "forest_mask.gpkg"), quiet = TRUE), 1, tmpl)
+  cov <- grid_coverage_report(b, tmpl, forest)
+  say("   couverture de h_pot : %s", cov$text)
+  out <- file.path(inputs, "h_pot.tif")
+  terra::writeRaster(b, out, overwrite = TRUE, datatype = "FLT4S", NAflag = -9999,
+                     gdal = c("COMPRESS=DEFLATE", "TILED=YES", "BLOCKXSIZE=256", "BLOCKYSIZE=256", "BIGTIFF=NO"))
+  valider("inputs.h_pot", out)
 })
 
 # -- zone.yml et config.yml
