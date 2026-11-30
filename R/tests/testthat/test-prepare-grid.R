@@ -221,6 +221,16 @@ mnh_par_centre <- function(dx, dy) {
   r
 }
 
+# Minimum, P95 et maximum par cellule : chaque cellule ne doit contenir que des pixels de son numéro
+# (2 500 pixels), donc les trois valent exactement le numéro attendu. Un pixel mal rangé, même une
+# colonne de 50 sur 2 550, fait bouger le minimum ou le maximum (le P95 seul n'y est pas sensible).
+attendre_cellules <- function(r, g, attendu = c(0, 10, 1, 11)) {
+  for (p in c(0, H0_PROBABILITY, 1)) {
+    h <- suppressMessages(aggregate_h0(r, g, probability = p))
+    expect_equal(terra::values(h, mat = FALSE), attendu, info = sprintf("probability = %g", p))
+  }
+}
+
 test_that("un MNH décalé d'un demi-pixel (convention IGN) range chaque pixel dans la cellule de son centre", {
   # origine en X0 - 0,25 et Y0 + 50,25 : centres des pixels en X0, X0 + 0,5, ... (comme 843 000,0)
   r <- mnh_par_centre(dx = 0.25, dy = 0.25)
@@ -230,6 +240,7 @@ test_that("un MNH décalé d'un demi-pixel (convention IGN) range chaque pixel d
   # cellules (ligne, colonne) : nord-ouest 0, sud-ouest 1, nord-est 10, sud-est 11 ; aucune valeur
   # hors grille (999) ne doit entrer, aucune n'est interpolée
   expect_equal(terra::values(h0, mat = FALSE), c(0, 10, 1, 11))
+  attendre_cellules(r, g)
   expect_equal(terra::extract(h0, cbind(X0 + 37.5, Y0 + 12.5))[1, 1], 11)
   # le MNH d'entrée n'a pas été modifié par la fonction
   expect_equal(terra::xmin(r), X0 - 0.25)
@@ -243,9 +254,11 @@ test_that("un décalage d'un demi-pixel sur un seul axe est traité axe par axe,
   # demi-pixel en x seulement
   rx <- mnh_par_centre(dx = 0.25, dy = 0)
   expect_equal(terra::values(suppressMessages(aggregate_h0(rx, g)), mat = FALSE), c(0, 10, 1, 11))
+  attendre_cellules(rx, g)
   # demi-pixel en y seulement
   ry <- mnh_par_centre(dx = 0, dy = 0.25)
   expect_equal(terra::values(suppressMessages(aggregate_h0(ry, g)), mat = FALSE), c(0, 10, 1, 11))
+  attendre_cellules(ry, g)
 })
 
 test_that("un décalage entier de pixels reste accepté, sans ligne de convention IGN", {
