@@ -197,10 +197,83 @@ test_that("une cellule sans MNH reste NA, elle n'est pas remplie", {
 })
 
 test_that("un MNH non aligné sur la grille est refusé, jamais rééchantillonné", {
-  r <- terra::rast(xmin = X0 + 0.25, xmax = X0 + 50.25, ymin = Y0, ymax = Y0 + 50,
+  # (mission 104 : le décalage de 0,25 m, un demi-pixel, est désormais la convention IGN acceptée ;
+  # ce test garde un décalage de 0,2 m, 0,4 pixel, qui reste refusé)
+  r <- terra::rast(xmin = X0 + 0.2, xmax = X0 + 50.2, ymin = Y0, ymax = Y0 + 50,
                    resolution = 0.5, crs = "EPSG:2154")
   terra::values(r) <- 1
   g <- grid_template(c(X0, Y0, X0 + 50, Y0 + 50), 25)
+  expect_error(aggregate_h0(r, g), "pas align")
+})
+
+# MNH de 0,5 m dont chaque pixel porte le numéro de la cellule de 25 m qui contient son CENTRE
+# (colonne * 10 + ligne, comptée depuis le coin nord-ouest de la grille 2 x 2 de (X0 ; Y0)), calculé
+# ici de façon indépendante de aggregate_h0 : un centre sur une limite va à la cellule qui commence
+# là (vers l'est, vers le sud). `dx`, `dy` : décalage de l'étiquette d'emprise du MNH, en mètres.
+mnh_par_centre <- function(dx, dy) {
+  r <- terra::rast(xmin = X0 - dx, xmax = X0 + 50.5 - dx, ymin = Y0 - 0.5 + dy, ymax = Y0 + 50 + dy,
+                   resolution = 0.5, crs = "EPSG:2154")
+  xy <- terra::xyFromCell(r, seq_len(terra::ncell(r)))
+  col <- floor((xy[, 1] - X0) / 25)
+  row <- floor((Y0 + 50 - xy[, 2]) / 25)
+  hors <- col < 0 | col > 1 | row < 0 | row > 1
+  terra::values(r) <- ifelse(hors, 999, col * 10 + row)
+  r
+}
+
+test_that("un MNH décalé d'un demi-pixel (convention IGN) range chaque pixel dans la cellule de son centre", {
+  # origine en X0 - 0,25 et Y0 + 50,25 : centres des pixels en X0, X0 + 0,5, ... (comme 843 000,0)
+  r <- mnh_par_centre(dx = 0.25, dy = 0.25)
+  g <- grid_template(c(X0, Y0, X0 + 50, Y0 + 50), 25)
+  rap <- new_report()
+  h0 <- suppressMessages(aggregate_h0(r, g, report = rap))
+  # cellules (ligne, colonne) : nord-ouest 0, sud-ouest 1, nord-est 10, sud-est 11 ; aucune valeur
+  # hors grille (999) ne doit entrer, aucune n'est interpolée
+  expect_equal(terra::values(h0, mat = FALSE), c(0, 10, 1, 11))
+  expect_equal(terra::extract(h0, cbind(X0 + 37.5, Y0 + 12.5))[1, 1], 11)
+  # le MNH d'entrée n'a pas été modifié par la fonction
+  expect_equal(terra::xmin(r), X0 - 0.25)
+  ligne <- grep("convention de l'IGN", vapply(rap$entries, function(e) e$text, ""), value = TRUE)
+  expect_length(ligne, 1L)
+  expect_match(ligne, "0,25 m en x, 0,25 m en y")
+})
+
+test_that("un décalage d'un demi-pixel sur un seul axe est traité axe par axe, par le centre", {
+  g <- grid_template(c(X0, Y0, X0 + 50, Y0 + 50), 25)
+  # demi-pixel en x seulement
+  rx <- mnh_par_centre(dx = 0.25, dy = 0)
+  expect_equal(terra::values(suppressMessages(aggregate_h0(rx, g)), mat = FALSE), c(0, 10, 1, 11))
+  # demi-pixel en y seulement
+  ry <- mnh_par_centre(dx = 0, dy = 0.25)
+  expect_equal(terra::values(suppressMessages(aggregate_h0(ry, g)), mat = FALSE), c(0, 10, 1, 11))
+})
+
+test_that("un décalage entier de pixels reste accepté, sans ligne de convention IGN", {
+  r <- mnh_de_test(7, 2)
+  g <- grid_template(c(X0, Y0, X0 + 50, Y0 + 50), 25)
+  rap <- new_report()
+  h0 <- suppressMessages(aggregate_h0(r, g, report = rap))
+  expect_equal(terra::values(h0, mat = FALSE), rep(7, 4))
+  expect_length(grep("convention de l'IGN", vapply(rap$entries, function(e) e$text, "")), 0L)
+  # décalé de 3 pixels entiers : accepté aussi
+  r3 <- terra::rast(xmin = X0 - 1.5, xmax = X0 + 48.5, ymin = Y0, ymax = Y0 + 50,
+                    resolution = 0.5, crs = "EPSG:2154")
+  terra::values(r3) <- 3
+  expect_equal(terra::ncol(suppressMessages(aggregate_h0(r3, g))), 2L)
+})
+
+test_that("une autre fraction que le demi-pixel (0,3 pixel) est refusée avec le message actuel", {
+  g <- grid_template(c(X0, Y0, X0 + 50, Y0 + 50), 25)
+  for (d in c(0.15, 0.1)) {   # 0,3 pixel = 0,15 m ; 0,2 pixel = 0,1 m
+    r <- terra::rast(xmin = X0 + d, xmax = X0 + 50 + d, ymin = Y0, ymax = Y0 + 50,
+                     resolution = 0.5, crs = "EPSG:2154")
+    terra::values(r) <- 1
+    expect_error(aggregate_h0(r, g), "pas align")
+  }
+  # demi-pixel en x mais 0,3 pixel en y : refusé aussi
+  r <- terra::rast(xmin = X0 + 0.25, xmax = X0 + 50.25, ymin = Y0 + 0.15, ymax = Y0 + 50.15,
+                   resolution = 0.5, crs = "EPSG:2154")
+  terra::values(r) <- 1
   expect_error(aggregate_h0(r, g), "pas align")
 })
 
