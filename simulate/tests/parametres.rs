@@ -394,7 +394,7 @@ fn l_ordre_des_lignes_ne_change_pas_le_predicteur_au_bit_pres() {
 fn la_recherche_prend_l_essence_puis_le_groupe_puis_toutes_essences() {
     let parametres = parametres_essai();
     let referentiel = referentiel();
-    assert_eq!(referentiel.nombre(), 195);
+    assert_eq!(referentiel.nombre(), 196); // 196 depuis 332G (mission 107)
     assert_eq!(referentiel.groupe("09"), Some("feuillu"));
     assert_eq!(referentiel.groupe("61"), Some("resineux"));
 

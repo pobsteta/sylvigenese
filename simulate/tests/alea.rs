@@ -187,5 +187,5 @@ fn toutes_les_essences_du_referentiel_se_packent_sans_collision() {
             panic!("{code} et {autre} ont le même code packé");
         }
     }
-    assert_eq!(vus.len(), 195);
+    assert_eq!(vus.len(), 196); // 196 depuis 332G (mission 107)
 }

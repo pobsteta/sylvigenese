@@ -51,6 +51,7 @@ URL consultées en ligne : `https://taxref.mnhn.fr/api/taxa/97947` et `https://i
 5. **49TA et 49TG** : même taxon (*Tamarix gallica*), même CD_REF v13 (125426), deux codes.
 6. **POSP.** Le code P1 « Populus cultive » (`ifn_volume_equations.csv:16`) ressemble à l'espar `19` « Peuplier cultivé », mais nemeton ne le relie pas (`ifn_espar_correspondance.csv:28`). **Non repris** (ce serait un rapprochement par le libellé). Idem : la doc dit « 24 essences » P1 (`R/ifn_espar.R:7`), le fichier en compte 21 espèces et 2 codes génériques ; 20 sont reliées à un espar.
 7. **Un code d'ARBRE hors dictionnaire** : `332G` (table ARBRE de la GRECO D, `SOURCES.md:245`), absent de `metadonnees.csv`. Pas de ligne : sans définition, je ne peux pas l'écrire sans l'inventer.
+   *Note du 30/11/2026 (mission 107, décision de l'orchestrateur par délégation ; la phrase ci-dessus est conservée) :* l'export complet `export_dataifn_2005_2025` définit bien le code : `metadonnees.csv` l. 4974, `ESPAR;332G;Peuplier;-;` (et l. 4452, unité `ESPAR0`). La ligne `332G` est donc ajoutée à `contracts/species.csv` : `latin` = *Populus* (le genre, comme pour `19` ; le libellé de l'IFN ne nomme aucune espèce et aucune n'est choisie), `groupe` = feuillu, sans CD_REF, sans code nemeton ni code tarif. La table passe à 196 lignes. Le rapprochement avec `19` « Peuplier cultivé » n'est pas fait (voir le point 6).
 8. **Libellés** (sans effet sur les codes) : `17F` « Frêne à fleur » (nemeton, IGN) contre « fleurs » (`K`) ; `23PF` « en cur » (IGN) contre « en cœur » (`K`).
 
 ## Limites, dites

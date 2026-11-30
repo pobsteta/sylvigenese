@@ -7,9 +7,15 @@
 //!
 //! 1. `config.yml` : bloc `simulate` complet (`level`, `seed`, `t0`, `years`), CRS EPSG:2154 ;
 //! 2. `grid.tif` : la grille (module `grille`) ;
-//! 3. les autres rasters (`h0`, `chm_date`, `site_potential`, `station_gradients` à trois bandes
-//!    `trophic`, `hydric`, `bioclim`, `ser` avec `ser.csv`), chacun **aligné sur `grid.tif`**,
-//!    sans « sans donnée » dans une cellule de la grille ;
+//! 3. `forest_mask.tif` (obligatoire au niveau SER ; au niveau massif, son absence est dite sur le
+//!    journal et rend toute la grille forestière, donc aucun « sans donnée » accepté), puis les autres rasters (`h0`, `chm_date`,
+//!    `site_potential`, `station_gradients` à trois bandes `trophic`, `hydric`, `bioclim`, `ser`
+//!    avec `ser.csv`), chacun **aligné sur `grid.tif`**. Règle du « sans donnée » (mission 107) :
+//!    refusé dans une cellule **forestière** de la grille ; accepté dans une cellule **non
+//!    forestière** (la station de sylvostation et `h_pot` n'ont pas de valeur hors forêt, par
+//!    construction). Une telle cellule sort de la grille simulée (`Grille::valide` passe à faux) :
+//!    aucune de ses valeurs n'est lue, aucun arbre n'y est accepté, elle sort en NaN. Le nombre de
+//!    ces cellules, par fichier, est écrit sur une ligne du journal (stderr) ;
 //! 4. les paramètres : `growth`, `mortality`, `recruitment`, `height_curve` (contrat
 //!    `dynamics_params`) et `allometry` (contrat `parameters`, modèles `hcb` et `cw`), plus
 //!    `contracts/species.csv` ; chaque essence de `trees_init` doit y avoir ses paramètres
@@ -32,7 +38,8 @@
 //!
 //! Aucune valeur par défaut : tout manque, toute incohérence est une erreur de code 2 dont le
 //! message, en français, nomme le fichier et la cause. Les valeurs « sans donnée » d'une
-//! cellule de la grille sont refusées plutôt que remplacées.
+//! cellule forestière de la grille sont refusées plutôt que remplacées ; celles d'une cellule non
+//! forestière ne sont ni remplacées ni lues (mission 107).
 //!
 //! Axes : x = est, y = nord, EPSG:2154.
 //!
@@ -870,14 +877,29 @@ impl Couches {
     }
 }
 
-/// Contrôle un raster (alignement sur la grille, nombre de bandes, aucun « sans donnée » ni valeur
-/// non finie dans une cellule de la grille) et rend ses bandes.
+/// Ce que le contrôle d'un raster rend : ses bandes, et les cellules **non forestières** qui y sont
+/// sans donnée (mission 107).
+struct BandesControlees {
+    bandes: Vec<Vec<f32>>,
+    /// Vrai pour chaque cellule non forestière de la grille sans donnée (ou non finie) dans au moins
+    /// une bande.
+    sans_donnee_hors_foret: Vec<bool>,
+}
+
+/// Contrôle un raster (alignement sur la grille, nombre de bandes) et rend ses bandes.
+///
+/// Règle du « sans donnée » (mission 107) : dans une cellule **forestière** de la grille, un « sans
+/// donnée » ou une valeur non finie est refusé (code 2, nombre de cellules et première cellule) ;
+/// dans une cellule **non forestière**, il est accepté, la cellule est marquée dans
+/// `sans_donnee_hors_foret` et sa valeur n'est jamais lue ensuite (voir [`assembler_couches`]).
+/// `foret` : une valeur par cellule de la grille, vrai si `forest_mask.tif` y vaut 1.
 fn bandes_controlees(
     grille: &Grille,
+    foret: &[bool],
     raster: Raster,
     nom: &str,
     bandes_attendues: usize,
-) -> Result<Vec<Vec<f32>>, Erreur> {
+) -> Result<BandesControlees, Erreur> {
     grille.verifier_alignement(&raster, nom)?;
     if raster.bandes.len() != bandes_attendues {
         return Err(Erreur::entree_refusee(format!(
@@ -885,15 +907,21 @@ fn bandes_controlees(
             raster.bandes.len()
         )));
     }
+    let mut sans_donnee_hors_foret = vec![false; grille.nombre_cellules()];
     for (numero, bande) in raster.bandes.iter().enumerate() {
         let mut manquantes: u64 = 0;
         let mut premiere: Option<usize> = None;
         for (cellule, valeur) in bande.iter().enumerate() {
-            if grille.valide[cellule] && (raster.est_nodata(*valeur) || !valeur.is_finite()) {
+            if !grille.valide[cellule] || !(raster.est_nodata(*valeur) || !valeur.is_finite()) {
+                continue;
+            }
+            if foret[cellule] {
                 manquantes += 1;
                 if premiere.is_none() {
                     premiere = Some(cellule);
                 }
+            } else {
+                sans_donnee_hors_foret[cellule] = true;
             }
         }
         if let Some(cellule) = premiere {
@@ -903,7 +931,41 @@ fn bandes_controlees(
             )));
         }
     }
-    Ok(raster.bandes)
+    Ok(BandesControlees {
+        bandes: raster.bandes,
+        sans_donnee_hors_foret,
+    })
+}
+
+/// Les cellules non forestières sans donnée, que `simulate` ne simule pas (mission 107).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HorsForetSansDonnee {
+    /// Vrai pour chaque cellule non forestière sans donnée dans au moins un raster.
+    pub cellules: Vec<bool>,
+    /// Pour chaque fichier, le nombre de cellules non forestières sans donnée (dans l'ordre h0,
+    /// chm_date, site_potential, station_gradients, ser).
+    pub par_fichier: Vec<(String, u64)>,
+}
+
+impl HorsForetSansDonnee {
+    /// Le nombre de cellules non forestières sans donnée dans au moins un raster.
+    pub fn nombre(&self) -> u64 {
+        self.cellules.iter().filter(|c| **c).count() as u64
+    }
+
+    /// La ligne du journal : le compte par fichier.
+    pub fn ligne_du_journal(&self) -> String {
+        let comptes: Vec<String> = self
+            .par_fichier
+            .iter()
+            .map(|(nom, nombre)| format!("{nom} {nombre}"))
+            .collect();
+        format!(
+            "[simulate] cellules non forestières sans donnée, non simulées ({} au total) : {}",
+            self.nombre(),
+            comptes.join(", ")
+        )
+    }
 }
 
 /// Les rasters lus de `prepare`, avant contrôle.
@@ -917,22 +979,58 @@ pub struct Rasters {
 
 /// Contrôle l'alignement et la complétude des rasters et en tire les couches par cellule.
 ///
-/// Code 2 : raster non aligné sur `grid.tif`, mauvais nombre de bandes, cellule de la grille sans
+/// `foret` : une valeur par cellule de la grille, vrai si `forest_mask.tif` y vaut 1.
+///
+/// Code 2 : raster non aligné sur `grid.tif`, mauvais nombre de bandes, cellule **forestière** sans
 /// donnée, valeur de `ser.tif` absente de `ser.csv` ou non entière.
+///
+/// Une cellule non forestière sans donnée (mission 107) est acceptée : ses valeurs, dont aucune ne
+/// doit être lue, restent telles quelles dans les couches (SER : 0), et elle est rendue dans
+/// [`HorsForetSansDonnee`] pour que l'appelant la retire de la grille simulée.
 pub fn assembler_couches(
     grille: &Grille,
+    foret: &[bool],
     rasters: Rasters,
     table_ser: TableSer,
-) -> Result<Couches, Erreur> {
-    let mut h0 = bandes_controlees(grille, rasters.h0, "h0.tif", 1)?;
-    let mut chm_date = bandes_controlees(grille, rasters.chm_date, "chm_date.tif", 1)?;
-    let mut h_pot = bandes_controlees(grille, rasters.site_potential, "site_potential.tif", 1)?;
-    let mut gradients = bandes_controlees(grille, rasters.station_gradients, "station_gradients.tif", 3)?;
-    let mut ser_bandes = bandes_controlees(grille, rasters.ser, "ser.tif", 1)?;
+) -> Result<(Couches, HorsForetSansDonnee), Erreur> {
+    let h0 = bandes_controlees(grille, foret, rasters.h0, "h0.tif", 1)?;
+    let chm_date = bandes_controlees(grille, foret, rasters.chm_date, "chm_date.tif", 1)?;
+    let h_pot = bandes_controlees(grille, foret, rasters.site_potential, "site_potential.tif", 1)?;
+    let gradients = bandes_controlees(grille, foret, rasters.station_gradients, "station_gradients.tif", 3)?;
+    let ser_controle = bandes_controlees(grille, foret, rasters.ser, "ser.tif", 1)?;
+
+    let fichiers: [(&str, &BandesControlees); 5] = [
+        ("h0.tif", &h0),
+        ("chm_date.tif", &chm_date),
+        ("site_potential.tif", &h_pot),
+        ("station_gradients.tif", &gradients),
+        ("ser.tif", &ser_controle),
+    ];
+    let mut hors_foret = HorsForetSansDonnee {
+        cellules: vec![false; grille.nombre_cellules()],
+        par_fichier: Vec::new(),
+    };
+    for (nom, controle) in fichiers {
+        let mut nombre: u64 = 0;
+        for (cellule, manque) in controle.sans_donnee_hors_foret.iter().enumerate() {
+            if *manque {
+                nombre += 1;
+                hors_foret.cellules[cellule] = true;
+            }
+        }
+        hors_foret.par_fichier.push((nom.to_string(), nombre));
+    }
+
+    let ser_sans_donnee = ser_controle.sans_donnee_hors_foret;
+    let mut ser_bandes = ser_controle.bandes;
+    let mut h0 = h0.bandes;
+    let mut chm_date = chm_date.bandes;
+    let mut h_pot = h_pot.bandes;
+    let mut gradients = gradients.bandes;
     let ser_flottants = ser_bandes.remove(0);
     let mut ser: Vec<u32> = Vec::with_capacity(ser_flottants.len());
     for (cellule, valeur) in ser_flottants.iter().enumerate() {
-        if !grille.valide[cellule] {
+        if !grille.valide[cellule] || ser_sans_donnee[cellule] {
             ser.push(0);
             continue;
         }
@@ -953,7 +1051,7 @@ pub fn assembler_couches(
     let bioclim = gradients.remove(2);
     let hydric = gradients.remove(1);
     let trophic = gradients.remove(0);
-    Ok(Couches {
+    let couches = Couches {
         h0: h0.remove(0),
         chm_date: chm_date.remove(0),
         h_pot: h_pot.remove(0),
@@ -962,7 +1060,28 @@ pub fn assembler_couches(
         bioclim,
         ser,
         table_ser,
-    })
+    };
+    Ok((couches, hors_foret))
+}
+
+/// Assemble les couches (voir [`assembler_couches`]) puis retire de la grille simulée les cellules non
+/// forestières sans donnée : `grille.valide` y passe à faux, donc aucune de leurs valeurs n'est lue,
+/// aucun arbre n'y est accepté ([`Grille::cellule_de`]) et elles sortent en NaN
+/// ([`crate::sorties::cellules_depuis`]). Rend les couches et la ligne du journal qui compte ces
+/// cellules par fichier (mission 107).
+pub fn preparer_couches(
+    grille: &mut Grille,
+    foret: &[bool],
+    rasters: Rasters,
+    table_ser: TableSer,
+) -> Result<(Couches, String), Erreur> {
+    let (couches, hors_foret) = assembler_couches(grille, foret, rasters, table_ser)?;
+    for (cellule, retiree) in hors_foret.cellules.iter().enumerate() {
+        if *retiree {
+            grille.valide[cellule] = false;
+        }
+    }
+    Ok((couches, hors_foret.ligne_du_journal()))
 }
 
 // ------------------------------------------------------------------------------------------
@@ -1007,13 +1126,34 @@ impl Entrees {
         let recrutement = config.recrutement()?;
 
         let raster_grille = geotiff::lire(&dossier_zone.join("grid.tif"))?;
-        let grille = Grille::depuis_raster(
+        let mut grille = Grille::depuis_raster(
             &raster_grille,
             "grid.tif",
             f64::from(config.grid.resolution_m),
         )?;
         let lire_raster = |nom: &str| -> Result<Raster, Erreur> {
             Ok(geotiff::lire(&dossier_zone.join(nom))?)
+        };
+        // Le masque forestier dit où un « sans donnée » est refusé (cellule forestière) ou accepté
+        // (cellule non forestière, mission 107). Au niveau SER il est obligatoire. Au niveau massif,
+        // son absence (entrées figées d'avant la mission 107) est dite sur le journal et rend toute
+        // la grille forestière : aucun « sans donnée » n'est alors accepté, comme avant.
+        let chemin_masque = dossier_zone.join("forest_mask.tif");
+        let foret: Option<IndexForet> =
+            if chemin_masque.exists() || reglages.niveau == NiveauSimulation::Ser {
+                let masque = lire_raster("forest_mask.tif")?;
+                Some(IndexForet::depuis_masque(&grille, &masque)?)
+            } else {
+                eprintln!(
+                    "[simulate] forest_mask.tif absent : toute la grille est traitée comme forestière, aucun « sans donnée » n'est accepté"
+                );
+                None
+            };
+        let est_foret: Vec<bool> = match &foret {
+            Some(index) => (0..grille.nombre_cellules())
+                .map(|cellule| index.rang(cellule).is_some())
+                .collect(),
+            None => vec![true; grille.nombre_cellules()],
         };
         let rasters = Rasters {
             h0: lire_raster("h0.tif")?,
@@ -1023,7 +1163,9 @@ impl Entrees {
             ser: lire_raster("ser.tif")?,
         };
         let table_ser = TableSer::lire(&dossier_zone.join("ser.csv"))?;
-        let couches = assembler_couches(&grille, rasters, table_ser)?;
+        let (couches, ligne_du_journal) =
+            preparer_couches(&mut grille, &est_foret, rasters, table_ser)?;
+        eprintln!("{ligne_du_journal}");
 
         let referentiel = Referentiel::lire(chemin_especes)?;
         let parametres = lire_parametres(&dossier_zone.join("params"))?;
@@ -1043,9 +1185,14 @@ impl Entrees {
             }
             NiveauSimulation::Ser => {
                 let reglages_ser = config.reglages_ser()?;
-                let masque = lire_raster("forest_mask.tif")?;
-                let foret = IndexForet::depuis_masque(&grille, &masque)?;
-                drop(masque);
+                let foret = match foret {
+                    Some(index) => index,
+                    None => {
+                        return Err(Erreur::interne(
+                            "niveau SER sans index forestier".to_string(),
+                        ))
+                    }
+                };
                 let chemin_cohortes = dossier_zone.join("cohorts_init.parquet");
                 let essences = essences_des_cohortes(&chemin_cohortes, &referentiel)?;
                 verifier_parametres_des_essences(&essences, &parametres, &referentiel)?;

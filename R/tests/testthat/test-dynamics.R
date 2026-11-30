@@ -298,6 +298,28 @@ test_that("placettes à incident, défrichées, plantées ou sans station : éca
                                           prep$recruitment$plot_id, prep$height$plot_id)))
 })
 
+test_that("plots non trié par plot_id : chaque intervalle vient des dates de sa propre placette (mission 107)", {
+  ifn <- fake_ifn(n_plots = 8L, seed = 11L)
+  p <- ifn$plots
+  ids <- sort(unique(p$plot_id))
+  # Dates connues, toutes différentes : 1re visite espacée de 400 jours d'une placette à l'autre,
+  # intervalle de 4 à 6 ans selon la placette ; la placette 1 est la plus ancienne, la dernière la plus récente.
+  d1 <- as.Date("2012-01-01") + 400 * (seq_along(ids) - 1L)
+  gap <- c(1500, 1900, 2100, 1600, 2000, 1700, 2200, 1800)
+  names(d1) <- ids
+  p$date_point[p$visit == 1L] <- format(d1[p$plot_id[p$visit == 1L]])
+  p$date_point[p$visit == 2L] <- format(d1[p$plot_id[p$visit == 2L]] + gap[match(p$plot_id[p$visit == 2L], ids)])
+  # Ordre d'origine : 1res visites en ordre inverse, 2es visites en ordre direct.
+  p <- rbind(p[p$visit == 1L, ][rev(seq_len(sum(p$visit == 1L))), ], p[p$visit == 2L, ])
+  expect_true(is.unsorted(p$plot_id[p$visit == 1L]))
+  prep <- dyn_prepare_data(ifn$trees, p)
+  attendu <- gap / 365.25
+  names(attendu) <- ids
+  expect_true(nrow(prep$mortality) > 0)
+  expect_equal(prep$mortality$dt, as.numeric(attendu[prep$mortality$plot_id]), tolerance = 1e-9)
+  expect_equal(prep$recruitment$dt, as.numeric(attendu[prep$recruitment$plot_id]), tolerance = 1e-9)
+})
+
 test_that("intervalle : DATEPOINT des deux visites, sinon 5 ans nominal ; date impossible ou inversée refusée", {
   ifn <- fake_ifn(n_plots = 6L, seed = 7L)
   p <- ifn$plots

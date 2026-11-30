@@ -157,7 +157,7 @@ impl Grille {
         let cell_id = self.cell_id(ligne_reelle as usize, colonne_reelle as usize);
         if !self.est_valide(cell_id) {
             return Err(Erreur::entree_refusee(format!(
-                "point (x est {x} ; y nord {y}) : la cellule {cell_id} n'a pas de valeur dans grid.tif (hors zone simulée)"
+                "point (x est {x} ; y nord {y}) : la cellule {cell_id} n'a pas de valeur dans grid.tif, ou est non forestière sans donnée dans un raster (hors zone simulée)"
             )));
         }
         Ok(cell_id)
