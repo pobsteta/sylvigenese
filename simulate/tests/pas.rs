@@ -1228,3 +1228,36 @@ fn identite_au_bit_pres_entre_1_2_3_4_et_7_fils() {
         }
     }
 }
+
+// ------------------------------------------------------------------------------------------
+// Total de zone des trouées (mission 108 : plus aucun test de bout en bout ne l'exerce, la trouée du jeu
+// fictif étant hors forêt)
+
+#[test]
+fn le_total_de_zone_des_trouees_sans_recrue_est_signale_une_fois_en_derniere_annee() {
+    use simulate::sorties::{ajouter_signalements_de_zone, Lancement, SORTE_TOTAL_TROUEES_SANS_RECRUE};
+    let lancement = Lancement {
+        threads: 1,
+        memoire_disponible: 1 << 30,
+        inject_nan: None,
+        zone: "zone_essai".to_string(),
+        config_sha256: "0".repeat(64),
+    };
+    let mut comptes = Comptes::default();
+    comptes.cellules_trouee_sans_recrue = 7;
+    let mut signalements = Vec::new();
+    ajouter_signalements_de_zone(&mut signalements, &comptes, &lancement, 2022, 2122, None);
+    let totaux: Vec<_> = signalements
+        .iter()
+        .filter(|s| s.sorte == SORTE_TOTAL_TROUEES_SANS_RECRUE)
+        .collect();
+    assert_eq!(totaux.len(), 1, "une seule ligne de total de trouées");
+    assert_eq!(totaux[0].entite, "zone_essai");
+    assert_eq!(totaux[0].annee, 2122);
+    assert_eq!(totaux[0].valeur, Some(7.0));
+    assert!(totaux[0].message.starts_with("7 couples (cellule, année) en trouée"), "{}", totaux[0].message);
+    // Sans trouée, aucune ligne.
+    let mut vide = Vec::new();
+    ajouter_signalements_de_zone(&mut vide, &Comptes::default(), &lancement, 2022, 2122, None);
+    assert!(vide.iter().all(|s| s.sorte != SORTE_TOTAL_TROUEES_SANS_RECRUE));
+}
