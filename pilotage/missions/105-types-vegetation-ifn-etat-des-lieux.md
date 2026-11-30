@@ -60,7 +60,7 @@ de la rattacher à un code EUNIS en plus ? ». Elle tient en trois règles :
    - `HAB` existe depuis la campagne de 2011 : combien de placettes en ont un ?
    - Le suffixe de lettre de l'IFN correspond-il à un code CORINE parent publié ? Le dire, sans le
      supposer.
-5. **Le rattachement à EUNIS.**
+5. **(Abandonné le 30/11/2026, Pascal : « on conserve que le code CORINE ».)** Le rattachement à EUNIS.
    - Source : HabRef de l'INPN (MNHN), tables de correspondance CORINE Biotopes ↔ EUNIS
      (https://inpn.mnhn.fr/telechargement/referentiels/habitats/correspondances).
    - Rapport de Louvel-Glaser et Gaudillat (2015) : 671 des 1 488 habitats CORINE de France
