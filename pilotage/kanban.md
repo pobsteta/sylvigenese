@@ -36,6 +36,7 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [110-couchey-dalles-lidar-manquantes](missions/110-couchey-dalles-lidar-manquantes.md) · `dev` · après 109
 - [109-zone-commune-tampon](missions/109-zone-commune-tampon.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
