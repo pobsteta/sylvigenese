@@ -726,16 +726,81 @@
           }
         },
         "wood": {
-          "description": "couleur du bois (tronc et branches) à l'écran (illustration, non mesurée)",
+          "description": "bois (tronc et branches) à l'écran : couleur, et depuis la mission 110 texture d'illustration de la famille en projection triplanaire (illustration, non mesurée)",
           "type": "object",
           "required": [
-            "color"
+            "color",
+            "texture",
+            "normal_texture",
+            "normal_scale",
+            "tint_share",
+            "triplanar_scale_m",
+            "triplanar_sharpness"
           ],
           "additionalProperties": false,
           "properties": {
             "color": {
               "type": "string",
               "pattern": "^#[0-9a-f]{6}$"
+            },
+            "texture": {
+              "description": "chemin res:// d'une texture d'illustration par famille de species.csv (mission 110) ; illustration, non mesurée",
+              "type": "object",
+              "required": [
+                "feuillu",
+                "resineux"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "feuillu": {
+                  "type": "string",
+                  "pattern": "^res://.+\\.(png|jpg)$"
+                },
+                "resineux": {
+                  "type": "string",
+                  "pattern": "^res://.+\\.(png|jpg)$"
+                }
+              }
+            },
+            "normal_texture": {
+              "description": "chemin res:// d'une texture d'illustration par famille de species.csv (mission 110) ; illustration, non mesurée",
+              "type": "object",
+              "required": [
+                "feuillu",
+                "resineux"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "feuillu": {
+                  "type": "string",
+                  "pattern": "^res://.+\\.(png|jpg)$"
+                },
+                "resineux": {
+                  "type": "string",
+                  "pattern": "^res://.+\\.(png|jpg)$"
+                }
+              }
+            },
+            "normal_scale": {
+              "description": "relief de la normale de l'écorce",
+              "type": "number",
+              "minimum": 0
+            },
+            "tint_share": {
+              "description": "part de la couleur du bois mêlée à la texture",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "triplanar_scale_m": {
+              "description": "côté (m) d'une répétition de la texture d'écorce",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "triplanar_sharpness": {
+              "description": "exposant du passage d'une projection à l'autre",
+              "type": "number",
+              "minimum": 1
             }
           }
         },
@@ -743,7 +808,11 @@
           "type": "object",
           "required": [
             "card_size_m",
-            "color_by_group"
+            "color_by_group",
+            "texture",
+            "tint_share",
+            "crown_triplanar_scale_m",
+            "crown_triplanar_sharpness"
           ],
           "additionalProperties": false,
           "properties": {
@@ -781,6 +850,41 @@
                 "type": "string",
                 "pattern": "^#[0-9a-f]{6}$"
               }
+            },
+            "texture": {
+              "description": "chemin res:// d'une texture d'illustration par famille de species.csv (mission 110) ; illustration, non mesurée",
+              "type": "object",
+              "required": [
+                "feuillu",
+                "resineux"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "feuillu": {
+                  "type": "string",
+                  "pattern": "^res://.+\\.(png|jpg)$"
+                },
+                "resineux": {
+                  "type": "string",
+                  "pattern": "^res://.+\\.(png|jpg)$"
+                }
+              }
+            },
+            "tint_share": {
+              "description": "mission 110 : part de la couleur de l'essence mêlée à la texture du feuillage",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "crown_triplanar_scale_m": {
+              "description": "houppier plein (modèles génériques) : côté (m) d'une répétition de la texture du feuillage",
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "crown_triplanar_sharpness": {
+              "description": "houppier plein : exposant du passage d'une projection à l'autre",
+              "type": "number",
+              "minimum": 1
             }
           }
         },

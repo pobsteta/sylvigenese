@@ -16,6 +16,7 @@ const Banner := preload("res://scripts/banner.gd")
 const Compass := preload("res://scripts/compass.gd")
 const RenderSettings := preload("res://scripts/render_settings.gd")
 const ShaftsController := preload("res://scripts/sun_shafts_controller.gd")
+const TreeTextures := preload("res://scripts/tree_textures.gd")
 
 var render_choice: Dictionary = {}
 ## Cause pour laquelle les rayons de soleil demandés par le préréglage ne sont pas rendus (dite au bandeau) ; vide sinon.
@@ -153,6 +154,7 @@ func _build_hud(view: Node3D, a: Dictionary, block_id: String, cfg: Dictionary) 
 	var mention := str(cfg["mention"])
 	var lines := [mention.substr(0, 1).to_upper() + mention.substr(1)]
 	lines.append(quality_text(render_choice))
+	lines.append(TreeTextures.banner_line())
 	if shafts_error != "":
 		lines.append(shafts_text(shafts_error))
 	if view.stats["non_cale_trees"] > 0:

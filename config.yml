@@ -66,7 +66,7 @@ assets:
 # Aucune de ces clés n'a de valeur par défaut dans les scripts de la vue : une clé absente arrête la vue (code 3).
 viewer:
   provisoire: true
-  mention: "apparence de l'herbe, du sol, du feuillage, de la lumière, du ciel, du vent, de la caméra et des niveaux de détail : illustration, non mesurée"
+  mention: "apparence de l'herbe, du sol, de l'écorce, du feuillage, de la lumière, du ciel, du vent, de la caméra et des niveaux de détail : illustration, non mesurée"
   view:                     # illustration, non mesurée
     radius_m: 1000          # rayon des blocs voisins chargés autour du point demandé
   camera:                   # illustration, non mesurée
@@ -123,9 +123,23 @@ viewer:
     generic_radius_over_height: 0.25   # semis dessiné par un générique : rayon = h x ce rapport (illustration, non mesurée, SANS SOURCE : le bloc ne donne pas de largeur de houppier de semis)
   wood:                     # illustration, non mesurée
     color: "#5b4a38"        # tronc et branches : une couleur de bois, distincte du feuillage
+    # mission 110 (décision de Pascal du 06/12/2026, retour sur Q2) : textures d'illustration communes à une famille, pas celles
+    # d'une essence ; ambientCG, CC0 (viewer-massif/CREDITS.md) ; illustration, non mesurée
+    texture: {feuillu: "res://textures/ecorce_feuillu_couleur.jpg", resineux: "res://textures/ecorce_resineux_couleur.jpg"}
+    normal_texture: {feuillu: "res://textures/ecorce_feuillu_normale.jpg", resineux: "res://textures/ecorce_resineux_normale.jpg"}
+    normal_scale: 1.0          # relief de la normale de l'écorce (1 = celui de la texture)
+    tint_share: 0.0            # part de la couleur du bois mêlée à la texture (0 : la texture seule ; SANS SOURCE)
+    triplanar_scale_m: 1.0     # côté (m) d'une répétition de la texture d'écorce, projetée en triplanaire (SANS SOURCE)
+    triplanar_sharpness: 4.0   # netteté du passage d'une projection à l'autre (exposant ; SANS SOURCE)
   foliage:
     card_size_m: 0.6
     color_by_group: {feuillu: "#4f7a32", resineux: "#2f5a3a"}
+    # mission 110 : feuilles découpées (feuillus) et rameau à aiguilles (résineux) sur fond transparent, ambientCG, CC0 ;
+    # le seuil de découpe est celui de viewer.wind.foliage_surface.alpha_scissor_threshold (mission 109) ; illustration
+    texture: {feuillu: "res://textures/feuillage_feuillu.png", resineux: "res://textures/rameau_resineux.png"}
+    tint_share: 0.3            # part de la couleur de l'essence (color_by_group, color_by_essence) mêlée à la texture (SANS SOURCE)
+    crown_triplanar_scale_m: 2.0     # houppier plein (génériques) : côté (m) d'une répétition, en triplanaire (SANS SOURCE)
+    crown_triplanar_sharpness: 4.0   # houppier plein : netteté du passage d'une projection à l'autre (SANS SOURCE)
   lod:
     fade_margin_m: 5
     chunk_m: 25             # côté d'une case de MultiMesh d'arbres (illustration, non mesurée)

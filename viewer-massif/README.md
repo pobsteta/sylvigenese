@@ -58,8 +58,12 @@ voisins, caméra, sol, soleil, textes, herbe, case de 25 m) ; aucune n'est écri
   couches sur le panorama « Autumn Field (Pure Sky) » de Poly Haven, rayons de soleil. Trois préréglages (`viewer.render.presets`) :
   `haut` (la démo), `moyen` (sans SDFGI ni SSIL), `bas` (ni SDFGI, ni SSIL, ni SSAO, ni brouillard volumétrique, ni exposition
   automatique, ni rayons, herbe sans écartement). La ligne « Rendu : préréglage … » du bas de l'écran dit celui qui est appliqué.
-- Vent : les arbres (bois et feuillage, même mouvement) bougent par le shader `tree_wind` de la démo, en couleur unie par
-  essence (décision Q2) ; réglages `viewer.wind`. L'herbe ondule (motif `wind_pattern.png`) et s'écarte autour de la caméra
+- Vent : les arbres (bois et feuillage, même mouvement) bougent par le shader `tree_wind` de la démo ; réglages `viewer.wind`.
+- Écorce et feuillage (mission 110, retour sur Q2) : textures CC0 d'ambientCG, communes à une famille (feuillus, résineux) et non
+  propres à l'essence, choisies par `extras.groupe` du .glb (contrat assets.tree_model 0.2 ; un modèle sans groupe est refusé).
+  La couleur de l'essence teinte la texture (`tint_share`) ; réglages `viewer.wood` et `viewer.foliage`. L'écorce est projetée
+  en triplanaire ; les cartes de feuillage reçoivent des UV tirées de leur géométrie ; un houppier plein (modèles génériques)
+  reçoit le feuillage en triplanaire, ses vides remplis par la couleur de l'essence. Le bandeau le dit. Crédits : `CREDITS.md`. L'herbe ondule (motif `wind_pattern.png`) et s'écarte autour de la caméra
   (`scripts/grass_interaction.gd`, préréglages haut et moyen). Rien de cela ne change les comptes d'arbres, d'herbe ou de semis.
 
 ## Tests

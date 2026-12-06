@@ -40,8 +40,9 @@ const SKY_MODES := {"light_and_sky": DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY, 
 const SHADOW_SPLITS := {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}
 const NOISE_TYPES := {"simplex": FastNoiseLite.TYPE_SIMPLEX, "simplex_smooth": FastNoiseLite.TYPE_SIMPLEX_SMOOTH, "cellular": FastNoiseLite.TYPE_CELLULAR, "perlin": FastNoiseLite.TYPE_PERLIN, "value_cubic": FastNoiseLite.TYPE_VALUE_CUBIC, "value": FastNoiseLite.TYPE_VALUE}
 const RAMP_INTERPOLATIONS := {"linear": Gradient.GRADIENT_INTERPOLATE_LINEAR, "constant": Gradient.GRADIENT_INTERPOLATE_CONSTANT, "cubic": Gradient.GRADIENT_INTERPOLATE_CUBIC}
-## Uniforms de tree_wind.gdshader qui ne servent pas : textures non lues (use_*_texture = false, couleur unie par essence).
-const WIND_UNUSED_UNIFORMS := ["albedo_texture", "normal_texture", "roughness_texture", "normal_scale", "roughness_texture_channel"]
+## Uniforms de tree_wind.gdshader que la vue ne pose pas : texture de rugosité (use_roughness_texture = false : rugosité unie
+## de viewer.wind) ; mission 110 : la normale n'est posée que pour l'écorce (le feuillage n'en a pas).
+const WIND_UNUSED_UNIFORMS := ["roughness_texture", "roughness_texture_channel", "normal_texture"]
 
 
 static func _enum_error(where: String, value, allowed: Dictionary) -> String:
@@ -308,18 +309,32 @@ static func set_grass_wind_globals(grass: Dictionary) -> Dictionary:
 	return values
 
 
-## Matériau de vent (tree_wind.gdshader) pour un rôle de surface (« wood » ou « foliage ») : couleur unie `color` (décision Q2),
-## sans texture ; le mouvement est le même pour le bois et le feuillage (les cartes restent sur leurs branches) ; les hauteurs
-## où le vent commence et atteint sa force sont des parts de la hauteur du modèle (`model_height_m`).
-static func wind_material(wind: Dictionary, role: String, color: Color, model_height_m: float) -> ShaderMaterial:
+## Matériau de vent (tree_wind.gdshader) pour un rôle de surface (« wood » ou « foliage ») ; le mouvement est le même pour le
+## bois et le feuillage (les cartes restent sur leurs branches) ; les hauteurs où le vent commence et atteint sa force sont
+## des parts de la hauteur du modèle (`model_height_m`). Mission 110 : `look` (tree_textures.look) pose la texture
+## d'illustration de la famille (écorce en triplanaire avec sa normale, feuillage par les UV des cartes ou en triplanaire) ;
+## `color` (couleur de l'essence ou du bois) n'est plus qu'une modulation (part `tint_share`). Sans `look` (dictionnaire
+## vide), couleur unie comme en mission 109.
+static func wind_material(wind: Dictionary, role: String, color: Color, model_height_m: float, look: Dictionary = {}) -> ShaderMaterial:
 	var mo: Dictionary = wind["motion"]
 	var su: Dictionary = wind["wood_surface" if role == "wood" else "foliage_surface"]
 	var m := ShaderMaterial.new()
 	m.shader = WIND_SHADER
-	m.set_shader_parameter("use_albedo_texture", false)
-	m.set_shader_parameter("use_normal_texture", false)
+	var textured := not look.is_empty()
+	m.set_shader_parameter("use_albedo_texture", textured)
+	m.set_shader_parameter("use_normal_texture", textured and look["normal"] != null)
 	m.set_shader_parameter("use_roughness_texture", false)
 	m.set_shader_parameter("albedo_color", color)
+	m.set_shader_parameter("tint_share", float(look["tint_share"]) if textured else 0.0)
+	m.set_shader_parameter("use_triplanar", textured and bool(look["triplanar"]))
+	m.set_shader_parameter("fill_transparent", textured and bool(look["fill_transparent"]))
+	m.set_shader_parameter("triplanar_scale", float(look["triplanar_scale"]) if textured else 1.0)
+	m.set_shader_parameter("triplanar_sharpness", float(look["triplanar_sharpness"]) if textured else 1.0)
+	m.set_shader_parameter("normal_scale", float(look["normal_scale"]) if textured else 0.0)
+	if textured:
+		m.set_shader_parameter("albedo_texture", look["texture"])
+		if look["normal"] != null:
+			m.set_shader_parameter("normal_texture", look["normal"])
 	m.set_shader_parameter("roughness", float(su["roughness"]))
 	m.set_shader_parameter("metallic_specular", float(su["metallic_specular"]))
 	m.set_shader_parameter("alpha_scissor_threshold", float(su["alpha_scissor_threshold"]))

@@ -8,6 +8,7 @@
 extends RefCounted
 
 const RenderSettings := preload("res://scripts/render_settings.gd")
+const TreeTextures := preload("res://scripts/tree_textures.gd")
 
 const REQUIRED := [
 	"provisoire", "mention", "view.radius_m",
@@ -16,7 +17,7 @@ const REQUIRED := [
 	"hud.title_font_size", "hud.title_color", "hud.state_font_size", "hud.title_outline_px", "hud.state_outline_px", "hud.outline_color", "hud.state_height_px", "hud.margin_px", "hud.top_margin_px", "hud.north_size_px", "hud.north_color", "hud.listed_models",
 	"grass.radius_m", "grass.recenter_distance_m", "grass.max_instances", "grass.blade_height_m", "grass.blades_per_m2_at_full_cover", "grass.color",
 	"grass.light_mode", "grass.alpha_scissor_threshold", "grass.backlight", "grass.scale_var", "grass.grass_strength", "grass.interactive_level_xz", "grass.interactive_level_y", "grass.interaction_texture_px", "grass.trample_radius_m", "grass.wind.direction.x", "grass.wind.direction.up", "grass.wind.direction.z", "grass.wind.strength", "grass.wind.turbulence",
-	"seedlings.max_instances", "seedlings.generic_radius_over_height", "wood.color", "foliage.card_size_m", "foliage.color_by_group", "lod.fade_margin_m", "lod.chunk_m",
+	"seedlings.max_instances", "seedlings.generic_radius_over_height", "wood.color", "wood.texture.feuillu", "wood.texture.resineux", "wood.normal_texture.feuillu", "wood.normal_texture.resineux", "wood.normal_scale", "wood.tint_share", "wood.triplanar_scale_m", "wood.triplanar_sharpness", "foliage.card_size_m", "foliage.color_by_group", "foliage.texture.feuillu", "foliage.texture.resineux", "foliage.tint_share", "foliage.crown_triplanar_scale_m", "foliage.crown_triplanar_sharpness", "lod.fade_margin_m", "lod.chunk_m",
 	"render.quality", "render.presets", "render.environment.background_energy", "render.environment.ambient_source", "render.environment.ambient_color", "render.environment.ambient_energy",
 	"render.environment.ambient_sky_contribution", "render.environment.tonemap", "render.environment.tonemap_exposure", "render.environment.tonemap_white", "render.environment.agx_white", "render.environment.agx_contrast",
 	"render.environment.ssao_light_affect", "render.environment.glow_intensity", "render.environment.glow_bloom", "render.environment.fog_mode", "render.environment.fog_light_color", "render.environment.fog_sun_scatter",
@@ -85,7 +86,14 @@ const NUMBERS := {
 	"grass.wind.turbulence": {"type": "number", "minimum": 0},
 	"seedlings.max_instances": {"type": "integer", "minimum": 1},
 	"seedlings.generic_radius_over_height": {"type": "number", "exclusiveMinimum": 0},
+	"wood.normal_scale": {"type": "number", "minimum": 0},
+	"wood.tint_share": {"type": "number", "minimum": 0, "maximum": 1},
+	"wood.triplanar_scale_m": {"type": "number", "exclusiveMinimum": 0},
+	"wood.triplanar_sharpness": {"type": "number", "minimum": 1},
 	"foliage.card_size_m": {"type": "number", "exclusiveMinimum": 0},
+	"foliage.tint_share": {"type": "number", "minimum": 0, "maximum": 1},
+	"foliage.crown_triplanar_scale_m": {"type": "number", "exclusiveMinimum": 0},
+	"foliage.crown_triplanar_sharpness": {"type": "number", "minimum": 1},
 	"lod.fade_margin_m": {"type": "number", "minimum": 0},
 	"lod.chunk_m": {"type": "number", "exclusiveMinimum": 0},
 	"render.environment.background_energy": {"type": "number", "minimum": 0},
@@ -294,6 +302,9 @@ static func parse_text(text: String) -> Dictionary:
 	if refus != "":
 		return {"ok": false, "error": refus, "data": {}}
 	refus = RenderSettings.check(root)
+	if refus != "":
+		return {"ok": false, "error": refus, "data": {}}
+	refus = TreeTextures.check(root)
 	if refus != "":
 		return {"ok": false, "error": refus, "data": {}}
 	return {"ok": true, "error": "", "data": root, "source": ""}

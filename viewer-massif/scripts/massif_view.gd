@@ -20,6 +20,7 @@ const GRASS_TEXTURE := preload("res://textures/grassbushcc008.png")
 const WIND_PATTERN := preload("res://textures/wind_pattern.png")
 const RenderSettings := preload("res://scripts/render_settings.gd")
 const GrassInteraction := preload("res://scripts/grass_interaction.gd")
+const TreeTextures := preload("res://scripts/tree_textures.gd")
 
 ## Les réglages d'affichage (rayon des blocs voisins, côté d'une case de MultiMesh, hauteur des yeux, champ de vision, couleur du
 ## sol, etc.) viennent du bloc `viewer` de config.yml (`cfg`), sans valeur par défaut ici : voir viewer_config.gd.
@@ -177,9 +178,17 @@ static func instance_scale(extras: Dictionary, model_height_m: float, tree_h: fl
 	return {"ok": true, "error": "", "sxz": tree_cw / 2.0 / rayon, "sy": tree_h / model_height_m}
 
 
+## Modèle lu une fois par chemin ; mission 110 : sa famille (extras.groupe) est exigée, elle choisit les textures.
 func _load_model(path: String) -> Dictionary:
 	if not model_cache.has(path):
-		model_cache[path] = Loader.load_glb(path, float(cfg["camera"]["fov_deg"]))
+		var res := Loader.load_glb(path, float(cfg["camera"]["fov_deg"]))
+		if res["ok"]:
+			var fam := TreeTextures.family(res["extras"], path)
+			if not fam["ok"]:
+				res = {"ok": false, "error": fam["error"], "extras": {}, "levels": []}
+			else:
+				res["group"] = fam["group"]
+		model_cache[path] = res
 	return model_cache[path]
 
 
@@ -194,33 +203,52 @@ func _foliage_color(res: Dictionary) -> String:
 	return ""
 
 
-## Matériau de vent (shaders/tree_wind.gdshader, copié de godot-forest-demo, mission 109) d'un rôle de surface, en couleur
-## unie, partagé par les modèles de même rôle, couleur et hauteur (les hauteurs du vent sont des parts de la hauteur du modèle).
-func _wind_material(role: String, color: String, model_height_m: float) -> ShaderMaterial:
-	var key := "%s|%s|%f" % [role, color, model_height_m]
+## Matériau de vent (shaders/tree_wind.gdshader, copié de godot-forest-demo, mission 109) d'un rôle de surface, partagé par les
+## modèles de même rôle, famille, couleur, forme du feuillage (cartes ou non) et hauteur (les hauteurs du vent sont des parts de
+## la hauteur du modèle). Mission 110 : texture d'illustration de la famille, la couleur de l'essence en légère modulation.
+func _wind_material(role: String, group: String, cards: bool, color: String, model_height_m: float) -> ShaderMaterial:
+	var key := "%s|%s|%s|%s|%f" % [role, group, str(cards), color, model_height_m]
 	if not _materials.has(key):
-		_materials[key] = RenderSettings.wind_material(cfg["wind"], role, Color(color), model_height_m)
+		_materials[key] = RenderSettings.wind_material(cfg["wind"], role, Color(color), model_height_m, TreeTextures.look(cfg, role, group, cards))
 	return _materials[key]
 
 
-## Pose une couleur par surface sur les maillages d'un modèle (mission 085) : le bois (primitive « ecorce » du .glb) prend la
-## couleur du bois (viewer.wood.color), les cartes de feuillage (primitive « feuillage ») celle du feuillage. Mission 109 : le
-## matériau est celui du vent de la démo (tree_wind.gdshader, use_albedo_texture = false), sur les deux rôles, et garde ces
-## couleurs unies (décision Q2). Le chargeur a déjà refusé tout modèle dont un niveau n'a pas exactement [écorce, feuillage]
-## (contrat des .glb d'arbres, mission 084c) : il n'y a pas de troisième rôle ici, ni de couleur par défaut pour une primitive
-## inconnue. Les maillages sont ceux du modèle, partagés par tous les arbres qui l'emploient : l'opération ne se fait qu'une
-## fois par modèle. Le matériau vient du maillage lui-même, car un MultiMeshInstance3D n'a pas de surface_override_material.
+## Pose les matériaux sur les maillages d'un modèle (mission 085 : un rôle par surface, primitive « ecorce » puis
+## « feuillage » du .glb ; le chargeur a déjà refusé tout autre nom). Mission 110 : texture d'illustration de la famille du
+## modèle (extras.groupe) ; la surface de feuillage faite de cartes reçoit des UV tirées de la géométrie des cartes
+## (tree_textures.card_uvs), le maillage du niveau est alors refait avec ces UV (les .glb ne sont pas modifiés) ; un feuillage
+## qui n'est pas fait de cartes prend la texture en projection triplanaire. Le bois prend la couleur viewer.wood.color, le
+## feuillage celle de l'essence (Q2), en modulation seulement. Les maillages sont partagés par tous les arbres du modèle :
+## l'opération ne se fait qu'une fois par modèle. Le matériau vient du maillage lui-même (un MultiMeshInstance3D n'a pas de
+## surface_override_material).
 func paint_model(res: Dictionary) -> void:
 	if bool(res.get("painted", false)):
 		return
-	var foliage := _wind_material("foliage", _foliage_color(res), float(res["height_m"]))
-	var wood := _wind_material("wood", str(cfg["wood"]["color"]), float(res["height_m"]))
+	var group := str(res["group"])
+	var leaf_color := _foliage_color(res)
+	var wood_color := str(cfg["wood"]["color"])
 	for lv in res["levels"]:
 		var mesh: Mesh = lv["mesh"]
 		var roles: Array = lv["surface_roles"]
+		var rebuilt := ArrayMesh.new()
+		var materials := []
+		var cards_seen := false
 		for s in range(roles.size()):
 			assert(str(roles[s]) == "wood" or str(roles[s]) == "foliage")   # garanti par le chargeur (_check_roles)
-			mesh.surface_set_material(s, wood if str(roles[s]) == "wood" else foliage)
+			var arrays := mesh.surface_get_arrays(s)
+			if str(roles[s]) == "wood":
+				materials.append(_wind_material("wood", group, false, wood_color, float(res["height_m"])))
+			else:
+				var c := TreeTextures.card_uvs(arrays)
+				if c["cards"]:
+					arrays[Mesh.ARRAY_TEX_UV] = c["uv"]
+					cards_seen = true
+				materials.append(_wind_material("foliage", group, bool(c["cards"]), leaf_color, float(res["height_m"])))
+			rebuilt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		for s in range(materials.size()):
+			rebuilt.surface_set_material(s, materials[s])
+		lv["mesh"] = rebuilt
+		lv["foliage_cards"] = cards_seen
 	res["painted"] = true
 
 

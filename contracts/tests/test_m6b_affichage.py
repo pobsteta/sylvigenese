@@ -40,6 +40,9 @@ ALLOWED_CONSTS = {
     "GRASS_WINDOW_M": "fenêtre de 50 m des textures d'interaction, écrite dans grass.gdshaderinc (NODE_POSITION_WORLD / 50.0)",
     "MAX_16_BITS": "valeur maximale codée sur 16 bits (rouge x 256 + vert) par les shaders de SimpleGrassTextured",
     "MAX_8_BITS": "valeur maximale d'une composante de couleur sur 8 bits",
+    # mission 110 (tree_textures.gd) : forme d'une carte de feuillage écrite par assets (lod.py card_mesh), pas une apparence
+    "CARD_VERTICES": "une carte de feuillage est un quadrilatère : 4 sommets (assets_lib/lod.py, card_mesh)",
+    "CARD_TRIANGLES": "une carte de feuillage est un quadrilatère : 2 triangles (assets_lib/lod.py, card_mesh)",
 }
 # diviseurs décimaux admis (mission 086) : une convention de calcul, pas une apparence
 ALLOWED_DIVISORS = {

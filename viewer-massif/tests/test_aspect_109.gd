@@ -326,14 +326,14 @@ func test_toutes_les_uniforms_du_ciel_viennent_de_config() -> void:
 
 # --- vent ------------------------------------------------------------------------------------------------------------
 
-func test_le_vent_est_pose_sur_le_bois_et_le_feuillage_en_couleur_unie() -> void:
+func test_le_vent_est_pose_sur_le_bois_et_le_feuillage() -> void:
 	var R = need(RS)
 	var V = need(VIEW)
 	var L = need("res://scripts/tree_model_loader.gd")
 	var view: Node3D = V.new()
 	view.cfg = _config()
 	add_child_autofree(view)
-	var res: Dictionary = L.load_glb(ProjectSettings.globalize_path(FIXTURES + "arbre_ecorce_feuillage.glb"), FOV_DEG_ESSAI)
+	var res: Dictionary = view._load_model(ProjectSettings.globalize_path(FIXTURES + "arbre_ecorce_feuillage.glb"))
 	assert_true(res["ok"], str(res["error"]))
 	view.paint_model(res)
 	var mo: Dictionary = view.cfg["wind"]["motion"]
@@ -343,11 +343,11 @@ func test_le_vent_est_pose_sur_le_bois_et_le_feuillage_en_couleur_unie() -> void
 			var m := mesh.surface_get_material(s) as ShaderMaterial
 			assert_not_null(m, "surface %d : matériau du vent" % s)
 			assert_eq(m.shader, R.WIND_SHADER, "tree_wind.gdshader de la démo")
-			assert_false(m.get_shader_parameter("use_albedo_texture"), "couleur unie, sans texture (Q2)")
+			assert_true(m.get_shader_parameter("use_albedo_texture"), "mission 110 : texture d'illustration de la famille")
 			assert_almost_eq(float(m.get_shader_parameter("wind_strength")), float(mo["wind_strength"]), 1e-6)
 			assert_almost_eq(float(m.get_shader_parameter("height_end")), float(mo["height_end_share"]) * float(res["height_m"]), 1e-4)
 			for u in R.WIND_SHADER.get_shader_uniform_list():
-				if not R.WIND_UNUSED_UNIFORMS.has(str(u["name"])):
+				if not R.WIND_UNUSED_UNIFORMS.has(str(u["name"])) or (s == 0 and str(u["name"]) == "normal_texture"):
 					assert_not_null(m.get_shader_parameter(u["name"]), "uniform %s posée" % u["name"])
 		assert_eq(mesh.surface_get_material(0).get_shader_parameter("albedo_color"), Color(str(view.cfg["wood"]["color"])))
 		assert_eq(mesh.surface_get_material(1).get_shader_parameter("albedo_color"), Color("#4f7a32"))

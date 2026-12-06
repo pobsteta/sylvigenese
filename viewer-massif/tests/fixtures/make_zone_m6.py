@@ -16,6 +16,8 @@ et 1 m de rayon de houppier, comme ceux de `assets` (models.generic_model) : la 
 (z = 340 + 0,04 x + 0,10 y, relatif à l'origine du bloc) : l'interpolation bilinéaire y est exacte.
 
 Écrit aussi `arbre_ecorce_feuillage.glb` (mission 085) : un arbre à deux primitives (écorce, feuillage), pour les tests de couleur.
+Mission 110 : les modèles des exemplaires portent `extras.groupe` (contrat assets.tree_model 0.2) ; le hêtre (09) est
+« feuillu » dans species.csv.
 
 Usage : python3 make_zone_m6.py
 """
@@ -134,7 +136,7 @@ def write_glb(path, species, stage, generic=None):
         levels = [[((pos * GENERIC_SCALE).astype("<f4"), idx) for pos, idx in surfaces] for surfaces in levels]
     extras = ({"generique": True, "groupe": generic, "provisoire": True, "synthetique": True} if generic else
               {"species": species, "stage": stage, "source_commit": "0000000",
-               "essence_generateur": "Fagus_sylvatica", "D_cm": 30.0, "H_m": H_REF, "hbh_m": 6.0, "Rh_m": 3.0,
+               "essence_generateur": "Fagus_sylvatica", "groupe": "feuillu", "D_cm": 30.0, "H_m": H_REF, "hbh_m": 6.0, "Rh_m": 3.0,
                "b_cible": 1.0, "graine": 1, "H_ref_m": H_REF, "rayon_houppier_ref_m": 2.0,
                "provisoire": True, "synthetique": True,
                "feuillage": {"type": "cartes_couleur_unie", "couleur": "#4f7a32"}})
@@ -144,7 +146,7 @@ def write_glb(path, species, stage, generic=None):
 def write_two_surface_glb(path):
     """Un arbre à DEUX primitives par niveau, comme ceux de `assets` : « arbre_ecorce » (le tronc) puis « arbre_feuillage »
     (la cime), deux matériaux nommés (mission 085 : le bois et le feuillage prennent des couleurs distinctes)."""
-    extras = {"species": "09", "stage": "mature", "provisoire": True, "synthetique": True,
+    extras = {"species": "09", "stage": "mature", "groupe": "feuillu", "provisoire": True, "synthetique": True,
               "feuillage": {"type": "cartes_couleur_unie", "couleur": "#4f7a32"}}
     write_model(path, "arbre", [two_surfaces(6), two_surfaces(4), two_surfaces(3)], extras,
                 "make_zone_m6.py (fixture synthetique, mission 085)")
