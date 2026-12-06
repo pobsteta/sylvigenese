@@ -188,8 +188,32 @@ func _load_model(path: String) -> Dictionary:
 				res = {"ok": false, "error": fam["error"], "extras": {}, "levels": []}
 			else:
 				res["group"] = fam["group"]
+				var shape := _foliage_shapes(res, path)
+				if not shape["ok"]:
+					res = {"ok": false, "error": shape["error"], "extras": {}, "levels": []}
 		model_cache[path] = res
 	return model_cache[path]
+
+
+## Forme du feuillage de chaque niveau d'après le contrat (tree_textures.foliage_kind) et ses UV (cartes, plans de la croix
+## du LOD2) : posées dans lv["foliage_kind"] et lv["foliage_uv"] ; {ok, error}, refus nommé si la géométrie ne suit pas le contrat.
+func _foliage_shapes(res: Dictionary, path: String) -> Dictionary:
+	for k in range(res["levels"].size()):
+		var lv: Dictionary = res["levels"][k]
+		var label := "%s, niveau %d" % [path.get_file(), k]
+		var kind := TreeTextures.foliage_kind(res["extras"], k, label)
+		if not kind["ok"]:
+			return kind
+		var roles: Array = lv["surface_roles"]
+		var mesh: Mesh = lv["mesh"]
+		lv["foliage_kind"] = kind["kind"]
+		for s in range(roles.size()):
+			if str(roles[s]) == "foliage":
+				var u := TreeTextures.foliage_uvs(mesh.surface_get_arrays(s), kind["kind"], float(cfg["foliage"]["crown_triplanar_scale_m"]), label)
+				if not u["ok"]:
+					return u
+				lv["foliage_uv"] = u["uv"]
+	return {"ok": true, "error": ""}
 
 
 ## Couleur unie du feuillage d'un modèle (décision Q2 : une couleur par essence) : extras.feuillage.couleur du .glb, sinon la
@@ -206,18 +230,18 @@ func _foliage_color(res: Dictionary) -> String:
 ## Matériau de vent (shaders/tree_wind.gdshader, copié de godot-forest-demo, mission 109) d'un rôle de surface, partagé par les
 ## modèles de même rôle, famille, couleur, forme du feuillage (cartes ou non) et hauteur (les hauteurs du vent sont des parts de
 ## la hauteur du modèle). Mission 110 : texture d'illustration de la famille, la couleur de l'essence en légère modulation.
-func _wind_material(role: String, group: String, cards: bool, color: String, model_height_m: float) -> ShaderMaterial:
-	var key := "%s|%s|%s|%s|%f" % [role, group, str(cards), color, model_height_m]
+func _wind_material(role: String, group: String, kind: String, color: String, model_height_m: float) -> ShaderMaterial:
+	var key := "%s|%s|%s|%s|%f" % [role, group, kind, color, model_height_m]
 	if not _materials.has(key):
-		_materials[key] = RenderSettings.wind_material(cfg["wind"], role, Color(color), model_height_m, TreeTextures.look(cfg, role, group, cards))
+		_materials[key] = RenderSettings.wind_material(cfg["wind"], role, Color(color), model_height_m, TreeTextures.look(cfg, role, group, kind))
 	return _materials[key]
 
 
 ## Pose les matériaux sur les maillages d'un modèle (mission 085 : un rôle par surface, primitive « ecorce » puis
 ## « feuillage » du .glb ; le chargeur a déjà refusé tout autre nom). Mission 110 : texture d'illustration de la famille du
-## modèle (extras.groupe) ; la surface de feuillage faite de cartes reçoit des UV tirées de la géométrie des cartes
-## (tree_textures.card_uvs), le maillage du niveau est alors refait avec ces UV (les .glb ne sont pas modifiés) ; un feuillage
-## qui n'est pas fait de cartes prend la texture en projection triplanaire. Le bois prend la couleur viewer.wood.color, le
+## modèle (extras.groupe) ; la forme du feuillage vient du contrat (_foliage_shapes, au chargement) : cartes et croix du LOD2
+## reçoivent les UV tirées de leur géométrie, le maillage du niveau est alors refait avec ces UV (les .glb ne sont pas
+## modifiés) ; le houppier plein d'un générique prend la texture en projection triplanaire. Le bois prend la couleur viewer.wood.color, le
 ## feuillage celle de l'essence (Q2), en modulation seulement. Les maillages sont partagés par tous les arbres du modèle :
 ## l'opération ne se fait qu'une fois par modèle. Le matériau vient du maillage lui-même (un MultiMeshInstance3D n'a pas de
 ## surface_override_material).
@@ -232,23 +256,20 @@ func paint_model(res: Dictionary) -> void:
 		var roles: Array = lv["surface_roles"]
 		var rebuilt := ArrayMesh.new()
 		var materials := []
-		var cards_seen := false
+		var kind := str(lv["foliage_kind"])
 		for s in range(roles.size()):
 			assert(str(roles[s]) == "wood" or str(roles[s]) == "foliage")   # garanti par le chargeur (_check_roles)
 			var arrays := mesh.surface_get_arrays(s)
 			if str(roles[s]) == "wood":
-				materials.append(_wind_material("wood", group, false, wood_color, float(res["height_m"])))
+				materials.append(_wind_material("wood", group, "bois", wood_color, float(res["height_m"])))
 			else:
-				var c := TreeTextures.card_uvs(arrays)
-				if c["cards"]:
-					arrays[Mesh.ARRAY_TEX_UV] = c["uv"]
-					cards_seen = true
-				materials.append(_wind_material("foliage", group, bool(c["cards"]), leaf_color, float(res["height_m"])))
+				if kind != "plein":
+					arrays[Mesh.ARRAY_TEX_UV] = lv["foliage_uv"]
+				materials.append(_wind_material("foliage", group, kind, leaf_color, float(res["height_m"])))
 			rebuilt.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		for s in range(materials.size()):
 			rebuilt.surface_set_material(s, materials[s])
 		lv["mesh"] = rebuilt
-		lv["foliage_cards"] = cards_seen
 	res["painted"] = true
 
 

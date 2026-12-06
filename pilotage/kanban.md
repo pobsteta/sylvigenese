@@ -42,8 +42,8 @@ _Modèle de carte :_
 
 ## Planifié
 
-- [110-textures-arbres](missions/110-textures-arbres.md) · `afficheur` · rendue, réglage de l'exposition et relecture à faire (PR #33)
-- [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · relue et reprise, prête pour Pascal (PR #33)
+- [110-textures-arbres](missions/110-textures-arbres.md) · `afficheur` · relue et reprise, PR #33 prête pour Pascal
+- [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · relue et reprise, PR #33 prête pour Pascal
 - [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8

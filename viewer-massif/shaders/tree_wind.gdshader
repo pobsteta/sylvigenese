@@ -5,9 +5,11 @@
 // - projection triplanaire en coordonnées du monde (use_triplanar, triplanar_scale, triplanar_sharpness) : les .glb n'ont pas de
 //   coordonnées de texture ; la position et la normale sont prises AVANT le vent, la texture ne glisse pas sur l'écorce ;
 // - normale de l'écorce en triplanaire (mélange « whiteout », normale du monde réécrite dans NORMAL) au lieu de NORMAL_MAP, qui
-//   demande des tangentes que les .glb n'ont pas ;
-// - texture des cartes de feuillage lue par UV (calculées par la vue d'après la géométrie de chaque carte, tree_textures.gd) ;
-// - houppier plein, sans cartes (fill_transparent) : les vides de la texture du feuillage prennent la couleur de l'essence et
+//   demande des tangentes que les .glb n'ont pas ; la normale du monde passe par la transposée inverse de MODEL_MATRIX
+//   (échelle des instances non uniforme) ;
+// - texture des cartes de feuillage et des plans de la croix du LOD2 lue par UV (calculées par la vue d'après la géométrie,
+//   tree_textures.gd) ;
+// - houppier plein et croix du LOD2 (fill_transparent) : les vides de la texture du feuillage prennent la couleur de l'essence et
 //   rien n'est découpé (sinon le houppier d'un modèle générique deviendrait presque transparent) ;
 // - modulation par la couleur de l'essence (tint_share : part de albedo_color mêlée à la texture) ; sans texture
 //   (use_albedo_texture = false), la couleur reste albedo_color, comme en mission 109.
@@ -72,7 +74,8 @@ void vertex() {
     vec2 wind_dir = normalize(max(abs(gnd_wind_direction.x) + abs(gnd_wind_direction.y), 0.0001) * gnd_wind_direction);
     vec3 world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
     tri_pos = world_pos / triplanar_scale;
-    tri_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+    // normale du monde par la transposée inverse de MODEL_MATRIX : l'échelle des instances n'est pas uniforme (sxz, sy)
+    tri_normal = normalize(transpose(inverse(mat3(MODEL_MATRIX))) * NORMAL);
     float height_factor = smoothstep(height_start, height_end, VERTEX.y);
     float speed = gnd_wind_speed * wind_speed;
     float strength = gnd_wind_strength * wind_strength;

@@ -117,7 +117,7 @@ viewer:
       turbulence: 1.0              # sgt_wind_turbulence
     # herbe qui s'écarte devant la caméra (scripts/grass_interaction.gd ; adaptation sylvigenese, pas une valeur de la démo)
     interaction_texture_px: 512    # côté des textures d'interaction (celles de la démo font 512 px)
-    trample_radius_m: 0.6          # rayon du disque d'herbe écartée autour de la caméra (SANS SOURCE, illustration)
+    trample_radius_m: 0.6          # rayon du disque d'herbe écartée autour de la caméra (SANS SOURCE, provisoire ; illustration)
   seedlings:
     max_instances: 20000   # plafond de dessin des semis (illustration, non mesurée) ; les effectifs restent ceux de sim/cells
     generic_radius_over_height: 0.25   # semis dessiné par un générique : rayon = h x ce rapport (illustration, non mesurée, SANS SOURCE : le bloc ne donne pas de largeur de houppier de semis)
@@ -127,19 +127,22 @@ viewer:
     # d'une essence ; ambientCG, CC0 (viewer-massif/CREDITS.md) ; illustration, non mesurée
     texture: {feuillu: "res://textures/ecorce_feuillu_couleur.jpg", resineux: "res://textures/ecorce_resineux_couleur.jpg"}
     normal_texture: {feuillu: "res://textures/ecorce_feuillu_normale.jpg", resineux: "res://textures/ecorce_resineux_normale.jpg"}
-    normal_scale: 1.0          # relief de la normale de l'écorce (1 = celui de la texture)
-    tint_share: 0.0            # part de la couleur du bois mêlée à la texture ; 0 : texture seule, décision de Pascal du 06/12/2026 (SANS SOURCE)
-    triplanar_scale_m: 1.0     # côté (m) d'une répétition de la texture d'écorce, projetée en triplanaire (SANS SOURCE)
-    triplanar_sharpness: 4.0   # netteté du passage d'une projection à l'autre (exposant ; SANS SOURCE)
+    normal_scale: 1.0          # relief de la normale de l'écorce (1 = celui de la texture ; SANS SOURCE, provisoire)
+    tint_share: 0.0            # part de la couleur du bois mêlée à la texture ; 0 : texture seule, décision de Pascal du 06/12/2026 (SANS SOURCE, provisoire)
+    triplanar_scale_m: 1.0     # côté (m) d'une répétition de la texture d'écorce, projetée en triplanaire (SANS SOURCE, provisoire)
+    triplanar_sharpness: 4.0   # netteté du passage d'une projection à l'autre (exposant ; SANS SOURCE, provisoire)
   foliage:
     card_size_m: 0.6
     color_by_group: {feuillu: "#4f7a32", resineux: "#2f5a3a"}
     # mission 110 : feuilles découpées (feuillus) et rameau à aiguilles (résineux) sur fond transparent, ambientCG, CC0 ;
     # le seuil de découpe est celui de viewer.wind.foliage_surface.alpha_scissor_threshold (mission 109) ; illustration
     texture: {feuillu: "res://textures/feuillage_feuillu.png", resineux: "res://textures/rameau_resineux.png"}
-    tint_share: 0.3            # part de la couleur de l'essence (color_by_group, color_by_essence) mêlée à la texture (SANS SOURCE)
-    crown_triplanar_scale_m: 2.0     # houppier plein (génériques) : côté (m) d'une répétition, en triplanaire (SANS SOURCE)
-    crown_triplanar_sharpness: 4.0   # houppier plein : netteté du passage d'une projection à l'autre (SANS SOURCE)
+    tint_share: 0.3            # part de la couleur de l'essence (color_by_group, color_by_essence) mêlée à la texture (SANS SOURCE, provisoire)
+    crown_triplanar_scale_m: 2.0     # houppier plein (génériques, triplanaire) et plans du LOD2 : côté (m) d'une répétition (SANS SOURCE, provisoire)
+    crown_triplanar_sharpness: 4.0   # houppier plein : netteté du passage d'une projection à l'autre (SANS SOURCE, provisoire)
+    # houppier plein (modèles génériques) et croix de plans du LOD2 : « texture » (projection triplanaire pour le houppier plein,
+    # UV dans chaque plan pour la croix) ou « couleur_unie »
+    full_crown: "texture"      # choix de l'orchestrateur par délégation de Pascal, 06/12/2026
   lod:
     fade_margin_m: 5
     chunk_m: 25             # côté d'une case de MultiMesh d'arbres (illustration, non mesurée)
@@ -151,16 +154,16 @@ viewer:
     presets:                # mêmes clés pour les trois ; haut = la démo ; bas : sans SDFGI, sans SSIL, sans brouillard volumétrique
       haut: {sdfgi: true, ssil: true, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
       moyen: {sdfgi: false, ssil: false, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
-      bas: {sdfgi: false, ssil: false, ssao: false, volumetric_fog: false, fog: true, glow: true, color_correction: true, auto_exposure: false, sun_shafts: false, shadows: true, grass_interaction: false, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 100}
+      bas: {sdfgi: false, ssil: false, ssao: false, volumetric_fog: false, fog: true, glow: true, color_correction: true, auto_exposure: false, sun_shafts: false, shadows: true, grass_interaction: false, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 100}   # shadow_max_distance_m 100 : SANS SOURCE, provisoire (la démo : 200)
     environment:            # materials/environment.tres de la démo ; mission 110 : lumière réglée pour un massif (valeurs de la démo citées)
       background_energy: 0.73
       ambient_source: "color"
       ambient_color: "#e8dab1"
-      ambient_energy: 1.2               # démo : 2,35 ; réglé pour un massif (110 : troncs et houppiers délavés)
+      ambient_energy: 1.2               # démo : 2,35 ; réglé pour un massif (110 : troncs et houppiers délavés) ; SANS SOURCE, provisoire
       ambient_sky_contribution: 0.0     # démo : 0,0, inchangé (sans effet avec ambient_source « color »)
       tonemap: "agx"
-      tonemap_exposure: 1.5             # démo : 1,32 ; réglé pour un massif (110) : compense la lumière d'ambiance baissée (Forward+)
-      compatibility_tonemap_exposure: 0.85   # pas dans la démo (110) : Compatibility sort plus clair que Forward+ à réglages égaux
+      tonemap_exposure: 1.5             # démo : 1,32 ; réglé pour un massif (110) : compense la lumière d'ambiance baissée (Forward+) ; SANS SOURCE, provisoire
+      compatibility_tonemap_exposure: 0.85   # pas dans la démo (110) : Compatibility sort plus clair que Forward+ à réglages égaux ; SANS SOURCE, provisoire
       tonemap_white: 9.64
       agx_white: 2.0
       agx_contrast: 1.57
@@ -170,12 +173,12 @@ viewer:
       fog_mode: "depth"
       fog_light_color: "#ffffff"
       fog_sun_scatter: 0.34
-      fog_density: 0.5                  # démo : 0,0885 ; réglé pour un massif (110) : en mode « depth », opacité au bout de la plage
+      fog_density: 0.5                  # démo : 0,0885 ; réglé pour un massif (110) : en mode « depth », opacité au bout de la plage ; SANS SOURCE, provisoire
       fog_sky_affect: 0.071
-      fog_depth_curve: 1.0              # démo : 0,33 (voile dès les premiers mètres) ; réglé pour un massif (110) : lisière nette
+      fog_depth_curve: 1.0              # démo : 0,33 (voile dès les premiers mètres) ; réglé pour un massif (110) : lisière nette ; SANS SOURCE, provisoire
       fog_depth_begin_m: 3.4
-      fog_depth_end_m: 1000             # démo : 570,3 ; réglé pour un massif (110) : les blocs lointains s'estompent
-      volumetric_fog_density: 0.005     # démo : 0,015 ; réglé pour un massif (110) : voile laiteux des préréglages haut et moyen
+      fog_depth_end_m: 1000             # démo : 570,3 ; réglé pour un massif (110) : les blocs lointains s'estompent ; SANS SOURCE, provisoire
+      volumetric_fog_density: 0.005     # démo : 0,015 ; réglé pour un massif (110) : voile laiteux des préréglages haut et moyen ; SANS SOURCE, provisoire
       volumetric_fog_albedo: "#c5bdb4"
       volumetric_fog_gi_inject: 1.1
       volumetric_fog_anisotropy: 0.35
@@ -186,7 +189,7 @@ viewer:
       volumetric_fog_temporal_reprojection_amount: 0.951
       saturation: 0.88
       lut: "res://textures/lut3.png"   # lut/lut3.png de la démo (créée par GamesNotDeveloped), 33 tranches
-    auto_exposure: {scale: 0.25, speed: 3.0, min_sensitivity: 91.33, max_sensitivity: 506.5}   # CameraAttributesPractical de la démo ; scale, démo : 0,33 ; réglé pour un massif (110)
+    auto_exposure: {scale: 0.25, speed: 3.0, min_sensitivity: 91.33, max_sensitivity: 506.5}   # CameraAttributesPractical de la démo ; scale, démo : 0,33 ; réglé pour un massif (110) ; SANS SOURCE, provisoire
     sun:                    # DirectionalLight3D de levels/test_biomes.tscn ; orientation : viewer.sun ; ombres : préréglage
       color: "#ffedd8"
       energy: 1.409
@@ -240,7 +243,7 @@ viewer:
     strength: 4.0           # gnd_wind_strength de la démo
     # mouvement commun au bois et au feuillage (les cartes restent sur leurs branches) : écorce du bouleau de la démo
     # (objects/birch-tree-1/textures/Material.002.tres) ; hauteurs : en part de la hauteur du modèle (adaptation sylvigenese,
-    # SANS SOURCE : celles de la démo sont en unités de ses modèles Sketchfab)
+    # SANS SOURCE, provisoire : celles de la démo sont en unités de ses modèles Sketchfab)
     motion: {wind_speed: 1.0, wind_strength: 0.03, trunk_strength: 0.006, branch_frequency: 0.22, detail_frequency: 0.85, height_start_share: 0.3, height_end_share: 1.0}
     wood_surface: {roughness: 0.96, metallic_specular: 0.5, alpha_scissor_threshold: 0.0, backlight: "#2e2e2e", sss_strength: 0.0}      # écorce du bouleau (Material.002)
     foliage_surface: {roughness: 0.82, metallic_specular: 0.5, alpha_scissor_threshold: 0.514, backlight: "#bdbdbd", sss_strength: 0.523}   # feuilles du bouleau (Leaves.tres)

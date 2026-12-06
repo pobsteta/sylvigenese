@@ -43,6 +43,7 @@ ALLOWED_CONSTS = {
     # mission 110 (tree_textures.gd) : forme d'une carte de feuillage écrite par assets (lod.py card_mesh), pas une apparence
     "CARD_VERTICES": "une carte de feuillage est un quadrilatère : 4 sommets (assets_lib/lod.py, card_mesh)",
     "CARD_TRIANGLES": "une carte de feuillage est un quadrilatère : 2 triangles (assets_lib/lod.py, card_mesh)",
+    "PLANE_TOLERANCE_M": "tolérance géométrique (1 mm) de contrôle des plans verticaux du LOD2 écrits par lod.py crown_level, pas une apparence",
 }
 # diviseurs décimaux admis (mission 086) : une convention de calcul, pas une apparence
 ALLOWED_DIVISORS = {
@@ -296,7 +297,7 @@ def config_without(tmp_path, *path):
                                   ("seedlings", "generic_radius_over_height"), ("ground", "color"), ("sun", "elevation_deg"),
                                   ("hud", "title_font_size"), ("grass", "trample_radius_m"), ("lod", "chunk_m"),
                                   ("render", "quality"), ("render", "presets", "moyen"), ("render", "presets", "bas", "ssil"),
-                                  ("render", "environment", "tonemap_exposure"), ("render", "environment", "compatibility_tonemap_exposure"),
+                                  ("render", "environment", "tonemap_exposure"), ("render", "environment", "compatibility_tonemap_exposure"), ("foliage", "full_crown"),
                                   ("render", "sky", "cloud_noise_a", "seed"),
                                   ("render", "sun_shafts", "decay"), ("wind", "motion", "wind_strength"), ("render",), ("wind",),
                                   ("view",), ("camera",), ("ground",), ("sun",), ("hud",)],

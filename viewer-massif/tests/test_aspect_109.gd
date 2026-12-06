@@ -289,8 +289,8 @@ func test_l_environnement_suit_le_prereglage_et_les_valeurs_de_config() -> void:
 	var render: Dictionary = _config()["render"]
 	var sky: Dictionary = R.sky_material(render)
 	assert_true(sky["ok"], str(sky["error"]))
-	var haut: Environment = R.environment(render, render["presets"]["haut"], sky["material"])
-	var bas: Environment = R.environment(render, render["presets"]["bas"], sky["material"])
+	var haut: Environment = R.environment(render, render["presets"]["haut"], sky["material"], "forward_plus")
+	var bas: Environment = R.environment(render, render["presets"]["bas"], sky["material"], "forward_plus")
 	assert_true(haut.sdfgi_enabled and haut.ssil_enabled and haut.volumetric_fog_enabled)
 	assert_false(bas.sdfgi_enabled or bas.ssil_enabled or bas.volumetric_fog_enabled)
 	assert_eq(haut.tonemap_mode, Environment.TONE_MAPPER_AGX)
@@ -352,7 +352,7 @@ func test_le_vent_est_pose_sur_le_bois_et_le_feuillage() -> void:
 			assert_almost_eq(float(m.get_shader_parameter("wind_strength")), float(mo["wind_strength"]), 1e-6)
 			assert_almost_eq(float(m.get_shader_parameter("height_end")), float(mo["height_end_share"]) * float(res["height_m"]), 1e-4)
 			for u in R.WIND_SHADER.get_shader_uniform_list():
-				if not R.WIND_UNUSED_UNIFORMS.has(str(u["name"])) or (s == 0 and str(u["name"]) == "normal_texture"):
+				if not R.WIND_UNUSED_UNIFORMS.has(str(u["name"])):
 					assert_not_null(m.get_shader_parameter(u["name"]), "uniform %s posée" % u["name"])
 		assert_eq(mesh.surface_get_material(0).get_shader_parameter("albedo_color"), Color(str(view.cfg["wood"]["color"])))
 		assert_eq(mesh.surface_get_material(1).get_shader_parameter("albedo_color"), Color("#4f7a32"))

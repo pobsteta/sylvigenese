@@ -18,6 +18,10 @@ et 1 m de rayon de houppier, comme ceux de `assets` (models.generic_model) : la 
 Écrit aussi `arbre_ecorce_feuillage.glb` (mission 085) : un arbre à deux primitives (écorce, feuillage), pour les tests de couleur.
 Mission 110 : les modèles des exemplaires portent `extras.groupe` (contrat assets.tree_model 0.2) ; le hêtre (09) est
 « feuillu » dans species.csv.
+Mission 110 (relecture) : la vue lit la forme du feuillage dans le contrat ; les modèles des exemplaires (et
+`arbre_ecorce_feuillage.glb`), qui déclarent `extras.feuillage.type` « cartes_couleur_unie », ont donc un feuillage en cartes
+aux niveaux 0 et 1 et en croix de deux plans verticaux au niveau 2 (comme lod.py), à la place du cône ; tronc, H_REF, boîte
+englobante et extras inchangés. Les génériques gardent leur houppier plein.
 
 Usage : python3 make_zone_m6.py
 """
@@ -88,6 +92,46 @@ def two_surfaces(sides):
     return [bark, (pos[keep], remap[tri].reshape(-1).astype("<u4"))]
 
 
+APEX = np.array([2.0, H_REF, -2.0])   # sommet de la cime (mesh_tree)
+TOP_HALF_WIDTH_M = 0.05                # demi-largeur du haut d'une carte ou d'un plan, au sommet (le haut garde son étendue)
+
+
+def _quads(quads):
+    """Quadrilatères séparés (4 sommets, triangles (0, 1, 2) et (0, 2, 3), comme lod.py card_mesh) : (positions, indices)."""
+    pos = np.array([v for q in quads for v in q], dtype="<f4")
+    idx = np.array([4 * k + i for k in range(len(quads)) for i in (0, 1, 2, 0, 2, 3)], dtype="<u4")
+    return pos, idx
+
+
+def card_foliage(sides):
+    """Feuillage en CARTES (contrat assets.tree_model, extras.feuillage.type « cartes_couleur_unie » ; mission 110, relecture) :
+    une carte par côté de l'ancien cône, bord bas horizontal sur la corde entre deux points du cercle de base, haut au sommet.
+    Mêmes extrémités que l'ancien cône (cercle de base et sommet) : même boîte englobante."""
+    base = np.array(ring(4.0, 2.0, sides, 1.0, -1.0))
+    quads = []
+    for k in range(sides):
+        b1, b2 = base[k], base[(k + 1) % sides]
+        d = (b2 - b1) / np.linalg.norm(b2 - b1)
+        quads.append([b1, b2, APEX + TOP_HALF_WIDTH_M * d, APEX - TOP_HALF_WIDTH_M * d])
+    return _quads(quads)
+
+
+def cross_foliage(sides):
+    """LOD2 en CROIX de deux plans verticaux (comme lod.py crown_level), sur la boîte englobante de l'ancien cône de `sides`
+    côtés : un plan suivant x (à z = -1, axe de la cime), un plan suivant z (à x = 1)."""
+    base = np.array(ring(4.0, 2.0, sides, 1.0, -1.0))
+    (x0, z0), (x1, z1) = base[:, [0, 2]].min(axis=0), base[:, [0, 2]].max(axis=0)
+    w = TOP_HALF_WIDTH_M
+    plane_x = [[x0, 4.0, -1.0], [x1, 4.0, -1.0], [APEX[0] + w, H_REF, -1.0], [APEX[0] - w, H_REF, -1.0]]
+    plane_z = [[1.0, 4.0, z0], [1.0, 4.0, z1], [1.0, H_REF, APEX[2] + w], [1.0, H_REF, APEX[2] - w]]
+    return _quads([plane_x, plane_z])
+
+
+def exemplar_levels():
+    """Les trois niveaux d'un modèle d'exemplaire : le tronc de mesh_tree, des cartes aux niveaux 0 et 1, une croix au niveau 2."""
+    return [[mesh_tree(6, False), card_foliage(6)], [mesh_tree(4, False), card_foliage(4)], [mesh_tree(3, False), cross_foliage(3)]]
+
+
 def write_model(path, stem, levels, extras, generator):
     """Écrit un .glb de trois niveaux (`levels` : trois listes de deux surfaces) selon le contrat assets.tree_model : deux
     primitives par niveau, la première au matériau `<stem>_ecorce`, la seconde au matériau `<stem>_feuillage` (mission 084c ;
@@ -131,9 +175,11 @@ def write_model(path, stem, levels, extras, generator):
 
 def write_glb(path, species, stage, generic=None):
     """`generic` : None (modèle d'un exemplaire) ou le groupe (`feuillu`, `resineux`) d'un modèle générique de 1 m x 1 m."""
-    levels = [two_surfaces(6), two_surfaces(4), two_surfaces(3)]
-    if generic:
-        levels = [[((pos * GENERIC_SCALE).astype("<f4"), idx) for pos, idx in surfaces] for surfaces in levels]
+    if generic:   # houppier plein (cône), comme models.generic_model
+        levels = [[((pos * GENERIC_SCALE).astype("<f4"), idx) for pos, idx in surfaces]
+                  for surfaces in [two_surfaces(6), two_surfaces(4), two_surfaces(3)]]
+    else:         # modèle du générateur : cartes, puis croix au LOD2 (contrat ; mission 110, relecture)
+        levels = exemplar_levels()
     extras = ({"generique": True, "groupe": generic, "provisoire": True, "synthetique": True} if generic else
               {"species": species, "stage": stage, "source_commit": "0000000",
                "essence_generateur": "Fagus_sylvatica", "groupe": "feuillu", "D_cm": 30.0, "H_m": H_REF, "hbh_m": 6.0, "Rh_m": 3.0,
@@ -148,7 +194,7 @@ def write_two_surface_glb(path):
     (la cime), deux matériaux nommés (mission 085 : le bois et le feuillage prennent des couleurs distinctes)."""
     extras = {"species": "09", "stage": "mature", "groupe": "feuillu", "provisoire": True, "synthetique": True,
               "feuillage": {"type": "cartes_couleur_unie", "couleur": "#4f7a32"}}
-    write_model(path, "arbre", [two_surfaces(6), two_surfaces(4), two_surfaces(3)], extras,
+    write_model(path, "arbre", exemplar_levels(), extras,
                 "make_zone_m6.py (fixture synthetique, mission 085)")
 
 

@@ -41,8 +41,9 @@ const SHADOW_SPLITS := {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalL
 const NOISE_TYPES := {"simplex": FastNoiseLite.TYPE_SIMPLEX, "simplex_smooth": FastNoiseLite.TYPE_SIMPLEX_SMOOTH, "cellular": FastNoiseLite.TYPE_CELLULAR, "perlin": FastNoiseLite.TYPE_PERLIN, "value_cubic": FastNoiseLite.TYPE_VALUE_CUBIC, "value": FastNoiseLite.TYPE_VALUE}
 const RAMP_INTERPOLATIONS := {"linear": Gradient.GRADIENT_INTERPOLATE_LINEAR, "constant": Gradient.GRADIENT_INTERPOLATE_CONSTANT, "cubic": Gradient.GRADIENT_INTERPOLATE_CUBIC}
 ## Uniforms de tree_wind.gdshader que la vue ne pose pas : texture de rugosité (use_roughness_texture = false : rugosité unie
-## de viewer.wind) ; mission 110 : la normale n'est posée que pour l'écorce (le feuillage n'en a pas).
-const WIND_UNUSED_UNIFORMS := ["roughness_texture", "roughness_texture_channel", "normal_texture"]
+## de viewer.wind). Mission 110 : le feuillage n'a pas de normale propre ; il reçoit une normale plate (use_normal_texture faux).
+const WIND_UNUSED_UNIFORMS := ["roughness_texture", "roughness_texture_channel"]
+static var _flat_normal: ImageTexture
 
 
 static func _enum_error(where: String, value, allowed: Dictionary) -> String:
@@ -204,7 +205,7 @@ static func sky_material(render: Dictionary) -> Dictionary:
 ## `method` : méthode de rendu en cours ; en Compatibility, l'exposition du tonemap est
 ## viewer.render.environment.compatibility_tonemap_exposure (ce rendu sort plus clair que Forward+ à réglages égaux : mesuré
 ## sur zone_109, mission 110, réglage de la lumière), sinon tonemap_exposure.
-static func environment(render: Dictionary, preset: Dictionary, sky_mat: ShaderMaterial, method: String = "") -> Environment:
+static func environment(render: Dictionary, preset: Dictionary, sky_mat: ShaderMaterial, method: String) -> Environment:
 	var e: Dictionary = render["environment"]
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -250,6 +251,15 @@ static func environment(render: Dictionary, preset: Dictionary, sky_mat: ShaderM
 	env.adjustment_saturation = float(e["saturation"])
 	env.adjustment_color_correction = load(str(e["lut"]))
 	return env
+
+
+## Normale plate (0,5 ; 0,5 ; 1), posée là où il n'y a pas de normale (feuillage) : une donnée technique, pas une apparence.
+static func flat_normal() -> ImageTexture:
+	if _flat_normal == null:
+		var img := Image.create(1, 1, false, Image.FORMAT_RGB8)
+		img.fill(Color(0.5, 0.5, 1.0))
+		_flat_normal = ImageTexture.create_from_image(img)
+	return _flat_normal
 
 
 ## Exposition automatique de la démo (CameraAttributesPractical) ; null si le préréglage la coupe (attributs de Godot).
@@ -318,26 +328,24 @@ static func set_grass_wind_globals(grass: Dictionary) -> Dictionary:
 ## d'illustration de la famille (écorce en triplanaire avec sa normale, feuillage par les UV des cartes ou en triplanaire) ;
 ## `color` (couleur de l'essence ou du bois) n'est plus qu'une modulation (part `tint_share`). Sans `look` (dictionnaire
 ## vide), couleur unie comme en mission 109.
-static func wind_material(wind: Dictionary, role: String, color: Color, model_height_m: float, look: Dictionary = {}) -> ShaderMaterial:
+static func wind_material(wind: Dictionary, role: String, color: Color, model_height_m: float, look: Dictionary) -> ShaderMaterial:
 	var mo: Dictionary = wind["motion"]
 	var su: Dictionary = wind["wood_surface" if role == "wood" else "foliage_surface"]
 	var m := ShaderMaterial.new()
 	m.shader = WIND_SHADER
-	var textured := not look.is_empty()
+	var textured := bool(look["textured"])
 	m.set_shader_parameter("use_albedo_texture", textured)
 	m.set_shader_parameter("use_normal_texture", textured and look["normal"] != null)
 	m.set_shader_parameter("use_roughness_texture", false)
 	m.set_shader_parameter("albedo_color", color)
-	m.set_shader_parameter("tint_share", float(look["tint_share"]) if textured else 0.0)
-	m.set_shader_parameter("use_triplanar", textured and bool(look["triplanar"]))
-	m.set_shader_parameter("fill_transparent", textured and bool(look["fill_transparent"]))
-	m.set_shader_parameter("triplanar_scale", float(look["triplanar_scale"]) if textured else 1.0)
-	m.set_shader_parameter("triplanar_sharpness", float(look["triplanar_sharpness"]) if textured else 1.0)
-	m.set_shader_parameter("normal_scale", float(look["normal_scale"]) if textured else 0.0)
-	if textured:
-		m.set_shader_parameter("albedo_texture", look["texture"])
-		if look["normal"] != null:
-			m.set_shader_parameter("normal_texture", look["normal"])
+	m.set_shader_parameter("tint_share", float(look["tint_share"]))
+	m.set_shader_parameter("use_triplanar", bool(look["triplanar"]))
+	m.set_shader_parameter("fill_transparent", bool(look["fill_transparent"]))
+	m.set_shader_parameter("triplanar_scale", float(look["triplanar_scale"]))
+	m.set_shader_parameter("triplanar_sharpness", float(look["triplanar_sharpness"]))
+	m.set_shader_parameter("normal_scale", float(look["normal_scale"]))
+	m.set_shader_parameter("albedo_texture", look["texture"])
+	m.set_shader_parameter("normal_texture", look["normal"] if look["normal"] != null else flat_normal())
 	m.set_shader_parameter("roughness", float(su["roughness"]))
 	m.set_shader_parameter("metallic_specular", float(su["metallic_specular"]))
 	m.set_shader_parameter("alpha_scissor_threshold", float(su["alpha_scissor_threshold"]))

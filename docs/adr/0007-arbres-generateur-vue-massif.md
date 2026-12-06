@@ -181,6 +181,17 @@ Pascal (extérieur, ne se défait pas).
   (refus code 2), modèles d'herbe et de sous-bois sourcés, remontée à l'écran des signalements de
   `sim/flags.parquet`.
 
+## Note du 06/12/2026 (mission 110 : textures, retour sur Q2)
+
+Décision de Pascal du 06/12/2026, qui revient sur Q2 (« cartes simples, couleur unie par essence ») : les arbres de la vue
+massif portent des textures d'illustration CC0 (ambientCG) d'écorce et de feuillage, **communes à une famille** (feuillus,
+résineux) et jamais présentées comme celles de l'essence ; l'écorce est en texture seule (décision de Pascal du même jour).
+Pour que la vue ne devine pas la famille, le contrat **`assets.tree_model` passe en version 0.2** (schéma
+`contracts/json/tree_model_extras.schema.json`) : `extras.groupe` (feuillu | resineux, colonne `groupe` de species.csv) y est
+**exigé** pour tout modèle d'arbre, exemplaires compris ; un `.glb` écrit avant est refusé, il faut régénérer les assets. La
+forme du feuillage se lit dans ce contrat (`extras.feuillage.type`, libellé « cartes_couleur_unie » inchangé). Le reste de
+cette décision tient. Détails : `viewer-massif/README.md`, `viewer-massif/CREDITS.md`, journal du 06/12/2026.
+
 ## Sources
 
 - `docs/plans/m6a.md` §3 à §8 ; journal du 26/11/2026 (Q1 à Q8, résineux non calés, `godot-forest-demo`, choix par délégation de 068, 070, 072

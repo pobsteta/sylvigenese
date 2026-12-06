@@ -812,7 +812,8 @@
             "texture",
             "tint_share",
             "crown_triplanar_scale_m",
-            "crown_triplanar_sharpness"
+            "crown_triplanar_sharpness",
+            "full_crown"
           ],
           "additionalProperties": false,
           "properties": {
@@ -885,6 +886,13 @@
               "description": "houppier plein : exposant du passage d'une projection à l'autre",
               "type": "number",
               "minimum": 1
+            },
+            "full_crown": {
+              "description": "houppier plein (modèles génériques) et croix de plans du LOD2 des modèles du générateur : texture d'illustration de la famille ou couleur unie de l'essence ; question posée à Pascal (relecture de la mission 110). Illustration, non mesurée.",
+              "enum": [
+                "texture",
+                "couleur_unie"
+              ]
             }
           }
         },
@@ -1030,7 +1038,7 @@
                 },
                 "compatibility_tonemap_exposure": {
                   "type": "number",
-                  "exclusiveMinimum": 0,
+                  "minimum": 0,
                   "description": "Exposition du tonemap en rendu Compatibility, qui rend plus clair que Forward+ à réglages égaux (mission 110, réglage de la lumière) ; remplace tonemap_exposure dans ce rendu. Illustration, non mesurée."
                 },
                 "tonemap_white": {

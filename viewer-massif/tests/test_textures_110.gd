@@ -1,6 +1,8 @@
 ## Mission 110 (décision de Pascal du 06/12/2026, retour sur Q2) : textures d'illustration de l'écorce et du feuillage, une
 ## paire par famille (feuillus, résineux), choisie par extras.groupe du .glb ; refus nommés (chemin absent, famille sans
 ## texture, modèle sans groupe) ; UV des cartes tirées de leur géométrie ; maillages et comptes inchangés ; bandeau.
+## Relecture : forme du feuillage lue dans le contrat (cartes, croix du LOD2, houppier plein), essayée sur de vrais .glb du
+## générateur ; refus d'un modèle du générateur sans cartes ; houppier plein selon viewer.foliage.full_crown.
 extends "res://tests/support.gd"
 
 const VIEW := "res://scripts/massif_view.gd"
@@ -54,10 +56,121 @@ func test_la_texture_suit_la_famille_du_modele() -> void:
 			assert_almost_eq(float(feuille.get_shader_parameter("alpha_scissor_threshold")), float(cfg["wind"]["foliage_surface"]["alpha_scissor_threshold"]), 1e-6)
 	# la couleur de l'essence reste, en modulation
 	assert_eq(_materiaux(feuillu, 0)[1].get_shader_parameter("albedo_color"), Color("#4f7a32"))
-	# feuillage des arbres d'essai (cône, pas des cartes) : triplanaire
-	assert_true(_materiaux(feuillu, 0)[1].get_shader_parameter("use_triplanar"))
-	assert_true(_materiaux(feuillu, 0)[1].get_shader_parameter("fill_transparent"), "houppier plein : rien n'est découpé")
+	# la forme du feuillage vient du contrat : modèle d'exemplaire (feuillage.type « cartes_couleur_unie ») -> cartes aux niveaux
+	# 0 et 1 (UV, découpe), croix au niveau 2 (UV des plans, rien de découpé) ; générique -> houppier plein en triplanaire
+	for k in [0, 1]:
+		assert_false(_materiaux(feuillu, k)[1].get_shader_parameter("use_triplanar"), "cartes : UV")
+		assert_false(_materiaux(feuillu, k)[1].get_shader_parameter("fill_transparent"), "cartes : découpées")
+	assert_false(_materiaux(feuillu, 2)[1].get_shader_parameter("use_triplanar"), "croix : UV dans chaque plan")
+	assert_true(_materiaux(feuillu, 2)[1].get_shader_parameter("fill_transparent"), "croix : rien n'est découpé")
+	for k in range(3):
+		assert_true(_materiaux(resineux, k)[1].get_shader_parameter("use_triplanar"), "générique : houppier plein en triplanaire")
+		assert_true(_materiaux(resineux, k)[1].get_shader_parameter("fill_transparent"), "houppier plein : rien n'est découpé")
 	assert_false(_materiaux(feuillu, 0)[0].get_shader_parameter("fill_transparent"))
+
+
+## Réécrit un .glb avec un bloc JSON modifié (longueurs du bloc et du fichier recalculées) ; rend le chemin écrit.
+func _glb_modifie(src_path: String, avant: String, apres: String, nom: String) -> String:
+	var src := FileAccess.get_file_as_bytes(src_path)
+	var n := int(src.decode_u32(12))
+	var texte := src.slice(20, 20 + n).get_string_from_utf8()
+	assert_true(texte.contains(avant), "« %s » dans le JSON de %s" % [avant, src_path.get_file()])
+	var js := texte.replace(avant, apres).to_utf8_buffer()
+	while js.size() % 4 != 0:
+		js.append(32)
+	var rest := src.slice(20 + n)
+	var head := PackedByteArray()
+	head.resize(20)
+	head.encode_u32(0, src.decode_u32(0))
+	head.encode_u32(4, src.decode_u32(4))
+	head.encode_u32(8, 20 + js.size() + rest.size())
+	head.encode_u32(12, js.size())
+	head.encode_u32(16, src.decode_u32(16))
+	var chemin := ProjectSettings.globalize_path("user://" + nom)
+	var f := FileAccess.open(chemin, FileAccess.WRITE)
+	f.store_buffer(head)
+	f.store_buffer(js)
+	f.store_buffer(rest)
+	f.close()
+	return chemin
+
+
+func test_un_vrai_modele_du_generateur_cartes_puis_croix_projetee_dans_ses_plans() -> void:
+	# .glb écrits par les outils d'assets (tests/fixtures/make_generateur.py), conformes au contrat assets.tree_model
+	var view := _vue()
+	for nom in ["09_mature.glb", "61_old.glb"]:
+		var res: Dictionary = view._load_model(ProjectSettings.globalize_path(FIXTURES + "generateur/" + nom))
+		assert_true(res["ok"], str(res["error"]))
+		assert_eq([res["levels"][0]["foliage_kind"], res["levels"][1]["foliage_kind"], res["levels"][2]["foliage_kind"]], ["cartes", "cartes", "croix"])
+		view.paint_model(res)
+		for k in range(3):
+			var mesh: Mesh = res["levels"][k]["mesh"]
+			var arrays := mesh.surface_get_arrays(1)
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			assert_eq(uv.size(), pos.size(), "%s niveau %d : une UV par sommet" % [nom, k])
+			if k < 2:
+				for t in uv:
+					assert_true(t.x >= -1e-4 and t.x <= 1.0001 and t.y >= -1e-4 and t.y <= 1.0001, "carte : UV dans [0, 1]")
+		# croix : dans chaque plan, v suit la hauteur (pas de bandes) : deux sommets d'un même plan à hauteurs différentes ont des v
+		# différents, d'écart égal à la différence de hauteur sur l'échelle de la texture
+		var a2: Array = (res["levels"][2]["mesh"] as Mesh).surface_get_arrays(1)
+		var p2: PackedVector3Array = a2[Mesh.ARRAY_VERTEX]
+		var u2: PackedVector2Array = a2[Mesh.ARRAY_TEX_UV]
+		var scale := float(view.cfg["foliage"]["crown_triplanar_scale_m"])
+		var i2: PackedInt32Array = a2[Mesh.ARRAY_INDEX]
+		var a := i2[0]
+		var b := i2[1]
+		var c := i2[2]
+		for pair in [[a, b], [b, c], [a, c]]:
+			assert_almost_eq(u2[pair[0]].y - u2[pair[1]].y, (p2[pair[1]].y - p2[pair[0]].y) / scale, 1e-3, "%s : v suit la hauteur du plan" % nom)
+			var horiz := Vector2(p2[pair[0]].x - p2[pair[1]].x, p2[pair[0]].z - p2[pair[1]].z).length()
+			assert_almost_eq(absf(u2[pair[0]].x - u2[pair[1]].x), horiz / scale, 1e-3, "%s : u suit le plan" % nom)
+
+
+func test_un_modele_du_generateur_sans_cartes_est_refuse() -> void:
+	var view := _vue()
+	# un générique (houppier plein) déclaré modèle du générateur : son LOD0 n'est pas fait de cartes
+	var chemin := _glb_modifie(zone_path() + "/assets/trees/generique_resineux.glb", "\"generique\":true",
+		"\"generique\":false,\"feuillage\":{\"type\":\"cartes_couleur_unie\",\"couleur\":\"#2f5a3a\"}", "faux_generateur.glb")
+	var res: Dictionary = view._load_model(chemin)
+	assert_false(res["ok"])
+	assert_string_contains(str(res["error"]), "faux_generateur.glb, niveau 0 : modèle du générateur dont le feuillage n'est pas fait de cartes")
+	# ni générique ni feuillage déclaré : la forme n'est pas devinée
+	var sans := _glb_modifie(zone_path() + "/assets/trees/generique_resineux.glb", "\"generique\":true", "\"generique\":false", "sans_forme.glb")
+	var r2: Dictionary = view._load_model(sans)
+	assert_false(r2["ok"])
+	assert_string_contains(str(r2["error"]), "la vue ne devine pas la forme du feuillage")
+
+
+func test_une_croix_qui_n_est_pas_faite_de_plans_verticaux_est_refusee() -> void:
+	var T = need(TT)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	# un plan vertical (suivant x) puis un plan penché
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0, 0, 0), Vector3(2, 0, 0), Vector3(1, 3, 0)])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+	var r: Dictionary = T.foliage_uvs(arrays, "croix", 2.0, "x.glb, niveau 2")
+	assert_true(r["ok"], str(r["error"]))
+	assert_eq(r["uv"][2], Vector2(0.5, 0.0))
+	assert_eq(r["uv"][0], Vector2(0.0, 1.5))
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(0, 0, 0), Vector3(2, 0, 0), Vector3(1, 3, 1)])
+	var r2: Dictionary = T.foliage_uvs(arrays, "croix", 2.0, "x.glb, niveau 2")
+	assert_false(r2["ok"])
+	assert_string_contains(str(r2["error"]), "n'est pas une croix de plans verticaux")
+
+
+func test_le_houppier_plein_suit_viewer_foliage_full_crown() -> void:
+	var T = need(TT)
+	var cfg := _config()
+	assert_eq(str(cfg["foliage"]["full_crown"]), "texture", "choix de l'orchestrateur par délégation de Pascal, 06/12/2026")
+	for kind in ["plein", "croix"]:
+		assert_true(T.look(cfg, "foliage", "feuillu", kind)["textured"])
+	cfg["foliage"]["full_crown"] = "couleur_unie"
+	for kind in ["plein", "croix"]:
+		assert_false(T.look(cfg, "foliage", "feuillu", kind)["textured"], "%s : couleur unie" % kind)
+	assert_true(T.look(cfg, "foliage", "feuillu", "cartes")["textured"], "les cartes gardent leur texture")
+	_refus("full_crown:", "    full_crown: \"bandes\"", "viewer.foliage.full_crown = « bandes » inconnu")
 
 
 func test_les_uv_des_cartes_viennent_de_leur_geometrie() -> void:
@@ -113,6 +226,19 @@ func test_les_maillages_et_les_comptes_ne_changent_pas() -> void:
 	v2.wait_for_grass()
 	assert_eq(v2.stats["trees"], 4)
 	assert_eq(v2.stats["generic_trees"], 1)
+	# chaque arbre compté est dessiné une fois par niveau de détail : la somme des instances des MultiMesh d'arbres d'un niveau
+	# égale stats["trees"] (un modèle dont les MultiMesh ne seraient pas créés, générique compris, ferait échouer ce test)
+	var per_level := [0, 0, 0]
+	var generic_seen := 0
+	for n in v2.find_children("arbres_*", "MultiMeshInstance3D", true, false):
+		var mi := n as MultiMeshInstance3D
+		var k := int(str(mi.name).right(1))
+		per_level[k] += mi.multimesh.instance_count
+		if str(mi.name).contains("generique"):
+			generic_seen += mi.multimesh.instance_count
+	for k in range(3):
+		assert_eq(per_level[k], v2.stats["trees"], "niveau %d : une instance par arbre compté" % k)
+	assert_eq(generic_seen, 3 * v2.stats["generic_trees"], "les génériques sont dessinés aux trois niveaux")
 
 
 func _refus(debut: String, ligne: String, attendu: String) -> void:

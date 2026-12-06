@@ -61,9 +61,14 @@ voisins, caméra, sol, soleil, textes, herbe, case de 25 m) ; aucune n'est écri
 - Vent : les arbres (bois et feuillage, même mouvement) bougent par le shader `tree_wind` de la démo ; réglages `viewer.wind`.
 - Écorce et feuillage (mission 110, retour sur Q2) : textures CC0 d'ambientCG, communes à une famille (feuillus, résineux) et non
   propres à l'essence, choisies par `extras.groupe` du .glb (contrat assets.tree_model 0.2 ; un modèle sans groupe est refusé).
-  La couleur de l'essence teinte la texture (`tint_share`) ; réglages `viewer.wood` et `viewer.foliage`. L'écorce est projetée
-  en triplanaire ; les cartes de feuillage reçoivent des UV tirées de leur géométrie ; un houppier plein (modèles génériques)
-  reçoit le feuillage en triplanaire, ses vides remplis par la couleur de l'essence. Le bandeau le dit. Crédits : `CREDITS.md`. L'herbe ondule (motif `wind_pattern.png`) et s'écarte autour de la caméra
+  Réglages `viewer.wood` (l'écorce : texture seule, décision de Pascal du 06/12/2026) et `viewer.foliage` (la couleur de l'essence
+  teinte la texture, `tint_share`). L'écorce est projetée en triplanaire. La forme du feuillage se lit dans le contrat
+  assets.tree_model, jamais dans la géométrie seule : un modèle du générateur (`extras.feuillage.type` « cartes_couleur_unie »)
+  a des cartes aux niveaux 0 et 1, qui reçoivent des UV tirées de leur géométrie (un niveau qui n'en est pas fait est refusé,
+  message nommé), et au niveau 2 une croix de plans verticaux, texturée dans chaque plan (ses normales (0, 1, 0) étireraient
+  une projection triplanaire en bandes) ; un modèle générique a un houppier plein, texturé en triplanaire. Houppier plein et
+  croix : texture ou couleur unie selon `viewer.foliage.full_crown` (« texture » : choix de l'orchestrateur par délégation de
+  Pascal, 06/12/2026) ; leurs vides prennent la couleur de l'essence. Le bandeau le dit. Crédits : `CREDITS.md`. L'herbe ondule (motif `wind_pattern.png`) et s'écarte autour de la caméra
   (`scripts/grass_interaction.gd`, préréglages haut et moyen). Rien de cela ne change les comptes d'arbres, d'herbe ou de semis.
 
 ## Tests
