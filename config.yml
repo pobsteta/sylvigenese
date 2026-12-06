@@ -128,7 +128,7 @@ viewer:
     texture: {feuillu: "res://textures/ecorce_feuillu_couleur.jpg", resineux: "res://textures/ecorce_resineux_couleur.jpg"}
     normal_texture: {feuillu: "res://textures/ecorce_feuillu_normale.jpg", resineux: "res://textures/ecorce_resineux_normale.jpg"}
     normal_scale: 1.0          # relief de la normale de l'écorce (1 = celui de la texture)
-    tint_share: 0.5            # part de la couleur du bois mêlée à la texture (110 : 0,0 ; 0,5 au réglage de la lumière, l'écorce claire restait blanche ; SANS SOURCE)
+    tint_share: 0.0            # part de la couleur du bois mêlée à la texture ; 0 : texture seule, décision de Pascal du 06/12/2026 (SANS SOURCE)
     triplanar_scale_m: 1.0     # côté (m) d'une répétition de la texture d'écorce, projetée en triplanaire (SANS SOURCE)
     triplanar_sharpness: 4.0   # netteté du passage d'une projection à l'autre (exposant ; SANS SOURCE)
   foliage:
