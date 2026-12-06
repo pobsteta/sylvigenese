@@ -25,8 +25,13 @@ de lettre selon la disposition, pas de place.
 
 Sur AZERTY, « Q » va donc à gauche et c'est « A » qui descend (la touche à la place du Q des QWERTY).
 
-`--selftest` (même commande) : charge la zone sans rendu, écrit une ligne `SELFTEST {json}` et sort à 0. Sortie non nulle
-avec la cause en français : 2 arguments, 3 `config.yml`, 4 zone, année ou point (années disponibles, emprise), 5 modèles ou blocs.
+`--quality <haut|moyen|bas>` (mission 109) choisit le préréglage de rendu ; sans lui, c'est `viewer.render.quality` de
+`config.yml`. Un nom inconnu arrête la vue (code 2 s'il vient de la commande, 3 s'il vient de `config.yml`). En Compatibility, la
+vue prend « bas » et dit à l'écran ce qu'elle ne sait pas rendre.
+
+`--selftest` (même commande) : charge la zone et pose l'ambiance du préréglage, sans rendu, écrit une ligne `SELFTEST {json}`
+et sort à 0. Sortie non nulle avec la cause en français : 2 arguments, 3 `config.yml` (clé manquante, nombre illisible ou hors
+des bornes du schéma), 4 zone, année ou point (années disponibles, emprise), 5 modèles ou blocs.
 
 `config.yml` (bloc `viewer`, constantes d'affichage provisoires « illustration, non mesurée ») est cherché dans la zone, à
 deux niveaux au-dessus de la zone (`data/<zone>/../../`), dans le dossier courant, à côté de `viewer-massif/`, à côté de
@@ -47,6 +52,24 @@ voisins, caméra, sol, soleil, textes, herbe, case de 25 m) ; aucune n'est écri
   hauteur (illustration, non mesurée, sans source) »). Un semis du générateur garde sa forme (échelle uniforme h / hauteur du modèle). Une essence à semis sans modèle
   `young` n'est pas dessinée : l'index (`notes`) et l'écran le disent.
 - Bandeau : provisoire, semis non simulés, modèles génériques, stade de l'arbre, sol à 25 m.
+- Ambiance (mission 109, reprise de godot-forest-demo, CC BY 4.0 : `CREDITS.md`) : soleil à ombres portées (deux découpes,
+  orientation de `viewer.sun`), rendu des couleurs AgX et table de couleurs `lut3.png`, ombrage de contact (SSAO), lumière
+  indirecte (SSIL, SDFGI), halo (glow), brouillard de profondeur et volumétrique, exposition automatique, ciel nuageux en
+  couches sur le panorama « Autumn Field (Pure Sky) » de Poly Haven, rayons de soleil. Trois préréglages (`viewer.render.presets`) :
+  `haut` (la démo), `moyen` (sans SDFGI ni SSIL), `bas` (ni SDFGI, ni SSIL, ni SSAO, ni brouillard volumétrique, ni exposition
+  automatique, ni rayons, herbe sans écartement). La ligne « Rendu : préréglage … » du bas de l'écran dit celui qui est appliqué.
+- Vent : les arbres (bois et feuillage, même mouvement) bougent par le shader `tree_wind` de la démo ; réglages `viewer.wind`.
+- Écorce et feuillage (mission 110, retour sur Q2) : textures CC0 d'ambientCG, communes à une famille (feuillus, résineux) et non
+  propres à l'essence, choisies par `extras.groupe` du .glb (contrat assets.tree_model 0.2 ; un modèle sans groupe est refusé).
+  Réglages `viewer.wood` (l'écorce : texture seule, décision de Pascal du 06/12/2026) et `viewer.foliage` (la couleur de l'essence
+  teinte la texture, `tint_share`). L'écorce est projetée en triplanaire. La forme du feuillage se lit dans le contrat
+  assets.tree_model, jamais dans la géométrie seule : un modèle du générateur (`extras.feuillage.type` « cartes_couleur_unie »)
+  a des cartes aux niveaux 0 et 1, qui reçoivent des UV tirées de leur géométrie (un niveau qui n'en est pas fait est refusé,
+  message nommé), et au niveau 2 une croix de plans verticaux, texturée dans chaque plan (ses normales (0, 1, 0) étireraient
+  une projection triplanaire en bandes) ; un modèle générique a un houppier plein, texturé en triplanaire. Houppier plein et
+  croix : texture ou couleur unie selon `viewer.foliage.full_crown` (« texture » : choix de l'orchestrateur par délégation de
+  Pascal, 06/12/2026) ; leurs vides prennent la couleur de l'essence. Le bandeau le dit. Crédits : `CREDITS.md`. L'herbe ondule (motif `wind_pattern.png`) et s'écarte autour de la caméra
+  (`scripts/grass_interaction.gd`, préréglages haut et moyen). Rien de cela ne change les comptes d'arbres, d'herbe ou de semis.
 
 ## Tests
 

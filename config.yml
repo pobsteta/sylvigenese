@@ -66,7 +66,7 @@ assets:
 # Aucune de ces clés n'a de valeur par défaut dans les scripts de la vue : une clé absente arrête la vue (code 3).
 viewer:
   provisoire: true
-  mention: "apparence de l'herbe, du sol, du feuillage, de la caméra et des niveaux de détail : illustration, non mesurée"
+  mention: "apparence de l'herbe, du sol, de l'écorce, du feuillage, de la lumière, du ciel, du vent, de la caméra et des niveaux de détail : illustration, non mesurée"
   view:                     # illustration, non mesurée
     radius_m: 1000          # rayon des blocs voisins chargés autour du point demandé
   camera:                   # illustration, non mesurée
@@ -103,15 +103,147 @@ viewer:
     blade_height_m: 0.35
     blades_per_m2_at_full_cover: 100
     color: "#5b7f3a"
-    wind_noise_frequency: 0.05   # illustration, non mesurée
+    # mission 109 : matériau de grass/grass.tres de godot-forest-demo (623212f, CC BY 4.0) ; illustration, non mesurée
+    light_mode: 1                  # 1 = « normal grass » du shader de SimpleGrassTextured (0 = Lambert)
+    alpha_scissor_threshold: 0.672
+    backlight: "#b4b4b4"           # Color(0.707, 0.707, 0.707) de la démo, arrondie à 8 bits
+    scale_var: -0.24               # variation aléatoire de la taille des brins
+    grass_strength: 0.344          # raideur des brins face au vent
+    interactive_level_xz: 3.0      # écartement des brins au passage
+    interactive_level_y: 0.3       # affaissement des brins au passage
+    wind:                          # globales sgt_wind_* du shader d'herbe : valeurs de project.godot de la démo (623212f)
+      direction: {x: 1.0, up: 0.0, z: 0.0}   # sgt_wind_direction (x, y, z) ; « up » est l'axe vertical y du shader
+      strength: 0.15               # sgt_wind_strength
+      turbulence: 1.0              # sgt_wind_turbulence
+    # herbe qui s'écarte devant la caméra (scripts/grass_interaction.gd ; adaptation sylvigenese, pas une valeur de la démo)
+    interaction_texture_px: 512    # côté des textures d'interaction (celles de la démo font 512 px)
+    trample_radius_m: 0.6          # rayon du disque d'herbe écartée autour de la caméra (SANS SOURCE, provisoire ; illustration)
   seedlings:
     max_instances: 20000   # plafond de dessin des semis (illustration, non mesurée) ; les effectifs restent ceux de sim/cells
     generic_radius_over_height: 0.25   # semis dessiné par un générique : rayon = h x ce rapport (illustration, non mesurée, SANS SOURCE : le bloc ne donne pas de largeur de houppier de semis)
   wood:                     # illustration, non mesurée
     color: "#5b4a38"        # tronc et branches : une couleur de bois, distincte du feuillage
+    # mission 110 (décision de Pascal du 06/12/2026, retour sur Q2) : textures d'illustration communes à une famille, pas celles
+    # d'une essence ; ambientCG, CC0 (viewer-massif/CREDITS.md) ; illustration, non mesurée
+    texture: {feuillu: "res://textures/ecorce_feuillu_couleur.jpg", resineux: "res://textures/ecorce_resineux_couleur.jpg"}
+    normal_texture: {feuillu: "res://textures/ecorce_feuillu_normale.jpg", resineux: "res://textures/ecorce_resineux_normale.jpg"}
+    normal_scale: 1.0          # relief de la normale de l'écorce (1 = celui de la texture ; SANS SOURCE, provisoire)
+    tint_share: 0.0            # part de la couleur du bois mêlée à la texture ; 0 : texture seule, décision de Pascal du 06/12/2026 (SANS SOURCE, provisoire)
+    triplanar_scale_m: 1.0     # côté (m) d'une répétition de la texture d'écorce, projetée en triplanaire (SANS SOURCE, provisoire)
+    triplanar_sharpness: 4.0   # netteté du passage d'une projection à l'autre (exposant ; SANS SOURCE, provisoire)
   foliage:
     card_size_m: 0.6
     color_by_group: {feuillu: "#4f7a32", resineux: "#2f5a3a"}
+    # mission 110 : feuilles découpées (feuillus) et rameau à aiguilles (résineux) sur fond transparent, ambientCG, CC0 ;
+    # le seuil de découpe est celui de viewer.wind.foliage_surface.alpha_scissor_threshold (mission 109) ; illustration
+    texture: {feuillu: "res://textures/feuillage_feuillu.png", resineux: "res://textures/rameau_resineux.png"}
+    tint_share: 0.3            # part de la couleur de l'essence (color_by_group, color_by_essence) mêlée à la texture (SANS SOURCE, provisoire)
+    crown_triplanar_scale_m: 2.0     # houppier plein (génériques, triplanaire) et plans du LOD2 : côté (m) d'une répétition (SANS SOURCE, provisoire)
+    crown_triplanar_sharpness: 4.0   # houppier plein : netteté du passage d'une projection à l'autre (SANS SOURCE, provisoire)
+    # houppier plein (modèles génériques) et croix de plans du LOD2 : « texture » (projection triplanaire pour le houppier plein,
+    # UV dans chaque plan pour la croix) ou « couleur_unie »
+    full_crown: "texture"      # choix de l'orchestrateur par délégation de Pascal, 06/12/2026
   lod:
     fade_margin_m: 5
     chunk_m: 25             # côté d'une case de MultiMesh d'arbres (illustration, non mesurée)
+  # Mission 109 (décision de Pascal du 06/12/2026 : « Tu peux copier le code de la démo ») : ambiance reprise de
+  # godot-forest-demo (GamesNotDeveloped, commit 623212f, CC BY 4.0 ; viewer-massif/CREDITS.md). Les couleurs de la démo
+  # (flottants) sont arrondies à 8 bits (#rrggbb). Aucune ressource .tres de la démo n'est copiée : tout est ici.
+  render:                   # illustration, non mesurée
+    quality: "haut"         # préréglage appliqué : haut, moyen ou bas ; --quality <nom> le remplace ; Compatibility : bas
+    presets:                # mêmes clés pour les trois ; haut = la démo ; bas : sans SDFGI, sans SSIL, sans brouillard volumétrique
+      haut: {sdfgi: true, ssil: true, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
+      moyen: {sdfgi: false, ssil: false, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
+      bas: {sdfgi: false, ssil: false, ssao: false, volumetric_fog: false, fog: true, glow: true, color_correction: true, auto_exposure: false, sun_shafts: false, shadows: true, grass_interaction: false, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 100}   # shadow_max_distance_m 100 : SANS SOURCE, provisoire (la démo : 200)
+    environment:            # materials/environment.tres de la démo ; mission 110 : lumière réglée pour un massif (valeurs de la démo citées)
+      background_energy: 0.73
+      ambient_source: "color"
+      ambient_color: "#e8dab1"
+      ambient_energy: 1.2               # démo : 2,35 ; réglé pour un massif (110 : troncs et houppiers délavés) ; SANS SOURCE, provisoire
+      ambient_sky_contribution: 0.0     # démo : 0,0, inchangé (sans effet avec ambient_source « color »)
+      tonemap: "agx"
+      tonemap_exposure: 1.5             # démo : 1,32 ; réglé pour un massif (110) : compense la lumière d'ambiance baissée (Forward+) ; SANS SOURCE, provisoire
+      compatibility_tonemap_exposure: 0.85   # pas dans la démo (110) : Compatibility sort plus clair que Forward+ à réglages égaux ; SANS SOURCE, provisoire
+      tonemap_white: 9.64
+      agx_white: 2.0
+      agx_contrast: 1.57
+      ssao_light_affect: 0.11
+      glow_intensity: 0.96
+      glow_bloom: 0.23
+      fog_mode: "depth"
+      fog_light_color: "#ffffff"
+      fog_sun_scatter: 0.34
+      fog_density: 0.5                  # démo : 0,0885 ; réglé pour un massif (110) : en mode « depth », opacité au bout de la plage ; SANS SOURCE, provisoire
+      fog_sky_affect: 0.071
+      fog_depth_curve: 1.0              # démo : 0,33 (voile dès les premiers mètres) ; réglé pour un massif (110) : lisière nette ; SANS SOURCE, provisoire
+      fog_depth_begin_m: 3.4
+      fog_depth_end_m: 1000             # démo : 570,3 ; réglé pour un massif (110) : les blocs lointains s'estompent ; SANS SOURCE, provisoire
+      volumetric_fog_density: 0.005     # démo : 0,015 ; réglé pour un massif (110) : voile laiteux des préréglages haut et moyen ; SANS SOURCE, provisoire
+      volumetric_fog_albedo: "#c5bdb4"
+      volumetric_fog_gi_inject: 1.1
+      volumetric_fog_anisotropy: 0.35
+      volumetric_fog_length_m: 6.23
+      volumetric_fog_detail_spread: 1.5157164
+      volumetric_fog_ambient_inject: 0.11
+      volumetric_fog_sky_affect: 0.768
+      volumetric_fog_temporal_reprojection_amount: 0.951
+      saturation: 0.88
+      lut: "res://textures/lut3.png"   # lut/lut3.png de la démo (créée par GamesNotDeveloped), 33 tranches
+    auto_exposure: {scale: 0.25, speed: 3.0, min_sensitivity: 91.33, max_sensitivity: 506.5}   # CameraAttributesPractical de la démo ; scale, démo : 0,33 ; réglé pour un massif (110) ; SANS SOURCE, provisoire
+    sun:                    # DirectionalLight3D de levels/test_biomes.tscn ; orientation : viewer.sun ; ombres : préréglage
+      color: "#ffedd8"
+      energy: 1.409
+      indirect_energy: 0.925
+      volumetric_fog_energy: 6.176
+      angular_distance_deg: 2.5
+      sky_mode: "light_only"
+    sky:                    # scenery/materials/M_layered_cloud_sky.tres et ses deux bruits (cloud_noise_a.tres, cloud_noise_b.tres)
+      panorama: "res://textures/autumn_field_puresky_1k.exr"   # Poly Haven, CC0 ; réduit de 2048 à 1024 px de large
+      # vecteurs de texture : u (horizontal), v (vertical) ; « y » seul est un booléen ambigu en YAML 1.1
+      panorama_uv_offset: {u: -1.567, v: 0.11}
+      panorama_energy: 0.453
+      panorama_zenith_fade_start: 0.724
+      panorama_zenith_fade_end: 0.922
+      zenith_tint: "#96a8d0"
+      cloud_scroll_a: {u: 0.0014, v: 0.0002}
+      cloud_scroll_b: {u: -0.0023, v: 0.0008}
+      cloud_scale_a: {u: 0.065, v: 0.075}
+      cloud_scale_b: {u: 0.095, v: 0.19}
+      cloud_density_a: 0.887
+      cloud_density_b: 0.864
+      cloud_softness: 0.69
+      cloud_opacity: 0.54
+      cloud_horizon_fade: 0.349
+      cloud_top_fade: 0.087
+      cloud_brightness: 1.092
+      cloud_tint: "#fbf7ef"
+      cloud_plane_height: 0.099
+      cloud_plane_curve: 0.253
+      sun_disk_size: 0.07
+      sun_disk_softness: 0.421
+      sun_halo_size: 0.0755
+      sun_halo_strength: 1.266
+      sun_cloud_occlusion: 0.776
+      sun_energy_scale: 0.429
+      # bruits : la hauteur (512) et les octaves non écrits dans la démo y prennent la valeur par défaut de Godot, écrite ici
+      cloud_noise_a: {type: "cellular", seed: 5, frequency: 0.0067, octaves: 5, width_px: 1024, height_px: 512, seamless: true, seamless_blend_skirt: 0.215, ramp_interpolation: "cubic", ramp_from: 0.31400967, ramp_to: 0.65700483}
+      cloud_noise_b: {type: "perlin", seed: 0, frequency: 0.0155, octaves: 4, width_px: 1024, height_px: 512, seamless: true, seamless_blend_skirt: 0.1, ramp_interpolation: "linear", ramp_from: 0.0, ramp_to: 1.0}
+    sun_shafts:             # CompositorEffect de levels/test_biomes.tscn et SunShaftsController (distance)
+      color: "#b7a361"
+      density: 0.485
+      bright_threshold: 0.182
+      weight: 0.0355
+      decay: 0.93
+      exposure: 1.59
+      max_radius: 1.377
+      distance_m: 3000
+  wind:                     # illustration, non mesurée : vent des arbres (materials/tree_wind.gdshader de la démo)
+    direction: {x: 0.8, z: 0.3}   # gnd_wind_direction de la démo (repère de la vue : x est, z = -nord)
+    speed: 1.0              # gnd_wind_speed de la démo
+    strength: 4.0           # gnd_wind_strength de la démo
+    # mouvement commun au bois et au feuillage (les cartes restent sur leurs branches) : écorce du bouleau de la démo
+    # (objects/birch-tree-1/textures/Material.002.tres) ; hauteurs : en part de la hauteur du modèle (adaptation sylvigenese,
+    # SANS SOURCE, provisoire : celles de la démo sont en unités de ses modèles Sketchfab)
+    motion: {wind_speed: 1.0, wind_strength: 0.03, trunk_strength: 0.006, branch_frequency: 0.22, detail_frequency: 0.85, height_start_share: 0.3, height_end_share: 1.0}
+    wood_surface: {roughness: 0.96, metallic_specular: 0.5, alpha_scissor_threshold: 0.0, backlight: "#2e2e2e", sss_strength: 0.0}      # écorce du bouleau (Material.002)
+    foliage_surface: {roughness: 0.82, metallic_specular: 0.5, alpha_scissor_threshold: 0.514, backlight: "#bdbdbd", sss_strength: 0.523}   # feuilles du bouleau (Leaves.tres)

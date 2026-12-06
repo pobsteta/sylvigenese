@@ -360,6 +360,18 @@ def test_essence_of_the_generator_must_match_species_csv(tmp_path, capsys):
     refused(capsys, "tree_model", tree(tmp_path, mutate=borrowed), r"extras\.essence_generateur")
 
 
+def test_group_is_required_and_must_match_species_csv(tmp_path, capsys):
+    """Version 0.2 du contrat (mission 110) : `extras.groupe` exigé, égal à la colonne groupe de species.csv."""
+    def without(gltf):
+        del gltf["extras"]["groupe"]
+
+    def wrong(gltf):
+        gltf["extras"]["groupe"] = "resineux"   # un hêtre dit résineux
+    refused(capsys, "tree_model", tree(tmp_path, mutate=without), r"groupe")
+    refused(capsys, "tree_model", tree(tmp_path, mutate=wrong), r"extras\.groupe = 'resineux', 'feuillu' attendu")
+    accepted(capsys, "tree_model", tree(tmp_path, "61_mature.glb", species="61"))
+
+
 def test_stage_must_be_in_the_enumeration(tmp_path, capsys):
     refused(capsys, "tree_model", tree(tmp_path, "09_adulte.glb"), r"stade parmi")
 
