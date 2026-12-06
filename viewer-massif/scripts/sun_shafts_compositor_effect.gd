@@ -4,10 +4,22 @@
 ## Copié de « Godot Procedural Forest Demo » de GamesNotDeveloped (https://github.com/GamesNotDeveloped/godot-forest-demo),
 ## fichier scenery/SunShaftsCompositorEffect.gd, commit 623212f, licence du dépôt CC BY 4.0
 ## (https://creativecommons.org/licenses/by/4.0/). Le fichier ne porte aucun avis propre et la démo ne dit pas son origine.
-## MODIFIÉ pour sylvigenese : ni @tool ni class_name (chargé par preload) ; aucune valeur par défaut (couleur, densité, seuil,
-## poids, déclin, exposition, rayon : tout vient de config.yml, viewer.render.sun_shafts, par `configure`) ; les bornes
-## silencieuses (clampf, maxf) sont retirées : render_settings.gd refuse une valeur hors bornes par une erreur nommée ; le
-## calque de mise au point (« Debug ») est retiré. Le shader GLSL est celui de la démo, inchangé.
+## MODIFIÉ pour sylvigenese (liste complète, relecture de la PR #33) :
+## - ni @tool ni class_name (chargé par preload) ;
+## - aucune valeur par défaut : couleur, densité, seuil, poids, déclin, exposition et rayon viennent de config.yml
+##   (viewer.render.sun_shafts), posés par `configure(c)` (ajoutée) ; les propriétés exportées sont retirées ;
+## - les bornes silencieuses (clampf, maxf des setters) sont retirées : viewer_config.gd (NUMBERS, bornes du schéma) refuse une
+##   valeur hors bornes par une erreur nommée ;
+## - la position du soleil est posée par `set_sun(screen_uv, visible)` (ajoutée) au lieu des propriétés sun_screen_uv et
+##   sun_visible ; elle démarre à Vector2.ZERO et non à (0.5, 0.5). Sans effet à l'écran : sun_visible démarre à faux, et le
+##   pilote pose la position avant la première image dessinée ;
+## - le calque de mise au point (« Debug » : debug_overlay_strength, debug_overlay_color) est retiré ; ses quatre nombres du
+##   push constant sont passés à zéro, la valeur par défaut de la démo (calque éteint) ;
+## - un échec de compilation du shader ou de création du pipeline est gardé dans `init_error`, que main.gd écrit au bandeau
+##   (la démo ne faisait que push_error).
+## Le shader GLSL est celui de la démo, inchangé, y compris `SAMPLE_COUNT = 40` (nombre d'échantillons le long d'un rayon) :
+## une constante du GLSL, non reprise dans config.yml pour ne pas toucher au shader ; elle fixe le coût et la finesse des
+## rayons, et se change ici.
 ## Attribution et provenance : viewer-massif/CREDITS.md.
 extends CompositorEffect
 
@@ -116,6 +128,8 @@ var shader: RID
 var pipeline: RID
 var sampler: RID
 var _mutex := Mutex.new()
+## Cause d'un effet qui ne peut pas dessiner (compilation du shader, pipeline) : chaîne vide si l'effet est prêt.
+var init_error := ""
 
 
 func _init() -> void:
@@ -145,10 +159,13 @@ func _initialize_shader() -> void:
 	shader_file.source_compute = SHADER_CODE
 	var shader_spirv := rd.shader_compile_spirv_from_source(shader_file)
 	if shader_spirv.compile_error_compute != "":
-		push_error(shader_spirv.compile_error_compute)
+		init_error = "le shader des rayons de soleil ne compile pas : " + shader_spirv.compile_error_compute.strip_edges()
+		push_error(init_error)
 		return
 	shader = rd.shader_create_from_spirv(shader_spirv)
 	if not shader.is_valid():
+		init_error = "le shader des rayons de soleil n'a pas pu être créé"
+		push_error(init_error)
 		return
 	var sampler_state := RDSamplerState.new()
 	sampler_state.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
@@ -157,6 +174,9 @@ func _initialize_shader() -> void:
 	sampler_state.repeat_v = RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE
 	sampler = rd.sampler_create(sampler_state)
 	pipeline = rd.compute_pipeline_create(shader)
+	if not pipeline.is_valid():
+		init_error = "le pipeline des rayons de soleil n'a pas pu être créé"
+		push_error(init_error)
 
 
 func _render_callback(callback_type: int, render_data: RenderData) -> void:

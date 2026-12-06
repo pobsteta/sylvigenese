@@ -29,8 +29,9 @@ Sur AZERTY, « Q » va donc à gauche et c'est « A » qui descend (la touche à
 `config.yml`. Un nom inconnu arrête la vue (code 2 s'il vient de la commande, 3 s'il vient de `config.yml`). En Compatibility, la
 vue prend « bas » et dit à l'écran ce qu'elle ne sait pas rendre.
 
-`--selftest` (même commande) : charge la zone sans rendu, écrit une ligne `SELFTEST {json}` et sort à 0. Sortie non nulle
-avec la cause en français : 2 arguments, 3 `config.yml`, 4 zone, année ou point (années disponibles, emprise), 5 modèles ou blocs.
+`--selftest` (même commande) : charge la zone et pose l'ambiance du préréglage, sans rendu, écrit une ligne `SELFTEST {json}`
+et sort à 0. Sortie non nulle avec la cause en français : 2 arguments, 3 `config.yml` (clé manquante, nombre illisible ou hors
+des bornes du schéma), 4 zone, année ou point (années disponibles, emprise), 5 modèles ou blocs.
 
 `config.yml` (bloc `viewer`, constantes d'affichage provisoires « illustration, non mesurée ») est cherché dans la zone, à
 deux niveaux au-dessus de la zone (`data/<zone>/../../`), dans le dossier courant, à côté de `viewer-massif/`, à côté de

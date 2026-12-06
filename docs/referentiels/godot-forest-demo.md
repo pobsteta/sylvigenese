@@ -169,7 +169,8 @@ d'herbe seul). Depuis le même commit `623212f` (CC BY 4.0), la mission 109 copi
 soleil (`SunShafts*`, modifiés : sans valeur par défaut ni borne silencieuse), les shaders de mouvement, de normales et de flou de
 l'herbe (MIT, IcterusGames), la LUT `lut3.png`, le motif de vent `wind_pattern.png` et le panorama Poly Haven (CC0, vérifié sur
 la page le 06/12/2026, réduit à 1024 px), et recopie dans `config.yml` les valeurs de `environment.tres`, du soleil, du ciel, des
-matériaux du bouleau et de `grass.tres`. Ne sont pas repris : la musique, `uniplayer`, `debug_menu`, les modèles Sketchfab et
+matériaux du bouleau, des globales `sgt_wind_*` et, en partie, de `grass.tres` (ni `optimization_by_distance` ni l'albedo
+gris : voir `viewer-massif/CREDITS.md`). Ne sont pas repris : la musique, `uniplayer`, `debug_menu`, les modèles Sketchfab et
 `gnd_biomes` (imposteurs et LOD de densité). Chaque fichier copié porte en tête l'auteur, le titre, le lien, la licence, le commit
 et « modifié » s'il l'est ; la liste fichier par fichier et les points de provenance non tranchés (`author="OpenAI"` de
 `gnd_biomes`, origine non dite des `SunShafts*`, du ciel et de `wind_pattern.png`) sont dans `viewer-massif/CREDITS.md`.

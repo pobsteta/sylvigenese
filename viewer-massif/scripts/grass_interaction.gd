@@ -48,6 +48,28 @@ static func trample_image(size_px: int, radius_m: float) -> Image:
 	return img
 
 
+## Cadre d'une pixel de large, transparent à l'intérieur : la même forme que motion_frame.png et normal_frame.png de la démo
+## (512 x 512, bord d'une pixel), que motion1 et blur2 posent par-dessus leur résultat pour que rien ne traîne au bord de la
+## fenêtre. La démo ne les branche nulle part ; ici ils sont fabriqués à la taille de la chaîne et posés.
+static func _hollow(img: Image) -> Image:
+	img.fill_rect(Rect2i(1, 1, img.get_width() - 2, img.get_height() - 2), Color.TRANSPARENT)
+	return img
+
+
+## Cadre de motion_frame : bord à la plus grande valeur sur 16 bits (rouge et vert pleins), soit « herbe libre ».
+static func motion_frame_image(size_px: int) -> Image:
+	var img := Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
+	img.fill(Color.YELLOW)
+	return _hollow(img)
+
+
+## Cadre de normal_frame : bord à la normale neutre (pas d'écartement), (128, 128, 0) comme normal_frame.png de la démo.
+static func normal_frame_image(size_px: int) -> Image:
+	var img := Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
+	img.fill(Color.from_rgba8(128, 128, 0))
+	return _hollow(img)
+
+
 func _pass(name_: String, shader: Shader, size_px: int) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.name = name_
@@ -86,6 +108,8 @@ func configure(cam: Camera3D, grass: Dictionary) -> void:
 	_mat(normal).set_shader_parameter("depth_texture", motion.get_texture())
 	_mat(blur1).set_shader_parameter("normal_texture", normal.get_texture())
 	_mat(displacement).set_shader_parameter("normal_texture", blur1.get_texture())
+	_motion_material.set_shader_parameter("motion_frame", ImageTexture.create_from_image(motion_frame_image(n)))
+	_mat(displacement).set_shader_parameter("normal_frame", ImageTexture.create_from_image(normal_frame_image(n)))
 	globals = {"sgt_motion_texture": motion.get_texture(), "sgt_normal_displacement": displacement.get_texture()}
 	for k in globals:
 		RenderingServer.global_shader_parameter_set(k, globals[k])

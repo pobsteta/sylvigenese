@@ -1,8 +1,8 @@
 ## Point d'entrée de la vue massif : `godot --path viewer-massif -- --zone <dossier> --x <X> --y <Y> --year <A> [--selftest]`.
 ## Lit les arguments, la configuration d'affichage, `massif/index.json`, bâtit la scène et affiche le bandeau de mentions.
-## `--selftest` : même chargement, sans entrée ni rendu ; écrit une ligne `SELFTEST {json}` (blocs, arbres, génériques, brins
-## d'herbe, semis, plafond atteint) et sort à 0. Codes de sortie : 2 arguments, 3 configuration, 4 zone ou année ou point,
-## 5 modèles ou blocs. Un refus donne la cause en français (années disponibles, emprise), jamais l'année voisine.
+## `--selftest` : même chargement et même ambiance (préréglage compris), sans entrée, sans bandeau ni rendu ; écrit une ligne
+## `SELFTEST {json}` (blocs, arbres, génériques, brins d'herbe, semis, plafond atteint) et sort à 0. Codes de sortie :
+## 2 arguments, 3 configuration, 4 zone ou année ou point, 5 modèles ou blocs. Un refus donne la cause en français (années disponibles, emprise), jamais l'année voisine.
 ## Mission 109 : ambiance de godot-forest-demo (render_settings.gd) au préréglage de viewer.render.quality ou de `--quality`
 ## (un nom inconnu : code 2 s'il vient de la ligne de commande, 3 s'il vient de config.yml) ; en Compatibility, « bas » et une
 ## ligne à l'écran qui dit ce qui n'est pas rendu.
@@ -18,6 +18,8 @@ const RenderSettings := preload("res://scripts/render_settings.gd")
 const ShaftsController := preload("res://scripts/sun_shafts_controller.gd")
 
 var render_choice: Dictionary = {}
+## Cause pour laquelle les rayons de soleil demandés par le préréglage ne sont pas rendus (dite au bandeau) ; vide sinon.
+var shafts_error := ""
 
 
 func _die(code: int, msg: String) -> void:
@@ -54,6 +56,10 @@ func _ready() -> void:
 		_die(5, r["error"])
 		return
 	view.wait_for_grass()
+	# L'ambiance est bâtie avant la ligne SELFTEST : les comptes écrits sont ceux de la vue telle qu'elle s'affiche au préréglage
+	# retenu (test_aspect_109 : mêmes comptes aux trois préréglages).
+	if not _build_environment(view, cfg["data"]):
+		return
 	if a["selftest"]:
 		var s: Dictionary = view.stats
 		print("SELFTEST " + JSON.stringify({
@@ -61,8 +67,6 @@ func _ready() -> void:
 			"grass_instances": s["grass_instances"], "seedlings": s["seedlings"], "seedling_generic_species": s["seedling_generic_species"], "truncated": s["truncated"], "seedlings_truncated": s["seedlings_truncated"],
 		}))
 		get_tree().quit(0)
-		return
-	if not _build_environment(view, cfg["data"]):
 		return
 	_build_hud(view, a, here["block_id"], cfg["data"])
 
@@ -89,8 +93,9 @@ func _build_environment(view: Node3D, cfg: Dictionary) -> bool:
 		shafts.set_script(ShaftsController)
 		view.add_child(shafts)
 		shafts.call("configure", we, sun, float(render["sun_shafts"]["distance_m"]), render["sun_shafts"])
+		shafts_error = str(shafts.get("effect").get("init_error"))
 	if RenderingServer.get_current_rendering_method() != RenderSettings.COMPATIBILITY_METHOD:   # FXAA : Forward+ et Mobile seuls (dit à l'écran)
-		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if bool(preset["fxaa"]) else Viewport.SCREEN_SPACE_AA_DISABLED
+		view.get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if bool(preset["fxaa"]) else Viewport.SCREEN_SPACE_AA_DISABLED
 	if bool(preset["grass_interaction"]):
 		view.enable_grass_interaction()
 	return true
@@ -148,6 +153,8 @@ func _build_hud(view: Node3D, a: Dictionary, block_id: String, cfg: Dictionary) 
 	var mention := str(cfg["mention"])
 	var lines := [mention.substr(0, 1).to_upper() + mention.substr(1)]
 	lines.append(quality_text(render_choice))
+	if shafts_error != "":
+		lines.append(shafts_text(shafts_error))
 	if view.stats["non_cale_trees"] > 0:
 		lines.append(non_cale_text(view.non_cale_models, int(h["listed_models"])))
 	if view.stats["cw_zero_trees"] > 0:
@@ -167,6 +174,11 @@ static func quality_text(choice: Dictionary) -> String:
 	if str(choice["message"]) != "":
 		return str(choice["message"])
 	return "Rendu : préréglage « %s »" % str(choice["name"])
+
+
+## Ligne du bandeau quand l'effet des rayons de soleil ne peut pas dessiner (shader qui ne compile pas, pipeline absent).
+static func shafts_text(error: String) -> String:
+	return "Rayons de soleil non rendus : %s" % error
 
 
 ## « Non calé » d'après les extras `calage` des .glb chargés : arbres et modèles comptés, groupe jamais supposé. Les `listed`

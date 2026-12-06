@@ -87,6 +87,7 @@ func setup(zone_dir: String, idx: Dictionary, config: Dictionary, x: float, y: f
 	_make_flat_normal()
 	_set_global_shader_textures()
 	RenderSettings.set_wind_globals(cfg["wind"])
+	RenderSettings.set_grass_wind_globals(cfg["grass"])
 	for id in blocks:
 		var rr := _build_block(zone_dir, id)
 		if not rr["ok"]:

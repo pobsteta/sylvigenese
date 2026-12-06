@@ -8,6 +8,7 @@ dans les scripts : une clé absente arrête la vue en code 3.
 Ce test lit les sources GDScript (pas de Godot requis) et échoue si un littéral de ce genre revient. Les seules constantes
 numériques admises dans les scripts sont des conventions ou des unités, nommées ici avec la raison.
 """
+import json
 import re
 from pathlib import Path
 
@@ -230,6 +231,30 @@ def test_the_render_presets_have_the_same_keys_in_config_schema_and_script():
     assert ref["required"] == names and all(ref["properties"][n] == {"$ref": "#/$defs/viewer_render_preset"} for n in names)
     # bas : sans SDFGI, sans SSIL, sans brouillard volumétrique (fiche de la mission 109)
     assert not any(presets["bas"][k] for k in ("sdfgi", "ssil", "volumetric_fog"))
+
+
+def schema_numbers():
+    """Nombres du bloc viewer dans le schéma : {chemin: {type, bornes}}, préréglages exclus (contrôlés par render_settings.gd)."""
+    schema = json.loads((ROOT / "contracts" / "json" / "config.schema.json").read_text(encoding="utf-8"))
+
+    def walk(node, prefix):
+        if "$ref" in node:
+            node = schema["$defs"][node["$ref"].rsplit("/", 1)[1]]
+        if node.get("type") == "object":
+            for key, sub in node.get("properties", {}).items():
+                yield from walk(sub, f"{prefix}{key}.")
+        elif node.get("type") in ("number", "integer"):
+            yield prefix[:-1], {k: node[k] for k in ("type", "minimum", "exclusiveMinimum", "maximum", "exclusiveMaximum") if k in node}
+    return {p: b for p, b in walk(schema["properties"]["viewer"], "") if not p.startswith("render.presets.")}
+
+
+def test_the_view_checks_every_number_with_the_bounds_of_the_schema():
+    """Relecture de la PR #33 : chaque nombre du bloc viewer est contrôlé par la vue (viewer_config.NUMBERS : type et bornes),
+    avec les bornes du schéma ; float() d'une chaîne vaudrait 0 sans rien dire."""
+    text = (ROOT / "viewer-massif" / "scripts" / "viewer_config.gd").read_text(encoding="utf-8")
+    block = text.split("const NUMBERS := {", 1)[1].split("\n}\n", 1)[0]
+    table = {m.group(1): json.loads(m.group(2)) for m in re.finditer(r'^\s*"([a-z_.0-9]+)": (\{.*?\}),?$', block, re.M)}
+    assert table == schema_numbers()
 
 
 def test_no_demo_resource_file_carries_display_values():

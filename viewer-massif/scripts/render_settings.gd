@@ -40,9 +40,6 @@ const SKY_MODES := {"light_and_sky": DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY, 
 const SHADOW_SPLITS := {1: DirectionalLight3D.SHADOW_ORTHOGONAL, 2: DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, 4: DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS}
 const NOISE_TYPES := {"simplex": FastNoiseLite.TYPE_SIMPLEX, "simplex_smooth": FastNoiseLite.TYPE_SIMPLEX_SMOOTH, "cellular": FastNoiseLite.TYPE_CELLULAR, "perlin": FastNoiseLite.TYPE_PERLIN, "value_cubic": FastNoiseLite.TYPE_VALUE_CUBIC, "value": FastNoiseLite.TYPE_VALUE}
 const RAMP_INTERPOLATIONS := {"linear": Gradient.GRADIENT_INTERPOLATE_LINEAR, "constant": Gradient.GRADIENT_INTERPOLATE_CONSTANT, "cubic": Gradient.GRADIENT_INTERPOLATE_CUBIC}
-## Bornes que l'effet des rayons de soleil appliquait en silence (clampf, maxf dans la démo) : ici, hors bornes = refus nommé.
-const SHAFT_UNIT_RANGE := ["density", "bright_threshold", "decay"]
-const SHAFT_NON_NEGATIVE := ["weight", "exposure", "max_radius"]
 ## Uniforms de tree_wind.gdshader qui ne servent pas : textures non lues (use_*_texture = false, couleur unie par essence).
 const WIND_UNUSED_UNIFORMS := ["albedo_texture", "normal_texture", "roughness_texture", "normal_scale", "roughness_texture_channel"]
 
@@ -60,7 +57,9 @@ static func _color_error(where: String, value) -> String:
 
 
 ## Contrôle du bloc viewer.render (et viewer.wind) déjà présent dans `root` : chaîne vide si tout va bien, sinon la cause.
-## Appelé par viewer_config.gd après le contrôle des clés exigées : un préréglage incomplet ou inconnu arrête la vue (code 3).
+## Appelé par viewer_config.gd après le contrôle des clés exigées et des nombres (viewer_config.NUMBERS : type et bornes du
+## schéma, dont celles que l'effet des rayons de soleil appliquait en silence par clampf et maxf dans la démo) : un préréglage
+## incomplet ou inconnu arrête la vue (code 3).
 static func check(root: Dictionary) -> String:
 	var render: Dictionary = root["render"]
 	var presets = render["presets"]
@@ -114,13 +113,6 @@ static func check(root: Dictionary) -> String:
 			return "viewer.render.sky.%s = « %s » : ressource introuvable" % [res_key, str(render["sky"][res_key])]
 	if not ResourceLoader.exists(str(env["lut"])):
 		return "viewer.render.environment.lut = « %s » : ressource introuvable" % str(env["lut"])
-	var shafts: Dictionary = render["sun_shafts"]
-	for k in SHAFT_UNIT_RANGE:
-		if not (float(shafts[k]) >= 0.0 and float(shafts[k]) <= 1.0):
-			return "viewer.render.sun_shafts.%s = %s : hors de [0, 1]" % [k, str(shafts[k])]
-	for k in SHAFT_NON_NEGATIVE:
-		if not float(shafts[k]) >= 0.0:
-			return "viewer.render.sun_shafts.%s = %s : une valeur positive ou nulle est exigée" % [k, str(shafts[k])]
 	var wind: Dictionary = root["wind"]
 	for role in ["wood_surface", "foliage_surface"]:
 		var e := _color_error("viewer.wind.%s.backlight" % role, wind[role]["backlight"])
@@ -295,6 +287,21 @@ static func set_wind_globals(wind: Dictionary) -> Dictionary:
 		"gnd_wind_direction": Vector2(float(wind["direction"]["x"]), float(wind["direction"]["z"])),
 		"gnd_wind_speed": float(wind["speed"]),
 		"gnd_wind_strength": float(wind["strength"]),
+	}
+	for k in values:
+		RenderingServer.global_shader_parameter_set(k, values[k])
+	return values
+
+
+## Variables globales du vent de l'herbe (sgt_wind_direction, sgt_wind_strength, sgt_wind_turbulence du shader de
+## SimpleGrassTextured, déclarées dans project.godot) posées depuis viewer.grass.wind ; rend ce qui est posé. sgt_wind_movement
+## reste à zéro dans project.godot, comme dans la démo : un état du défilement du motif, que ni la démo ni la vue ne font avancer.
+static func set_grass_wind_globals(grass: Dictionary) -> Dictionary:
+	var w: Dictionary = grass["wind"]
+	var values := {
+		"sgt_wind_direction": Vector3(float(w["direction"]["x"]), float(w["direction"]["up"]), float(w["direction"]["z"])),
+		"sgt_wind_strength": float(w["strength"]),
+		"sgt_wind_turbulence": float(w["turbulence"]),
 	}
 	for k in values:
 		RenderingServer.global_shader_parameter_set(k, values[k])

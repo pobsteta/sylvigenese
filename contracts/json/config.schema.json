@@ -583,7 +583,8 @@
             "interactive_level_xz",
             "interactive_level_y",
             "interaction_texture_px",
-            "trample_radius_m"
+            "trample_radius_m",
+            "wind"
           ],
           "additionalProperties": false,
           "properties": {
@@ -660,6 +661,46 @@
               "description": "rayon du disque d'herbe écartée autour de la caméra (illustration, non mesurée, sans source)",
               "type": "number",
               "exclusiveMinimum": 0
+            },
+            "wind": {
+              "description": "globales sgt_wind_* du shader d'herbe (valeurs de project.godot de godot-forest-demo, 623212f) ; illustration, non mesurée",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "direction",
+                "strength",
+                "turbulence"
+              ],
+              "properties": {
+                "direction": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "x",
+                    "up",
+                    "z"
+                  ],
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "up": {
+                      "type": "number"
+                    },
+                    "z": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "strength": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "turbulence": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
             }
           }
         },

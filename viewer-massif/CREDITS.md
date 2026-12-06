@@ -19,8 +19,8 @@ Projet sous licence GPL-3 (voir le dépôt). Ce qui suit est repris d'ailleurs, 
 | `shaders/layered_cloud_sky.gdshader` | `scenery/shaders/layered_cloud_sky.gdshader` | CC BY 4.0 (dépôt) | oui : `TIME` passé en argument à `sample_cloud_layer` (Compatibility ne le connaît pas hors de `sky()`), calcul inchangé |
 | `shaders/tree_wind.gdshader` | `materials/tree_wind.gdshader` | CC BY 4.0 | non (réglé par le code : `use_albedo_texture = false`, couleur unie par essence, décision Q2) |
 | `shaders/grass_motion1.gdshader`, `grass_motion2`, `grass_normal`, `grass_blur1`, `grass_blur2` | `grass/shaders/motion1`, `motion2`, `normal`, `blur1`, `blur2` | MIT, IcterusGames (avis et texte MIT gardés) | non (renommés avec le préfixe `grass_`) |
-| `scripts/sun_shafts_compositor_effect.gd` | `scenery/SunShaftsCompositorEffect.gd` | CC BY 4.0 (dépôt) | oui : ni `@tool` ni `class_name` ; aucune valeur par défaut (tout vient de `config.yml`) ; bornes silencieuses (`clampf`, `maxf`) retirées au profit d'un refus nommé ; calque de mise au point retiré ; shader GLSL inchangé |
-| `scripts/sun_shafts_controller.gd` | `scenery/SunShaftsController.gd` | CC BY 4.0 (dépôt) | oui : ni `@tool` ni `class_name` ; `configure()` au lieu des chemins de nœuds et de la caméra de l'éditeur ; distance sans valeur par défaut |
+| `scripts/sun_shafts_compositor_effect.gd` | `scenery/SunShaftsCompositorEffect.gd` | CC BY 4.0 (dépôt) | oui : ni `@tool` ni `class_name` ; aucune valeur par défaut (tout vient de `config.yml`, par `configure`, ajoutée) ; bornes silencieuses (`clampf`, `maxf`) retirées au profit d'un refus nommé (`viewer_config.gd`, bornes du schéma) ; position du soleil posée par `set_sun` (ajoutée), qui démarre à `Vector2.ZERO` et non à (0,5 ; 0,5) ; calque de mise au point retiré ; échec de compilation gardé dans `init_error` et dit au bandeau ; shader GLSL inchangé (`SAMPLE_COUNT = 40` compris) ; liste complète en tête du fichier |
+| `scripts/sun_shafts_controller.gd` | `scenery/SunShaftsController.gd` | CC BY 4.0 (dépôt) | oui : ni `@tool` ni `class_name` ; `configure(world_environment, light, distance_m, shafts)` au lieu des chemins de nœuds exportés ; distance sans valeur par défaut ; effet installé une fois dans `configure` (appels à `_ensure_effect_installed()` retirés de `_enter_tree`, `_ready` et `_update_effect`, sans changement de rendu : rien d'autre ne touche au compositeur) ; `_refresh_effect`, `_get_active_camera` et `_get_active_viewport_size` (éditeur) supprimées ; liste complète en tête du fichier |
 | `textures/lut3.png` (+ `.import` : texture 3D, 33 tranches) | `lut/lut3.png` | CC BY 4.0 (README : « Created with Krita by GamesNotDeveloped ») | non (sha256 `ade4c9750563fe1875fb1a70cb7b19cd591c9e178f59219f081666583e134bdd`) |
 | `textures/wind_pattern.png` | `grass/wind_pattern.png` | CC BY 4.0 (dépôt) ; origine propre non dite (voir plus bas) | non (sha256 `ec9e8ff17938c2a565846e9b667fc58336f944c677cbab816194af690fd1971a`) |
 | `textures/autumn_field_puresky_1k.exr` | `textures/autumn_field_puresky_2k.exr` | CC0 (Poly Haven, voir plus bas) | oui : réduit de 2048 x 1024 à 1024 x 512 (Lanczos, demi-flottants), 1,0 Mo au lieu de 22,5 Mo (sha256 `701ef1ac4e88cc176fea45f77fd4dab7910a95ad44336bcbc2f07df30fbbba6a`) |
@@ -33,7 +33,25 @@ Projet sous licence GPL-3 (voir le dépôt). Ce qui suit est repris d'ailleurs, 
   `directional_shadow_mode = 1`, soit deux découpes, distance 200 m), les rayons de soleil du même fichier,
   `scenery/materials/M_layered_cloud_sky.tres`, `cloud_noise_a.tres` et `cloud_noise_b.tres`, les matériaux du bouleau
   (`objects/birch-tree-1/textures/Material.002.tres` et `Leaves.tres` : aspect et vent ; le modèle n'est pas repris),
-  `grass/grass.tres` (matériau de l'herbe) et les globales `gnd_wind_*` de `project.godot`. Les couleurs sont arrondies à 8 bits.
+  `grass/grass.tres` (matériau de l'herbe, **en partie** : voir le point suivant), les globales `gnd_wind_*` et `sgt_wind_direction`,
+  `sgt_wind_strength`, `sgt_wind_turbulence` de `project.godot` (dans `viewer.wind` et `viewer.grass.wind` ; `project.godot` de
+  la vue les déclare à zéro et la vue les pose au démarrage). Les couleurs sont arrondies à 8 bits.
+- **`grass/grass.tres` : reprise partielle.** Repris : `light_mode`, `alpha_scissor_threshold`, `backlight`, `scale_var`,
+  `grass_strength`, `interactive_level_xz`, `interactive_level_y` (bloc `viewer.grass`). Non repris :
+  - `optimization_by_distance = true` (avec `optimization_level` 7, `optimization_dist_min` 10, `optimization_dist_max` 50) :
+    le shader éclaircit alors l'herbe avec la distance ; la densité des brins doit suivre le couvert de la cellule (fiche de
+    la mission 109), elle ne doit pas baisser selon la place de la caméra. La vue laisse le défaut du shader (`false`) ;
+  - `albedo = Color(0.754, 0.754, 0.754)`, gris qui teinte la texture d'herbe : la vue garde `viewer.grass.color`
+    (`#5b7f3a`, mission 072). Les deux ne s'ajoutent pas : prendre l'albedo de la démo changerait la couleur de l'herbe à
+    l'écran, question laissée à Pascal ;
+  - `scale_h` et `grass_size_y` (1,0 dans la démo) : la vue les tire de `viewer.grass.blade_height_m` (mission 072) ;
+  - déjà en place avant la mission 109 : `texture_albedo` (`grassbushcc008.png`, copié à la mission 072) et `texture_frames` ;
+    `normal_scale`, `metallic`, `roughness`, `specular`, `scale_w` : valeurs égales aux défauts du shader, non posées.
+- **`motion_frame` et `normal_frame`** (cadres des passes `grass_motion1` et `grass_blur2`) : la démo a `grass/motion_frame.png`
+  et `grass/normal_frame.png` (512 x 512, bord d'une pixel opaque, (255, 255, 0) et (128, 128, 0), intérieur transparent)
+  mais ne les branche nulle part. La vue ne les copie pas : `scripts/grass_interaction.gd` fabrique des cadres de même forme
+  à la taille de la chaîne (`viewer.grass.interaction_texture_px`) et les pose explicitement ; sans eux, le shader prenait sa
+  valeur par défaut transparente (aucun cadre).
 - **Écrit pour sylvigenese (pas une copie) :** `scripts/render_settings.gd`, `scripts/grass_interaction.gd` (la démo ne fait pas
   tourner la chaîne d'interaction de l'herbe : ses trois textures sont des images fixes ; ici la chaîne tourne, et le disque
   autour de la caméra remplace `distance.gdshader`, qui demande un corps de joueur et une carte des hauteurs).
@@ -42,7 +60,8 @@ Projet sous licence GPL-3 (voir le dépôt). Ce qui suit est repris d'ailleurs, 
     et son « LOD de densité » ne sont pas repris, voir plus bas) ;
   - `scenery/SunShafts*` et `scenery/shaders/layered_cloud_sky.gdshader` n'ont pas d'avis propre : ils sont couverts par la
     licence du dépôt, mais leur origine n'est pas dite ;
-  - `grass/wind_pattern.png` n'a pas d'avis propre ; le README attribue « grass texture and shaders » à SimpleGrassTextured
+  - `grass/wind_pattern.png` n'a pas d'avis propre ; le README dit, tel quel : « Grass texture and shadres [sic] are taken
+    from SimpleGrassTextured asset from IcterusGames (MIT licensed) », sans nommer ce fichier ni l'attribuer à SimpleGrassTextured
     (IcterusGames, MIT) sans nommer ce fichier : couvert par la licence du dépôt, origine non établie ;
   - panorama : Poly Haven, « Autumn Field (Pure Sky) », **CC0** selon le README de la démo ; **vérifié le 06/12/2026** sur
     https://polyhaven.com/a/autumn_field_puresky (champ `license` = https://creativecommons.org/publicdomain/zero/1.0/,
@@ -52,7 +71,8 @@ Projet sous licence GPL-3 (voir le dépôt). Ce qui suit est repris d'ailleurs, 
 - **Non repris :** la musique (licence Pixabay, non libre), `addons/uniplayer`, `addons/debug_menu`, les modèles Sketchfab
   (ce ne sont pas nos essences ; décision Q2), `addons/gnd_biomes` (imposteurs et LOD de densité : laissés, voir le rendu de
   la mission 109), `grass/shaders/distance.gdshader` et `position.gdshader` (corps de joueur, absent ici), les variantes du
-  shader d'herbe, `grass/normal.png`, `motion.png`, `*_frame.png` et `grass.mesh` (remplacés par la chaîne qui tourne),
+  shader d'herbe, `grass/normal.png` et `motion.png` (images fixes, remplacées par la chaîne qui tourne), `motion_frame.png` et
+  `normal_frame.png` (fabriqués à la même forme, voir plus haut), `grass.mesh`,
   `scenery/TerrainPatch3D.gd`, la texture de sol `Ground020` et le reste.
 
 ## Shader d'herbe : SimpleGrassTextured (MIT)

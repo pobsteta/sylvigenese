@@ -33,13 +33,14 @@ _Modèle de carte :_
 
 - M6b · imposteurs et LOD de densité de la démo (point 5 de 109) : rendu en texture au chargement des .glb ; mention des arbres masqués au bandeau à décider par Pascal · depuis le cycle 24
 - M6b · réglage de l'ambiance sur la Quadro (voile du brouillard, surexposition sans exposition automatique, images par seconde aux trois préréglages) · depuis le cycle 24
+- M6b · contrôle des couleurs #rrggbb des anciennes clés du bloc viewer (ground, hud, grass, wood) · depuis le cycle 24
 
 ## Validé
 
 
 ## Planifié
 
-- [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · rendue, relecture à faire (PR #33)
+- [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · relue et reprise, prête pour Pascal (PR #33)
 - [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8

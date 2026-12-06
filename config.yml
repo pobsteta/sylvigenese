@@ -111,6 +111,10 @@ viewer:
     grass_strength: 0.344          # raideur des brins face au vent
     interactive_level_xz: 3.0      # écartement des brins au passage
     interactive_level_y: 0.3       # affaissement des brins au passage
+    wind:                          # globales sgt_wind_* du shader d'herbe : valeurs de project.godot de la démo (623212f)
+      direction: {x: 1.0, up: 0.0, z: 0.0}   # sgt_wind_direction (x, y, z) ; « up » est l'axe vertical y du shader
+      strength: 0.15               # sgt_wind_strength
+      turbulence: 1.0              # sgt_wind_turbulence
     # herbe qui s'écarte devant la caméra (scripts/grass_interaction.gd ; adaptation sylvigenese, pas une valeur de la démo)
     interaction_texture_px: 512    # côté des textures d'interaction (celles de la démo font 512 px)
     trample_radius_m: 0.6          # rayon du disque d'herbe écartée autour de la caméra (SANS SOURCE, illustration)

@@ -4,9 +4,20 @@
 ## Copié de « Godot Procedural Forest Demo » de GamesNotDeveloped (https://github.com/GamesNotDeveloped/godot-forest-demo),
 ## fichier scenery/SunShaftsController.gd, commit 623212f, licence du dépôt CC BY 4.0
 ## (https://creativecommons.org/licenses/by/4.0/). Le fichier ne porte aucun avis propre et la démo ne dit pas son origine.
-## MODIFIÉ pour sylvigenese : ni @tool ni class_name ; les chemins de nœuds exportés et la caméra de l'éditeur sont remplacés
-## par `configure(world_environment, light, distance_m)` (la vue bâtit ses nœuds dans le code) ; la distance du soleil n'a pas
-## de valeur par défaut (config.yml, viewer.render.sun_shafts.distance_m) ; l'effet reçoit la position du soleil par `set_sun`.
+## MODIFIÉ pour sylvigenese (liste complète, relecture de la PR #33) :
+## - ni @tool ni class_name ;
+## - les chemins de nœuds exportés (world_environment_path, directional_light_path) et la distance exportée (10000 par défaut)
+##   sont remplacés par `configure(world_environment: WorldEnvironment, light: DirectionalLight3D, distance_m: float,
+##   shafts: Dictionary)` : la vue bâtit ses nœuds dans le code, la distance vient de viewer.render.sun_shafts.distance_m sans
+##   valeur par défaut, et `shafts` (viewer.render.sun_shafts) est passé à l'effet par son `configure` ;
+## - l'effet est installé une seule fois, dans `configure` : les appels à _ensure_effect_installed() de _enter_tree, de _ready
+##   et de _update_effect (à chaque image) sont retirés. Dans la démo, ils réinstallaient l'effet si l'éditeur avait changé le
+##   compositeur ; ici rien d'autre ne touche au compositeur du WorldEnvironment après `configure`, et le rendu ne change pas ;
+## - _refresh_effect (appelée par les setters exportés) et _get_active_camera, _get_active_viewport_size (caméra et taille de
+##   la vue de l'éditeur) sont supprimées : la caméra et la taille sont celles de get_viewport() ;
+## - la position du soleil est donnée à l'effet par `set_sun(uv, visible)` (ajoutée à l'effet) et non par `effect.set(...)` ;
+##   quand le soleil est caché, la position passée est Vector2.ZERO (la démo laissait la dernière position, sans effet à
+##   l'écran puisque l'effet ne dessine rien quand sun_visible est faux).
 ## Attribution et provenance : viewer-massif/CREDITS.md.
 extends Node
 

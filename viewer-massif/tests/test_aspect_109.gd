@@ -213,6 +213,75 @@ func test_les_comptes_d_arbres_ne_dependent_pas_du_prereglage() -> void:
 		assert_eq(r["comptes"], ref["comptes"], "préréglage %s : mêmes comptes (arbres, génériques, herbe, semis)" % nom)
 
 
+## Les comptes et le bandeau sont relus avant et après la pose de l'ambiance, dans le même processus, pour chaque préréglage :
+## une ambiance qui toucherait aux arbres (stats, texte du bandeau) fait échouer ce test (relecture de la PR #33).
+func test_l_ambiance_ne_touche_ni_aux_comptes_ni_au_bandeau() -> void:
+	var R = need(RS)
+	var M = need(MAIN)
+	var V = need(VIEW)
+	var cfg := _config()
+	var idx: Dictionary = need("res://scripts/zone_reader.gd").read_index(zone_path())
+	for nom in ["haut", "moyen", "bas"]:
+		var view: Node3D = V.new()
+		add_child_autofree(view)
+		var r: Dictionary = view.setup(zone_path(), idx["data"], cfg, 700250.0, 6500250.0, 2022)
+		assert_true(r["ok"], str(r["error"]))
+		view.wait_for_grass()
+		var avant_stats: Dictionary = view.stats.duplicate(true)
+		var avant_bandeau: String = view.banner_text("t_700000_6500000")
+		var main: Node = M.new()
+		main.render_choice = R.resolve(cfg["render"], nom, RenderingServer.get_current_rendering_method())
+		assert_true(main.render_choice["ok"], str(main.render_choice["error"]))
+		assert_true(main._build_environment(view, cfg), "préréglage %s : ambiance posée" % nom)
+		main.free()
+		assert_not_null(view.get_node_or_null("ambiance"), "préréglage %s : l'ambiance est bien dans la vue" % nom)
+		assert_eq(view.stats, avant_stats, "préréglage %s : mêmes comptes avant et après l'ambiance" % nom)
+		assert_eq(view.banner_text("t_700000_6500000"), avant_bandeau, "préréglage %s : même bandeau avant et après l'ambiance" % nom)
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+
+
+# --- nombres lus dans config.yml (relecture de la PR #33) : type et bornes du schéma, jamais float("abc") = 0 en silence ---
+
+func _refus_nombre(debut: String, ligne: String, attendu: String) -> void:
+	var C = need(CONFIG)
+	var r: Dictionary = C.parse_text(_config_modifiee(debut, ligne))
+	assert_false(r["ok"], "%s doit être refusé" % ligne.strip_edges())
+	assert_string_contains(str(r["error"]), attendu)
+
+
+func test_un_decay_qui_n_est_pas_un_nombre_est_refuse() -> void:
+	_refus_nombre("decay:", "      decay: abc", "viewer.render.sun_shafts.decay = « abc » : un nombre est exigé")
+
+
+func test_une_densite_de_brouillard_en_mots_est_refusee() -> void:
+	_refus_nombre("fog_density:", "      fog_density: dense", "viewer.render.environment.fog_density = « dense » : un nombre est exigé")
+
+
+func test_un_rayon_d_herbe_ecartee_nul_est_refuse() -> void:
+	_refus_nombre("trample_radius_m:", "    trample_radius_m: 0", "viewer.grass.trample_radius_m = « 0.0 » : strictement plus de 0 exigé")
+
+
+func test_une_distance_des_rayons_negative_est_refusee() -> void:
+	_refus_nombre("distance_m:", "      distance_m: -5", "viewer.render.sun_shafts.distance_m = « -5.0 » : strictement plus de 0 exigé")
+
+
+func test_un_entier_attendu_qui_n_en_est_pas_un_est_refuse() -> void:
+	_refus_nombre("max_instances: 200000", "    max_instances: 2.5", "viewer.grass.max_instances = « 2.5 » : un nombre entier est exigé")
+
+
+func test_les_refus_de_nombre_arretent_la_vue_code_3() -> void:
+	var zone := ProjectSettings.globalize_path("user://zone_nombre_refuse")
+	var src := zone_path()
+	for f in ["massif/index.json", "massif/2022/t_700000_6500000.json", "zone.yml"]:
+		_ecrire(zone + "/" + f, FileAccess.get_file_as_bytes(src + "/" + f))
+	for f in DirAccess.get_files_at(src + "/assets/trees"):
+		_ecrire(zone + "/assets/trees/" + f, FileAccess.get_file_as_bytes(src + "/assets/trees/" + f))
+	_ecrire(zone + "/config.yml", _config_modifiee("decay:", "      decay: abc").to_utf8_buffer())
+	var c := _selftest(zone)
+	assert_eq(c["code"], 3, c["texte"])
+	assert_string_contains(c["texte"], "viewer.render.sun_shafts.decay")
+
+
 # --- ambiance --------------------------------------------------------------------------------------------------------
 
 func test_l_environnement_suit_le_prereglage_et_les_valeurs_de_config() -> void:
@@ -297,6 +366,20 @@ func test_les_variables_globales_du_vent_viennent_de_config() -> void:
 		assert_string_contains(projet, nom + "={", "déclarée dans [shader_globals]")
 
 
+func test_les_globales_du_vent_de_l_herbe_viennent_de_config() -> void:
+	var R = need(RS)
+	var w: Dictionary = _config()["grass"]["wind"]
+	var posees: Dictionary = R.set_grass_wind_globals(_config()["grass"])
+	assert_eq(posees.keys(), ["sgt_wind_direction", "sgt_wind_strength", "sgt_wind_turbulence"])
+	assert_eq(posees["sgt_wind_direction"], Vector3(float(w["direction"]["x"]), float(w["direction"]["up"]), float(w["direction"]["z"])))
+	assert_almost_eq(float(posees["sgt_wind_strength"]), float(w["strength"]), 1e-6)
+	assert_almost_eq(float(posees["sgt_wind_turbulence"]), float(w["turbulence"]), 1e-6)
+	var projet := read_text("res://project.godot")
+	for nom in posees:
+		var bloc := projet.split(nom + "={", true, 1)[1].split("}", true, 1)[0]
+		assert_false(bloc.contains("0.15") or bloc.contains("1, 0, 0") or bloc.contains("1.0"), "%s : valeur nulle dans project.godot, la vraie vient de config.yml" % nom)
+
+
 # --- herbe -----------------------------------------------------------------------------------------------------------
 
 func test_la_fenetre_de_l_herbe_est_celle_du_shader_copie() -> void:
@@ -316,6 +399,30 @@ func test_le_disque_d_herbe_ecartee_est_centre_sur_la_camera() -> void:
 	assert_eq(bord.r8 * 256 + bord.g8, G.MAX_16_BITS, "loin de la caméra : herbe libre")
 
 
+func test_les_cadres_de_la_chaine_ont_la_forme_de_ceux_de_la_demo() -> void:
+	var G = need(GI)
+	var m: Image = G.motion_frame_image(16)
+	var n: Image = G.normal_frame_image(16)
+	for img in [m, n]:
+		assert_eq(img.get_pixel(8, 8).a8, 0, "intérieur transparent")
+		for p in [Vector2i(0, 0), Vector2i(15, 7), Vector2i(7, 15), Vector2i(0, 9)]:
+			assert_eq(img.get_pixel(p.x, p.y).a8, 255, "bord opaque d'une pixel")
+		assert_eq(img.get_pixel(1, 1).a8, 0, "une seule pixel de bord")
+	assert_eq([m.get_pixel(0, 0).r8, m.get_pixel(0, 0).g8, m.get_pixel(0, 0).b8], [255, 255, 0], "motion_frame.png : (255, 255, 0)")
+	assert_eq([n.get_pixel(0, 0).r8, n.get_pixel(0, 0).g8, n.get_pixel(0, 0).b8], [128, 128, 0], "normal_frame.png : (128, 128, 0)")
+
+
+func test_un_effet_des_rayons_sans_erreur_n_ajoute_rien_au_bandeau_et_une_erreur_s_y_lit() -> void:
+	var M = need(MAIN)
+	var E = need("res://scripts/sun_shafts_compositor_effect.gd")
+	var e = E.new()
+	if RenderingServer.get_rendering_device() == null:
+		assert_eq(e.init_error, "", "sans RenderingDevice l'effet n'est pas posé (main.gd) et ne compile rien")
+	else:
+		assert_eq(e.init_error, "", "le shader GLSL de la démo compile")
+	assert_eq(M.shafts_text("le shader des rayons de soleil ne compile pas : x"), "Rayons de soleil non rendus : le shader des rayons de soleil ne compile pas : x")
+
+
 func test_l_herbe_interactive_remplit_les_textures_globales() -> void:
 	var V = need(VIEW)
 	var view: Node3D = V.new()
@@ -329,5 +436,10 @@ func test_l_herbe_interactive_remplit_les_textures_globales() -> void:
 	var gi: Node = view.enable_grass_interaction()
 	assert_eq(gi.globals["sgt_motion_texture"], gi.motion.get_texture())
 	assert_eq(gi.globals["sgt_normal_displacement"], gi.displacement.get_texture())
+	var mf: Texture2D = gi._motion_material.get_shader_parameter("motion_frame")
+	var nf: Texture2D = (gi.displacement.get_child(0) as ColorRect).material.get_shader_parameter("normal_frame")
+	assert_not_null(mf, "motion_frame posé (relecture de la PR #33 : plus de valeur transparente par défaut)")
+	assert_not_null(nf, "normal_frame posé")
+	assert_eq(mf.get_width(), int(cfg["grass"]["interaction_texture_px"]))
 	assert_true(bool(view._grass_material.get_shader_parameter("interactive_mode")))
 	assert_eq(view.stats["trees"], 4, "les comptes ne bougent pas")
