@@ -35,6 +35,7 @@ _Modèle de carte :_
 - M6b · réglage de l'ambiance sur la Quadro (voile du brouillard, surexposition sans exposition automatique, images par seconde aux trois préréglages) · depuis le cycle 24
 - M6b · contrôle des couleurs #rrggbb des anciennes clés du bloc viewer (ground, hud, grass, wood) · depuis le cycle 24
 - M6b · régénérer les assets des zones de Pascal (data/m6_reel, Couchey) : contrat tree_model_extras 0.2 (groupe exigé) depuis 110 · depuis le cycle 24
+- M6b · faire défiler le motif de vent de l'herbe (sgt_wind_movement, immobile dans la démo comme chez nous) · depuis le cycle 24
 
 ## Validé
 
