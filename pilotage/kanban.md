@@ -31,12 +31,15 @@ _Modèle de carte :_
 - M5b · coût du noyau mesuré sur la SER fictive (082, bench/results/M5_noyau.md) : K = 20 et 60 ne changent pas le verdict de C20 ; à revoir sur la SER pilote (couronne des blocs = K cellules) · depuis le cycle 12
 - Réimporter le tarif réel (facteurs du domaine, mission 076) : chez Pascal ou quand le tarif réel est ici · depuis le cycle 11
 
+- M6b · imposteurs et LOD de densité de la démo (point 5 de 109) : rendu en texture au chargement des .glb ; mention des arbres masqués au bandeau à décider par Pascal · depuis le cycle 24
+- M6b · réglage de l'ambiance sur la Quadro (voile du brouillard, surexposition sans exposition automatique, images par seconde aux trois préréglages) · depuis le cycle 24
+
 ## Validé
 
 
 ## Planifié
 
-- [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · en cours
+- [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · rendue, relecture à faire (PR #33)
 - [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8

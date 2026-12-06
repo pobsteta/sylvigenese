@@ -1,18 +1,43 @@
 ## Constantes d'affichage de la vue : bloc `viewer:` de config.yml (mission 068 ; décisions Q2 et Q4 du 26/11/2026 ; mission 077 :
-## étendue, caméra, sol, soleil, textes à l'écran ; mission 085 : couleur du bois, flèche du nord, modèles nommés au bandeau).
+## étendue, caméra, sol, soleil, textes à l'écran ; mission 085 : couleur du bois, flèche du nord, modèles nommés au bandeau ;
+## mission 109 : ambiance et préréglages de rendu (viewer.render, contrôlés par render_settings.gd), vent (viewer.wind)).
 ## PROVISOIRE, « illustration, non mesurée » : seule l'apparence est là ; le nombre de brins suit le couvert du bloc et le
 ## nombre de semis suit sim/cells. Aucune valeur de repli : si config.yml est introuvable ou incomplet, la vue s'arrête
 ## et dit où elle a cherché. Lecteur minimal du sous-ensemble de YAML employé par ce bloc (cartes imbriquées par
 ## indentation, cartes en ligne `{a: b, c: d}`, nombres, booléens, chaînes entre guillemets).
 extends RefCounted
 
+const RenderSettings := preload("res://scripts/render_settings.gd")
+
 const REQUIRED := [
 	"provisoire", "mention", "view.radius_m",
 	"camera.eye_height_m", "camera.fov_deg", "camera.far_m", "camera.speed_m_s", "camera.fast_factor", "camera.mouse_sensitivity", "camera.pitch_limit_rad", "camera.key_turn_rad_s",
 	"ground.color", "sun.elevation_deg", "sun.azimuth_deg",
 	"hud.title_font_size", "hud.title_color", "hud.state_font_size", "hud.title_outline_px", "hud.state_outline_px", "hud.outline_color", "hud.state_height_px", "hud.margin_px", "hud.top_margin_px", "hud.north_size_px", "hud.north_color", "hud.listed_models",
-	"grass.radius_m", "grass.recenter_distance_m", "grass.max_instances", "grass.blade_height_m", "grass.blades_per_m2_at_full_cover", "grass.color", "grass.wind_noise_frequency",
-	"seedlings.max_instances", "seedlings.generic_radius_over_height", "wood.color", "foliage.card_size_m", "foliage.color_by_group", "lod.fade_margin_m", "lod.chunk_m"]
+	"grass.radius_m", "grass.recenter_distance_m", "grass.max_instances", "grass.blade_height_m", "grass.blades_per_m2_at_full_cover", "grass.color",
+	"grass.light_mode", "grass.alpha_scissor_threshold", "grass.backlight", "grass.scale_var", "grass.grass_strength", "grass.interactive_level_xz", "grass.interactive_level_y", "grass.interaction_texture_px", "grass.trample_radius_m",
+	"seedlings.max_instances", "seedlings.generic_radius_over_height", "wood.color", "foliage.card_size_m", "foliage.color_by_group", "lod.fade_margin_m", "lod.chunk_m",
+	"render.quality", "render.presets", "render.environment.background_energy", "render.environment.ambient_source", "render.environment.ambient_color", "render.environment.ambient_energy",
+	"render.environment.ambient_sky_contribution", "render.environment.tonemap", "render.environment.tonemap_exposure", "render.environment.tonemap_white", "render.environment.agx_white", "render.environment.agx_contrast",
+	"render.environment.ssao_light_affect", "render.environment.glow_intensity", "render.environment.glow_bloom", "render.environment.fog_mode", "render.environment.fog_light_color", "render.environment.fog_sun_scatter",
+	"render.environment.fog_density", "render.environment.fog_sky_affect", "render.environment.fog_depth_curve", "render.environment.fog_depth_begin_m", "render.environment.fog_depth_end_m", "render.environment.volumetric_fog_density",
+	"render.environment.volumetric_fog_albedo", "render.environment.volumetric_fog_gi_inject", "render.environment.volumetric_fog_anisotropy", "render.environment.volumetric_fog_length_m", "render.environment.volumetric_fog_detail_spread", "render.environment.volumetric_fog_ambient_inject",
+	"render.environment.volumetric_fog_sky_affect", "render.environment.volumetric_fog_temporal_reprojection_amount", "render.environment.saturation", "render.environment.lut", "render.auto_exposure.scale", "render.auto_exposure.speed",
+	"render.auto_exposure.min_sensitivity", "render.auto_exposure.max_sensitivity", "render.sun.color", "render.sun.energy", "render.sun.indirect_energy", "render.sun.volumetric_fog_energy",
+	"render.sun.angular_distance_deg", "render.sun.sky_mode", "render.sky.panorama", "render.sky.panorama_uv_offset.u", "render.sky.panorama_uv_offset.v", "render.sky.panorama_energy",
+	"render.sky.panorama_zenith_fade_start", "render.sky.panorama_zenith_fade_end", "render.sky.zenith_tint", "render.sky.cloud_scroll_a.u", "render.sky.cloud_scroll_a.v", "render.sky.cloud_scroll_b.u",
+	"render.sky.cloud_scroll_b.v", "render.sky.cloud_scale_a.u", "render.sky.cloud_scale_a.v", "render.sky.cloud_scale_b.u", "render.sky.cloud_scale_b.v", "render.sky.cloud_density_a",
+	"render.sky.cloud_density_b", "render.sky.cloud_softness", "render.sky.cloud_opacity", "render.sky.cloud_horizon_fade", "render.sky.cloud_top_fade", "render.sky.cloud_brightness",
+	"render.sky.cloud_tint", "render.sky.cloud_plane_height", "render.sky.cloud_plane_curve", "render.sky.sun_disk_size", "render.sky.sun_disk_softness", "render.sky.sun_halo_size",
+	"render.sky.sun_halo_strength", "render.sky.sun_cloud_occlusion", "render.sky.sun_energy_scale", "render.sky.cloud_noise_a.type", "render.sky.cloud_noise_a.seed", "render.sky.cloud_noise_a.frequency",
+	"render.sky.cloud_noise_a.octaves", "render.sky.cloud_noise_a.width_px", "render.sky.cloud_noise_a.height_px", "render.sky.cloud_noise_a.seamless", "render.sky.cloud_noise_a.seamless_blend_skirt", "render.sky.cloud_noise_a.ramp_interpolation",
+	"render.sky.cloud_noise_a.ramp_from", "render.sky.cloud_noise_a.ramp_to", "render.sky.cloud_noise_b.type", "render.sky.cloud_noise_b.seed", "render.sky.cloud_noise_b.frequency", "render.sky.cloud_noise_b.octaves",
+	"render.sky.cloud_noise_b.width_px", "render.sky.cloud_noise_b.height_px", "render.sky.cloud_noise_b.seamless", "render.sky.cloud_noise_b.seamless_blend_skirt", "render.sky.cloud_noise_b.ramp_interpolation", "render.sky.cloud_noise_b.ramp_from",
+	"render.sky.cloud_noise_b.ramp_to", "render.sun_shafts.color", "render.sun_shafts.density", "render.sun_shafts.bright_threshold", "render.sun_shafts.weight", "render.sun_shafts.decay",
+	"render.sun_shafts.exposure", "render.sun_shafts.max_radius", "render.sun_shafts.distance_m", "wind.direction.x", "wind.direction.z", "wind.speed",
+	"wind.strength", "wind.motion.wind_speed", "wind.motion.wind_strength", "wind.motion.trunk_strength", "wind.motion.branch_frequency", "wind.motion.detail_frequency",
+	"wind.motion.height_start_share", "wind.motion.height_end_share", "wind.wood_surface.roughness", "wind.wood_surface.metallic_specular", "wind.wood_surface.alpha_scissor_threshold", "wind.wood_surface.backlight",
+	"wind.wood_surface.sss_strength", "wind.foliage_surface.roughness", "wind.foliage_surface.metallic_specular", "wind.foliage_surface.alpha_scissor_threshold", "wind.foliage_surface.backlight", "wind.foliage_surface.sss_strength"]
 
 
 static func candidates(zone_dir: String) -> Array:
@@ -111,4 +136,7 @@ static func parse_text(text: String) -> Dictionary:
 			if typeof(node) != TYPE_DICTIONARY or not node.has(part):
 				return {"ok": false, "error": "viewer.%s manquant" % path, "data": {}}
 			node = node[part]
+	var refus := RenderSettings.check(root)
+	if refus != "":
+		return {"ok": false, "error": refus, "data": {}}
 	return {"ok": true, "error": "", "data": root, "source": ""}

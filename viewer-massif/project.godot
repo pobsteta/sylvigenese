@@ -24,6 +24,21 @@ rendering_device/fallback_to_opengl3=true
 
 [shader_globals]
 
+; Mission 109 : vent des arbres (shaders/tree_wind.gdshader, copié de godot-forest-demo). Valeurs nulles ici : la vue les
+; pose au démarrage depuis config.yml (viewer.wind : direction, speed, strength), sans valeur de repli.
+gnd_wind_direction={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+gnd_wind_speed={
+"type": "float",
+"value": 0.0
+}
+gnd_wind_strength={
+"type": "float",
+"value": 0.0
+}
+
 sgt_player_position={
 "type": "vec3",
 "value": Vector3(100000, 100000, 100000)

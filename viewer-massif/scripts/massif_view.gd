@@ -17,6 +17,9 @@ const Gate := preload("res://scripts/request_gate.gd")
 const Banner := preload("res://scripts/banner.gd")
 const GRASS_SHADER := preload("res://shaders/grass.gdshader")
 const GRASS_TEXTURE := preload("res://textures/grassbushcc008.png")
+const WIND_PATTERN := preload("res://textures/wind_pattern.png")
+const RenderSettings := preload("res://scripts/render_settings.gd")
+const GrassInteraction := preload("res://scripts/grass_interaction.gd")
 
 ## Les réglages d'affichage (rayon des blocs voisins, côté d'une case de MultiMesh, hauteur des yeux, champ de vision, couleur du
 ## sol, etc.) viennent du bloc `viewer` de config.yml (`cfg`), sans valeur par défaut ici : voir viewer_config.gd.
@@ -83,6 +86,7 @@ func setup(zone_dir: String, idx: Dictionary, config: Dictionary, x: float, y: f
 	stats["blocks"] = blocks.size()
 	_make_flat_normal()
 	_set_global_shader_textures()
+	RenderSettings.set_wind_globals(cfg["wind"])
 	for id in blocks:
 		var rr := _build_block(zone_dir, id)
 		if not rr["ok"]:
@@ -178,44 +182,38 @@ func _load_model(path: String) -> Dictionary:
 	return model_cache[path]
 
 
-func _material_for(res: Dictionary) -> Variant:
+## Couleur unie du feuillage d'un modèle (décision Q2 : une couleur par essence) : extras.feuillage.couleur du .glb, sinon la
+## couleur de son groupe (viewer.foliage.color_by_group) ; chaîne vide si aucune n'est connue (l'appelant refuse le modèle).
+func _foliage_color(res: Dictionary) -> String:
 	var extras: Dictionary = res["extras"]
-	var color := ""
 	if extras.has("feuillage") and extras["feuillage"].has("couleur"):
-		color = str(extras["feuillage"]["couleur"])
-	elif extras.has("groupe"):
-		color = str(cfg["foliage"]["color_by_group"].get(str(extras["groupe"]), ""))
-	if color == "":
-		return null
-	if not _materials.has(color):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(color)
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_materials[color] = m
-	return _materials[color]
+		return str(extras["feuillage"]["couleur"])
+	if extras.has("groupe"):
+		return str(cfg["foliage"]["color_by_group"].get(str(extras["groupe"]), ""))
+	return ""
 
 
-## Couleur unie du bois (tronc et branches) : constante d'affichage viewer.wood.color (« illustration, non mesurée »).
-func _wood_material() -> StandardMaterial3D:
-	if not _materials.has("#bois"):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(str(cfg["wood"]["color"]))
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_materials["#bois"] = m
-	return _materials["#bois"]
+## Matériau de vent (shaders/tree_wind.gdshader, copié de godot-forest-demo, mission 109) d'un rôle de surface, en couleur
+## unie, partagé par les modèles de même rôle, couleur et hauteur (les hauteurs du vent sont des parts de la hauteur du modèle).
+func _wind_material(role: String, color: String, model_height_m: float) -> ShaderMaterial:
+	var key := "%s|%s|%f" % [role, color, model_height_m]
+	if not _materials.has(key):
+		_materials[key] = RenderSettings.wind_material(cfg["wind"], role, Color(color), model_height_m)
+	return _materials[key]
 
 
 ## Pose une couleur par surface sur les maillages d'un modèle (mission 085) : le bois (primitive « ecorce » du .glb) prend la
-## couleur du bois, les cartes de feuillage (primitive « feuillage ») celle du feuillage. Le chargeur a déjà refusé tout modèle
-## dont un niveau n'a pas exactement [écorce, feuillage] (contrat des .glb d'arbres, mission 084c) : il n'y a pas de troisième
-## rôle ici, ni de couleur par défaut pour une primitive inconnue. Les maillages sont ceux du modèle, partagés par tous
-## les arbres qui l'emploient : l'opération ne se fait qu'une fois par modèle. Le matériau vient du maillage lui-même, car un
-## MultiMeshInstance3D n'a pas de surface_override_material.
+## couleur du bois (viewer.wood.color), les cartes de feuillage (primitive « feuillage ») celle du feuillage. Mission 109 : le
+## matériau est celui du vent de la démo (tree_wind.gdshader, use_albedo_texture = false), sur les deux rôles, et garde ces
+## couleurs unies (décision Q2). Le chargeur a déjà refusé tout modèle dont un niveau n'a pas exactement [écorce, feuillage]
+## (contrat des .glb d'arbres, mission 084c) : il n'y a pas de troisième rôle ici, ni de couleur par défaut pour une primitive
+## inconnue. Les maillages sont ceux du modèle, partagés par tous les arbres qui l'emploient : l'opération ne se fait qu'une
+## fois par modèle. Le matériau vient du maillage lui-même, car un MultiMeshInstance3D n'a pas de surface_override_material.
 func paint_model(res: Dictionary) -> void:
 	if bool(res.get("painted", false)):
 		return
-	var foliage = _material_for(res)
-	var wood := _wood_material()
+	var foliage := _wind_material("foliage", _foliage_color(res), float(res["height_m"]))
+	var wood := _wind_material("wood", str(cfg["wood"]["color"]), float(res["height_m"]))
 	for lv in res["levels"]:
 		var mesh: Mesh = lv["mesh"]
 		var roles: Array = lv["surface_roles"]
@@ -253,7 +251,7 @@ func _build_block(zone_dir: String, id: String) -> Dictionary:
 		var res := _load_model(mf["path"])
 		if not res["ok"]:
 			return {"ok": false, "error": res["error"]}
-		if _material_for(res) == null:
+		if _foliage_color(res) == "":
 			return {"ok": false, "error": "%s : ni feuillage.couleur ni groupe connu dans les extras : la vue ne devine pas la couleur" % mf["path"]}
 		var extras: Dictionary = res["extras"]
 		var sc := instance_scale(extras, float(res["height_m"]), float(t["h"]), float(t["cw"]), "%s : arbre %s (%s)" % [id, str(t["tree_id"]), str(mf["path"]).get_file()])
@@ -316,18 +314,15 @@ func _make_flat_normal() -> void:
 
 
 func _set_global_shader_textures() -> void:
-	# textures globales de SimpleGrassTextured, fabriquées ici : déplacement et mouvement neutres, motif de vent en bruit
+	# textures globales de SimpleGrassTextured : déplacement et mouvement neutres tant que l'herbe ne s'écarte pas devant la
+	# caméra (préréglage sans grass_interaction) ; motif de vent : grass/wind_pattern.png de godot-forest-demo (mission 109)
 	var neutral := Image.create(4, 4, false, Image.FORMAT_RGB8)
 	neutral.fill(Color(0.5, 0.5, 0.0))
 	RenderingServer.global_shader_parameter_set("sgt_normal_displacement", ImageTexture.create_from_image(neutral))
 	var black := Image.create(4, 4, false, Image.FORMAT_RGB8)
 	black.fill(Color(0, 0, 0))
 	RenderingServer.global_shader_parameter_set("sgt_motion_texture", ImageTexture.create_from_image(black))
-	var noise := FastNoiseLite.new()
-	noise.seed = 1
-	noise.frequency = float(cfg["grass"]["wind_noise_frequency"])
-	var img := noise.get_image(64, 64)
-	RenderingServer.global_shader_parameter_set("sgt_wind_pattern", ImageTexture.create_from_image(img))
+	RenderingServer.global_shader_parameter_set("sgt_wind_pattern", WIND_PATTERN)
 
 
 ## Brin d'herbe : deux carrés croisés de 1 m de côté, pied en y = 0 (l'échelle vient de viewer.grass.blade_height_m).
@@ -353,16 +348,34 @@ func _make_grass_nodes() -> void:
 	_grass_material.set_shader_parameter("texture_albedo", GRASS_TEXTURE)
 	_grass_material.set_shader_parameter("texture_normal", _flat_normal)
 	_grass_material.set_shader_parameter("texture_frames", Vector2(1, 1))
-	_grass_material.set_shader_parameter("light_mode", 0)
 	_grass_material.set_shader_parameter("interactive_mode", false)
 	_grass_material.set_shader_parameter("scale_h", float(g["blade_height_m"]))
 	_grass_material.set_shader_parameter("scale_w", float(g["blade_height_m"]))
 	_grass_material.set_shader_parameter("grass_size_y", float(g["blade_height_m"]))
+	# mission 109 : matériau de grass/grass.tres de godot-forest-demo (viewer.grass) ; la densité reste celle du couvert
+	_grass_material.set_shader_parameter("light_mode", int(g["light_mode"]))
+	_grass_material.set_shader_parameter("alpha_scissor_threshold", float(g["alpha_scissor_threshold"]))
+	_grass_material.set_shader_parameter("backlight", Color(str(g["backlight"])))
+	_grass_material.set_shader_parameter("scale_var", float(g["scale_var"]))
+	_grass_material.set_shader_parameter("grass_strength", float(g["grass_strength"]))
+	_grass_material.set_shader_parameter("interactive_level_xz", float(g["interactive_level_xz"]))
+	_grass_material.set_shader_parameter("interactive_level_y", float(g["interactive_level_y"]))
 	_grass_mmi = MultiMeshInstance3D.new()
 	_grass_mmi.name = "herbe"
 	_grass_mmi.material_override = _grass_material
 	_grass_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_grass_mmi)
+
+
+## Herbe qui s'écarte devant la caméra (préréglage grass_interaction, mission 109) : chaîne de grass_interaction.gd.
+## Sans elle, le shader garde interactive_mode = false et les textures neutres.
+func enable_grass_interaction() -> Node:
+	var gi := GrassInteraction.new()
+	gi.name = "herbe_interaction"
+	add_child(gi)
+	gi.call("configure", camera, cfg["grass"])
+	_grass_material.set_shader_parameter("interactive_mode", true)
+	return gi
 
 
 func _load_seedling_models(zone_dir: String) -> Dictionary:

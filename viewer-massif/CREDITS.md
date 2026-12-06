@@ -1,6 +1,59 @@
 # Crédits et licences de viewer-massif
 
-Projet sous licence GPL-3 (voir le dépôt). Ce qui suit est repris d'ailleurs, avec son avis (shader, texture, GUT et ses polices). Rien d'autre n'est copié.
+Projet sous licence GPL-3 (voir le dépôt). Ce qui suit est repris d'ailleurs, avec son avis : depuis la mission 109
+(décision de Pascal du 06/12/2026, « Tu peux copier le code de la démo »), du code et des ressources de godot-forest-demo
+(section suivante), en plus du shader d'herbe, de la texture d'herbe, de GUT et de ses polices. Rien d'autre n'est copié.
+
+## godot-forest-demo (CC BY 4.0) : ambiance, vent, herbe interactive (mission 109)
+
+- **Œuvre :** « Godot Procedural Forest Demo », de **GamesNotDeveloped**, https://github.com/GamesNotDeveloped/godot-forest-demo,
+  commit **`623212f`**, licence du dépôt **CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/ ; `LICENSE` et README :
+  « This work is licensed under CC BY 4.0 »). Compatibilité avec la GPL-3 : `docs/referentiels/godot-forest-demo.md` §3.
+  Clone en lecture seule hors dépôt, rien exécuté de la démo.
+- **Ce que la démo n'est plus :** ce fichier disait « rien d'autre n'est copié » de la démo que le shader d'herbe et sa
+  texture ; ce n'est plus vrai depuis la mission 109 : la liste complète suit.
+- **Fichiers copiés** (en tête de chaque fichier : auteur, titre, lien, licence, commit, et « modifié » s'il l'est) :
+
+| Fichier de la vue | Origine dans la démo | Licence | Modifié pour sylvigenese |
+|---|---|---|---|
+| `shaders/layered_cloud_sky.gdshader` | `scenery/shaders/layered_cloud_sky.gdshader` | CC BY 4.0 (dépôt) | oui : `TIME` passé en argument à `sample_cloud_layer` (Compatibility ne le connaît pas hors de `sky()`), calcul inchangé |
+| `shaders/tree_wind.gdshader` | `materials/tree_wind.gdshader` | CC BY 4.0 | non (réglé par le code : `use_albedo_texture = false`, couleur unie par essence, décision Q2) |
+| `shaders/grass_motion1.gdshader`, `grass_motion2`, `grass_normal`, `grass_blur1`, `grass_blur2` | `grass/shaders/motion1`, `motion2`, `normal`, `blur1`, `blur2` | MIT, IcterusGames (avis et texte MIT gardés) | non (renommés avec le préfixe `grass_`) |
+| `scripts/sun_shafts_compositor_effect.gd` | `scenery/SunShaftsCompositorEffect.gd` | CC BY 4.0 (dépôt) | oui : ni `@tool` ni `class_name` ; aucune valeur par défaut (tout vient de `config.yml`) ; bornes silencieuses (`clampf`, `maxf`) retirées au profit d'un refus nommé ; calque de mise au point retiré ; shader GLSL inchangé |
+| `scripts/sun_shafts_controller.gd` | `scenery/SunShaftsController.gd` | CC BY 4.0 (dépôt) | oui : ni `@tool` ni `class_name` ; `configure()` au lieu des chemins de nœuds et de la caméra de l'éditeur ; distance sans valeur par défaut |
+| `textures/lut3.png` (+ `.import` : texture 3D, 33 tranches) | `lut/lut3.png` | CC BY 4.0 (README : « Created with Krita by GamesNotDeveloped ») | non (sha256 `ade4c9750563fe1875fb1a70cb7b19cd591c9e178f59219f081666583e134bdd`) |
+| `textures/wind_pattern.png` | `grass/wind_pattern.png` | CC BY 4.0 (dépôt) ; origine propre non dite (voir plus bas) | non (sha256 `ec9e8ff17938c2a565846e9b667fc58336f944c677cbab816194af690fd1971a`) |
+| `textures/autumn_field_puresky_1k.exr` | `textures/autumn_field_puresky_2k.exr` | CC0 (Poly Haven, voir plus bas) | oui : réduit de 2048 x 1024 à 1024 x 512 (Lanczos, demi-flottants), 1,0 Mo au lieu de 22,5 Mo (sha256 `701ef1ac4e88cc176fea45f77fd4dab7910a95ad44336bcbc2f07df30fbbba6a`) |
+
+- Les images ne peuvent pas porter d'en-tête : leur attribution est ce tableau.
+- **Valeurs reprises sans copier de fichier** (recopiées dans `config.yml`, blocs `viewer.render`, `viewer.wind` et
+  `viewer.grass`, et appliquées par `scripts/render_settings.gd` ; aucune ressource `.tres` de la démo n'est reprise) :
+  `materials/environment.tres` (AgX, SSAO, SSIL, SDFGI, glow, brouillard de profondeur et volumétrique, saturation, LUT),
+  l'exposition automatique et le `DirectionalLight3D` de `levels/test_biomes.tscn` (couleur, énergie, angle, ombres en
+  `directional_shadow_mode = 1`, soit deux découpes, distance 200 m), les rayons de soleil du même fichier,
+  `scenery/materials/M_layered_cloud_sky.tres`, `cloud_noise_a.tres` et `cloud_noise_b.tres`, les matériaux du bouleau
+  (`objects/birch-tree-1/textures/Material.002.tres` et `Leaves.tres` : aspect et vent ; le modèle n'est pas repris),
+  `grass/grass.tres` (matériau de l'herbe) et les globales `gnd_wind_*` de `project.godot`. Les couleurs sont arrondies à 8 bits.
+- **Écrit pour sylvigenese (pas une copie) :** `scripts/render_settings.gd`, `scripts/grass_interaction.gd` (la démo ne fait pas
+  tourner la chaîne d'interaction de l'herbe : ses trois textures sont des images fixes ; ici la chaîne tourne, et le disque
+  autour de la caméra remplace `distance.gdshader`, qui demande un corps de joueur et une carte des hauteurs).
+- **Provenance, écrite telle quelle, sans la trancher :**
+  - `addons/gnd_biomes/plugin.cfg` déclare `author="OpenAI"` (rien n'est copié de `gnd_biomes` à la mission 109 : ses imposteurs
+    et son « LOD de densité » ne sont pas repris, voir plus bas) ;
+  - `scenery/SunShafts*` et `scenery/shaders/layered_cloud_sky.gdshader` n'ont pas d'avis propre : ils sont couverts par la
+    licence du dépôt, mais leur origine n'est pas dite ;
+  - `grass/wind_pattern.png` n'a pas d'avis propre ; le README attribue « grass texture and shaders » à SimpleGrassTextured
+    (IcterusGames, MIT) sans nommer ce fichier : couvert par la licence du dépôt, origine non établie ;
+  - panorama : Poly Haven, « Autumn Field (Pure Sky) », **CC0** selon le README de la démo ; **vérifié le 06/12/2026** sur
+    https://polyhaven.com/a/autumn_field_puresky (champ `license` = https://creativecommons.org/publicdomain/zero/1.0/,
+    « CC0 1.0 Universal - public domain dedication, no attribution required ») ; auteurs selon l'API de Poly Haven
+    (`api.polyhaven.com/info/autumn_field_puresky`) : Sergej Majboroda (original), Jarod Guest (version ciel seul). CC0
+    n'exige pas de crédit : il est donné quand même.
+- **Non repris :** la musique (licence Pixabay, non libre), `addons/uniplayer`, `addons/debug_menu`, les modèles Sketchfab
+  (ce ne sont pas nos essences ; décision Q2), `addons/gnd_biomes` (imposteurs et LOD de densité : laissés, voir le rendu de
+  la mission 109), `grass/shaders/distance.gdshader` et `position.gdshader` (corps de joueur, absent ici), les variantes du
+  shader d'herbe, `grass/normal.png`, `motion.png`, `*_frame.png` et `grass.mesh` (remplacés par la chaîne qui tourne),
+  `scenery/TerrainPatch3D.gd`, la texture de sol `Ground020` et le reste.
 
 ## Shader d'herbe : SimpleGrassTextured (MIT)
 
@@ -8,11 +61,13 @@ Projet sous licence GPL-3 (voir le dépôt). Ce qui suit est repris d'ailleurs, 
 - **Source de la copie :** `GamesNotDeveloped/godot-forest-demo`, commit **`623212f`** (clone superficiel du 26/11/2026, lu seulement, rien exécuté).
 - **Fichiers copiés tels quels** (avis de copyright et texte MIT gardés en tête de chaque fichier) :
   `shaders/grass.gdshader` et `shaders/grass.gdshaderinc` (origine : `grass/shaders/` de la démonstration).
-- **Uniforms globaux** (`sgt_*`) : déclarés dans `project.godot` (`[shader_globals]`) ; leurs textures sont fabriquées au
-  démarrage par `scripts/massif_view.gd` (aucune texture de la démonstration, hors celle ci-dessous).
-- **Non repris :** les autres shaders (mouvement, flou, distance, variantes), `normal.png`, `motion.png`, `wind_pattern.png`,
-  `grass.mesh` (origine non établie) et tout le reste de la démonstration (dépôt en CC BY 4.0). Le maillage du brin
-  (`blade_mesh`) et la texture de normales sont fabriqués par la vue.
+- **Uniforms globaux** (`sgt_*`) : déclarés dans `project.godot` (`[shader_globals]`) ; textures neutres posées au
+  démarrage par `scripts/massif_view.gd`, motif de vent `textures/wind_pattern.png` (mission 109), mouvement et normales
+  remplis par `scripts/grass_interaction.gd` quand le préréglage le demande.
+- **Non repris à la mission 072 :** les autres shaders, `normal.png`, `motion.png`, `wind_pattern.png`, `grass.mesh` et le
+  reste de la démonstration. Depuis la mission 109, les shaders de mouvement, de normales et de flou et `wind_pattern.png`
+  sont copiés (section précédente). Le maillage du brin (`blade_mesh`) et la texture de normales plate restent fabriqués par
+  la vue.
 
 ## Texture d'herbe : grassbushcc008.png (CC0)
 

@@ -35,6 +35,10 @@ ALLOWED_CONSTS = {
     "LABEL_FONT_SHARE": "dessin de la flèche du nord : taille du « N » en part du contrôle (illustration, non mesurée)",
     "LABEL_DISTANCE": "dessin de la flèche du nord : distance du « N » en rayons (illustration, non mesurée)",
     "LABEL_BASELINE_SHARE": "dessin de la flèche du nord : ligne de base du « N » en part de sa hauteur (illustration, non mesurée)",
+    # mission 109 (grass_interaction.gd) : conventions du shader d'herbe copié de SimpleGrassTextured, pas des apparences
+    "GRASS_WINDOW_M": "fenêtre de 50 m des textures d'interaction, écrite dans grass.gdshaderinc (NODE_POSITION_WORLD / 50.0)",
+    "MAX_16_BITS": "valeur maximale codée sur 16 bits (rouge x 256 + vert) par les shaders de SimpleGrassTextured",
+    "MAX_8_BITS": "valeur maximale d'une composante de couleur sur 8 bits",
 }
 # diviseurs décimaux admis (mission 086) : une convention de calcul, pas une apparence
 ALLOWED_DIVISORS = {
@@ -168,10 +172,15 @@ def test_the_guard_catches_a_returning_literal(tmp_path):
     assert len(hits) == 4
 
 
+# mission 109 : les préréglages de rendu (viewer.render.presets) sont une feuille pour ces gardes ; leurs clés sont contrôlées
+# à part (test_the_render_presets_have_the_same_keys_in_config_schema_and_script)
+OPAQUE = ("color_by_group", "presets")
+
+
 def leaves(node, prefix=""):
     for key, value in node.items():
         path = f"{prefix}{key}"
-        if isinstance(value, dict) and key != "color_by_group":
+        if isinstance(value, dict) and key not in OPAQUE:
             yield from leaves(value, path + ".")
         else:
             yield path
@@ -197,11 +206,40 @@ def test_every_viewer_key_is_in_the_schema_required_lists():
     def required(node, prefix=""):
         for key in node.get("required", []):
             sub = node["properties"][key]
-            if sub.get("type") == "object" and key != "color_by_group":
+            if sub.get("type") == "object" and key not in OPAQUE:
                 yield from required(sub, f"{prefix}{key}.")
             else:
                 yield f"{prefix}{key}"
     assert set(required(viewer)) == required_paths()
+
+
+def test_the_render_presets_have_the_same_keys_in_config_schema_and_script():
+    """Mission 109 : trois préréglages (haut, moyen, bas), les mêmes clés partout : config.yml, le schéma (une seule définition)
+    et PRESET_KEYS de render_settings.gd, qui refuse un préréglage incomplet ou inconnu."""
+    text = (ROOT / "viewer-massif" / "scripts" / "render_settings.gd").read_text(encoding="utf-8")
+    keys = re.findall(r'"([a-z_]+)"', re.search(r"const PRESET_KEYS := \[(.*?)\]", text).group(1))
+    names = re.findall(r'"([a-z_]+)"', re.search(r"const PRESET_NAMES := \[(.*?)\]", text).group(1))
+    assert names == ["haut", "moyen", "bas"]
+    presets = yaml.safe_load((ROOT / "config.yml").read_text(encoding="utf-8"))["viewer"]["render"]["presets"]
+    assert list(presets) == names
+    for name in names:
+        assert sorted(presets[name]) == sorted(keys), name
+    schema = yaml.safe_load((ROOT / "contracts" / "json" / "config.schema.json").read_text(encoding="utf-8"))
+    assert sorted(schema["$defs"]["viewer_render_preset"]["required"]) == sorted(keys)
+    ref = schema["properties"]["viewer"]["properties"]["render"]["properties"]["presets"]
+    assert ref["required"] == names and all(ref["properties"][n] == {"$ref": "#/$defs/viewer_render_preset"} for n in names)
+    # bas : sans SDFGI, sans SSIL, sans brouillard volumétrique (fiche de la mission 109)
+    assert not any(presets["bas"][k] for k in ("sdfgi", "ssil", "volumetric_fog"))
+
+
+def test_no_demo_resource_file_carries_display_values():
+    """Mission 109 : une ressource .tres ou .tscn ne sert pas à contourner la règle des constantes dans config.yml ; la vue
+    n'en porte que main.tscn (sa scène d'entrée, sans valeur d'affichage)."""
+    vm = ROOT / "viewer-massif"
+    found = sorted(str(p.relative_to(vm)) for p in vm.rglob("*") if p.suffix in (".tres", ".tscn", ".res")
+                   and not p.relative_to(vm).parts[0] in ("addons", ".godot"))
+    assert found == ["main.tscn"], found
+    assert "ExtResource(\"1\")" in (vm / "main.tscn").read_text(encoding="utf-8")
 
 
 def test_the_display_values_are_marked_provisional_in_config():
@@ -211,7 +249,7 @@ def test_the_display_values_are_marked_provisional_in_config():
     for section in ("view", "camera", "ground", "sun", "hud", "grass", "seedlings", "foliage", "lod"):
         assert re.search(rf"^  {section}:", block, re.M), section
     # chaque section nouvelle de M6b dit « illustration, non mesurée » sur la ligne de sa section
-    for section in ("view", "camera", "ground", "sun", "hud"):
+    for section in ("view", "camera", "ground", "sun", "hud", "render", "wind"):
         line = re.search(rf"^  {section}:.*$", block, re.M).group(0)
         assert "illustration, non mesurée" in line, section
 
@@ -228,7 +266,10 @@ def config_without(tmp_path, *path):
 @pytest.mark.parametrize("path", [("view", "radius_m"), ("camera", "eye_height_m"), ("camera", "fov_deg"),
                                   ("camera", "speed_m_s"), ("camera", "key_turn_rad_s"),
                                   ("seedlings", "generic_radius_over_height"), ("ground", "color"), ("sun", "elevation_deg"),
-                                  ("hud", "title_font_size"), ("grass", "wind_noise_frequency"), ("lod", "chunk_m"),
+                                  ("hud", "title_font_size"), ("grass", "trample_radius_m"), ("lod", "chunk_m"),
+                                  ("render", "quality"), ("render", "presets", "moyen"), ("render", "presets", "bas", "ssil"),
+                                  ("render", "environment", "tonemap_exposure"), ("render", "sky", "cloud_noise_a", "seed"),
+                                  ("render", "sun_shafts", "decay"), ("wind", "motion", "wind_strength"), ("render",), ("wind",),
                                   ("view",), ("camera",), ("ground",), ("sun",), ("hud",)],
                          ids=lambda p: ".".join(p))
 def test_a_missing_display_key_is_refused_by_the_config_contract(tmp_path, capsys, path):
@@ -254,6 +295,14 @@ def test_a_missing_display_key_is_refused_by_the_config_contract(tmp_path, capsy
     (lambda v: v["camera"].update(key_turn_rad_s=0), "key_turn_rad_s"),
     (lambda v: v["seedlings"].update(generic_radius_over_height=0), "generic_radius_over_height"),
     (lambda v: v["seedlings"].update(generic_radius_over_height="un quart"), "generic_radius_over_height"),
+    # mission 109 : préréglages et ambiance
+    (lambda v: v["render"].update(quality="ultra"), "quality"),
+    (lambda v: v["render"]["presets"].update(ultra=dict(v["render"]["presets"]["bas"])), "clé inconnue"),
+    (lambda v: v["render"]["presets"]["haut"].update(sdfgi="oui"), "sdfgi"),
+    (lambda v: v["render"]["presets"]["haut"].update(shadow_splits=3), "shadow_splits"),
+    (lambda v: v["render"]["sun_shafts"].update(decay=1.5), "decay"),
+    (lambda v: v["render"]["environment"].update(tonemap="filmique"), "tonemap"),
+    (lambda v: v["wind"]["foliage_surface"].update(backlight="gris"), "backlight"),
 ])
 def test_a_wrong_display_value_is_refused_by_the_config_contract(tmp_path, capsys, mutate, word):
     config = yaml.safe_load((ROOT / "config.yml").read_text(encoding="utf-8"))

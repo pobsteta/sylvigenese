@@ -10,7 +10,7 @@ Toute fonction est `static` (appelée sur le script chargé), sauf `RequestGate`
 
 | Script | Fonction | Rend |
 |---|---|---|
-| `viewer_args.gd` | `parse(args: PackedStringArray)` : `--zone <dossier> --x <X> --y <Y> --year <A>` (+ `--selftest`) | `{ok, error, zone, x: float, y: float, year: int, selftest: bool}` ; option manquante, valeur non numérique ou option inconnue : `ok = false`, `error` nomme l'option |
+| `viewer_args.gd` | `parse(args: PackedStringArray)` : `--zone <dossier> --x <X> --y <Y> --year <A>` (+ `--selftest`, + `--quality <nom>`, mission 109) | `{ok, error, zone, x: float, y: float, year: int, selftest: bool, quality: String}` (`quality` vide sans `--quality`) ; option manquante, valeur non numérique ou option inconnue : `ok = false`, `error` nomme l'option |
 | `frame.gd` | `block_to_godot(x, y, z)` ; `godot_to_block(v: Vector3)` ; `lambert_to_godot(X, Y, Z, origin: Dictionary{x,y,z})` ; `godot_to_lambert(v, origin)` | `Vector3` ; bloc : x est, y nord, z haut (relatifs à l'origine du bloc) ; Godot : `(x, z, -y)` |
 | `zone_reader.gd` | `read_index(zone_dir)` ; `read_block(chemin)` ; `resolve(index, x, y, year)` ; `blocks_around(index, year, x, y, radius_m)` | `{ok, error, data}` ; `resolve` : `{ok, error, block_id, file}` (année absente : `error` donne les années ; point hors emprise : `error` donne l'emprise ; jamais l'année voisine) ; `blocks_around` : `Array` de `block_id` |
 | `tree_model_loader.gd` | `load_glb(chemin_absolu, fov_deg)` (champ de vision de `viewer.camera.fov_deg`, sans valeur par défaut, mission 077) | `{ok, error, extras: Dictionary, levels: [3 x {mesh: Mesh, triangles: int, visibility_range_begin: float, visibility_range_end: float}]}` ; 0 = sans fin pour `end` du dernier niveau |
@@ -19,6 +19,8 @@ Toute fonction est `static` (appelée sur le script chargé), sauf `RequestGate`
 | `seedlings.gd` | `scale(is_generic, h_mean_m, model_height_m, radius_over_height)`, `generic_note(radius_over_height)` | `Vector3` (r, h, r) pour un générique, uniforme sinon ; ligne d'écran |
 | `camera_fly.gd` | `move_direction(held)`, `turned(yaw, pitch, held, rate_rad_s, pitch_limit, delta)` | direction `Vector3` ; `Vector2(lacet, tangage)` borné |
 | `request_gate.gd` | `new()`, `next_id() -> int`, `accept(id) -> bool` | seule la dernière requête est acceptée |
+| `render_settings.gd` (mission 109) | `check(viewer)` ; `resolve(render, requested, method)` ; `environment(render, preset, sky)` ; `sun(render, preset, orientation)` ; `sky_material(render)` ; `camera_attributes(render, preset)` ; `wind_material(wind, role, color, model_height_m)` ; `set_wind_globals(wind)` | `check` : `""` ou la cause ; `resolve` : `{ok, error, requested, name, preset, message}` (Compatibility : « bas » et `message` dit ce qui n'est pas rendu) ; `sky_material` : `{ok, error, material}` (toute uniform du ciel posée depuis config.yml) ; `set_wind_globals` : les valeurs posées |
+| `grass_interaction.gd` (mission 109) | `trample_image(size_px, radius_m)` ; instance : `configure(camera, grass)` | `Image` codée sur 16 bits (0 sous la caméra) ; `globals` : textures posées dans `sgt_motion_texture` et `sgt_normal_displacement` |
 | `banner.gd` | `text(block: Dictionary, index: Dictionary)` | `String` : « provisoire », « semis non simulés » (si `seedlings_simulated` faux), « générique » et leur nombre, « stade de l'arbre », « 25 m » |
 
 `--selftest` : voir `test_selftest.gd` (ligne `SELFTEST {json}` : `blocks`, `trees`, `generic_trees`, `grass_instances`, `seedlings`, `truncated`).

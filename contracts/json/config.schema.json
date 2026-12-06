@@ -372,7 +372,9 @@
         "seedlings",
         "wood",
         "foliage",
-        "lod"
+        "lod",
+        "render",
+        "wind"
       ],
       "additionalProperties": false,
       "properties": {
@@ -573,7 +575,15 @@
             "blade_height_m",
             "blades_per_m2_at_full_cover",
             "color",
-            "wind_noise_frequency"
+            "light_mode",
+            "alpha_scissor_threshold",
+            "backlight",
+            "scale_var",
+            "grass_strength",
+            "interactive_level_xz",
+            "interactive_level_y",
+            "interaction_texture_px",
+            "trample_radius_m"
           ],
           "additionalProperties": false,
           "properties": {
@@ -605,8 +615,49 @@
               "type": "string",
               "pattern": "^#[0-9a-f]{6}$"
             },
-            "wind_noise_frequency": {
-              "description": "fréquence du bruit du motif de vent (illustration, non mesurée)",
+            "light_mode": {
+              "description": "mode de lumière du shader d'herbe de SimpleGrassTextured (0 Lambert, 1 « normal grass », ...) ; grass.tres de godot-forest-demo (mission 109)",
+              "type": "integer",
+              "minimum": 0
+            },
+            "alpha_scissor_threshold": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "backlight": {
+              "type": "string",
+              "pattern": "^#[0-9a-f]{6}$"
+            },
+            "scale_var": {
+              "description": "variation aléatoire de la taille des brins",
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "grass_strength": {
+              "description": "raideur des brins face au vent",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "interactive_level_xz": {
+              "description": "écartement des brins au passage de la caméra",
+              "type": "number",
+              "minimum": 0
+            },
+            "interactive_level_y": {
+              "description": "affaissement des brins au passage de la caméra",
+              "type": "number",
+              "minimum": 0
+            },
+            "interaction_texture_px": {
+              "description": "côté (px) des textures d'interaction de l'herbe (scripts/grass_interaction.gd)",
+              "type": "integer",
+              "minimum": 8
+            },
+            "trample_radius_m": {
+              "description": "rayon du disque d'herbe écartée autour de la caméra (illustration, non mesurée, sans source)",
               "type": "number",
               "exclusiveMinimum": 0
             }
@@ -711,6 +762,937 @@
               "exclusiveMinimum": 0
             }
           }
+        },
+        "render": {
+          "type": "object",
+          "description": "ambiance de la vue (mission 109, décision de Pascal du 06/12/2026) : valeurs de godot-forest-demo (623212f, CC BY 4.0), illustration, non mesurée ; aucune valeur par défaut dans les scripts : clé absente = la vue s'arrête, code 3",
+          "required": [
+            "quality",
+            "presets",
+            "environment",
+            "auto_exposure",
+            "sun",
+            "sky",
+            "sun_shafts"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "quality": {
+              "description": "préréglage appliqué ; --quality le remplace ; le rendu Compatibility prend « bas »",
+              "enum": [
+                "haut",
+                "moyen",
+                "bas"
+              ]
+            },
+            "presets": {
+              "type": "object",
+              "description": "trois préréglages ; haut = la démo ; bas : sans SDFGI, sans SSIL, sans brouillard volumétrique",
+              "required": [
+                "haut",
+                "moyen",
+                "bas"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "haut": {
+                  "$ref": "#/$defs/viewer_render_preset"
+                },
+                "moyen": {
+                  "$ref": "#/$defs/viewer_render_preset"
+                },
+                "bas": {
+                  "$ref": "#/$defs/viewer_render_preset"
+                }
+              }
+            },
+            "environment": {
+              "type": "object",
+              "description": "Environment de la démo (materials/environment.tres)",
+              "required": [
+                "background_energy",
+                "ambient_source",
+                "ambient_color",
+                "ambient_energy",
+                "ambient_sky_contribution",
+                "tonemap",
+                "tonemap_exposure",
+                "tonemap_white",
+                "agx_white",
+                "agx_contrast",
+                "ssao_light_affect",
+                "glow_intensity",
+                "glow_bloom",
+                "fog_mode",
+                "fog_light_color",
+                "fog_sun_scatter",
+                "fog_density",
+                "fog_sky_affect",
+                "fog_depth_curve",
+                "fog_depth_begin_m",
+                "fog_depth_end_m",
+                "volumetric_fog_density",
+                "volumetric_fog_albedo",
+                "volumetric_fog_gi_inject",
+                "volumetric_fog_anisotropy",
+                "volumetric_fog_length_m",
+                "volumetric_fog_detail_spread",
+                "volumetric_fog_ambient_inject",
+                "volumetric_fog_sky_affect",
+                "volumetric_fog_temporal_reprojection_amount",
+                "saturation",
+                "lut"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "background_energy": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "ambient_source": {
+                  "enum": [
+                    "background",
+                    "disabled",
+                    "color",
+                    "sky"
+                  ]
+                },
+                "ambient_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "ambient_energy": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "ambient_sky_contribution": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "tonemap": {
+                  "enum": [
+                    "linear",
+                    "reinhard",
+                    "filmic",
+                    "aces",
+                    "agx"
+                  ]
+                },
+                "tonemap_exposure": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "tonemap_white": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "agx_white": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "agx_contrast": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "ssao_light_affect": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "glow_intensity": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "glow_bloom": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fog_mode": {
+                  "enum": [
+                    "exponential",
+                    "depth"
+                  ]
+                },
+                "fog_light_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "fog_sun_scatter": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fog_density": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fog_sky_affect": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fog_depth_curve": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fog_depth_begin_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "fog_depth_end_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_density": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_albedo": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "volumetric_fog_gi_inject": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_anisotropy": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1
+                },
+                "volumetric_fog_length_m": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_detail_spread": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_ambient_inject": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_sky_affect": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_temporal_reprojection_amount": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "saturation": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "lut": {
+                  "description": "table de couleurs 3D (chemin res:// de viewer-massif)",
+                  "type": "string",
+                  "pattern": "^res://"
+                }
+              }
+            },
+            "auto_exposure": {
+              "type": "object",
+              "description": "exposition automatique de la démo (CameraAttributesPractical)",
+              "required": [
+                "scale",
+                "speed",
+                "min_sensitivity",
+                "max_sensitivity"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "scale": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "speed": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "min_sensitivity": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "max_sensitivity": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              }
+            },
+            "sun": {
+              "type": "object",
+              "description": "lumière du soleil de la démo (levels/test_biomes.tscn) ; l'orientation reste viewer.sun",
+              "required": [
+                "color",
+                "energy",
+                "indirect_energy",
+                "volumetric_fog_energy",
+                "angular_distance_deg",
+                "sky_mode"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "energy": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "indirect_energy": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "volumetric_fog_energy": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "angular_distance_deg": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sky_mode": {
+                  "enum": [
+                    "light_and_sky",
+                    "light_only",
+                    "sky_only"
+                  ]
+                }
+              }
+            },
+            "sky": {
+              "type": "object",
+              "description": "ciel nuageux de la démo (scenery/materials/M_layered_cloud_sky.tres, cloud_noise_a.tres, cloud_noise_b.tres)",
+              "required": [
+                "panorama",
+                "panorama_uv_offset",
+                "panorama_energy",
+                "panorama_zenith_fade_start",
+                "panorama_zenith_fade_end",
+                "zenith_tint",
+                "cloud_scroll_a",
+                "cloud_scroll_b",
+                "cloud_scale_a",
+                "cloud_scale_b",
+                "cloud_density_a",
+                "cloud_density_b",
+                "cloud_softness",
+                "cloud_opacity",
+                "cloud_horizon_fade",
+                "cloud_top_fade",
+                "cloud_brightness",
+                "cloud_tint",
+                "cloud_plane_height",
+                "cloud_plane_curve",
+                "sun_disk_size",
+                "sun_disk_softness",
+                "sun_halo_size",
+                "sun_halo_strength",
+                "sun_cloud_occlusion",
+                "sun_energy_scale",
+                "cloud_noise_a",
+                "cloud_noise_b"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "panorama": {
+                  "description": "panorama du ciel (chemin res:// de viewer-massif)",
+                  "type": "string",
+                  "pattern": "^res://"
+                },
+                "panorama_uv_offset": {
+                  "type": "object",
+                  "required": [
+                    "u",
+                    "v"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "u": {
+                      "type": "number"
+                    },
+                    "v": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "panorama_energy": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "panorama_zenith_fade_start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "panorama_zenith_fade_end": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "zenith_tint": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "cloud_scroll_a": {
+                  "type": "object",
+                  "required": [
+                    "u",
+                    "v"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "u": {
+                      "type": "number"
+                    },
+                    "v": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "cloud_scroll_b": {
+                  "type": "object",
+                  "required": [
+                    "u",
+                    "v"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "u": {
+                      "type": "number"
+                    },
+                    "v": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "cloud_scale_a": {
+                  "type": "object",
+                  "required": [
+                    "u",
+                    "v"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "u": {
+                      "type": "number"
+                    },
+                    "v": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "cloud_scale_b": {
+                  "type": "object",
+                  "required": [
+                    "u",
+                    "v"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "u": {
+                      "type": "number"
+                    },
+                    "v": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "cloud_density_a": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_density_b": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_softness": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_opacity": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_horizon_fade": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_top_fade": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_brightness": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_tint": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "cloud_plane_height": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_plane_curve": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sun_disk_size": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sun_disk_softness": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sun_halo_size": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sun_halo_strength": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sun_cloud_occlusion": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "sun_energy_scale": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "cloud_noise_a": {
+                  "type": "object",
+                  "description": "bruit de nuages (NoiseTexture2D et FastNoiseLite de la démo)",
+                  "required": [
+                    "type",
+                    "seed",
+                    "frequency",
+                    "octaves",
+                    "width_px",
+                    "height_px",
+                    "seamless",
+                    "seamless_blend_skirt",
+                    "ramp_interpolation",
+                    "ramp_from",
+                    "ramp_to"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "simplex",
+                        "simplex_smooth",
+                        "cellular",
+                        "perlin",
+                        "value_cubic",
+                        "value"
+                      ]
+                    },
+                    "seed": {
+                      "type": "integer"
+                    },
+                    "frequency": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "octaves": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "width_px": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "height_px": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "seamless": {
+                      "type": "boolean"
+                    },
+                    "seamless_blend_skirt": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "ramp_interpolation": {
+                      "enum": [
+                        "linear",
+                        "constant",
+                        "cubic"
+                      ]
+                    },
+                    "ramp_from": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "ramp_to": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                },
+                "cloud_noise_b": {
+                  "type": "object",
+                  "description": "bruit de nuages (NoiseTexture2D et FastNoiseLite de la démo)",
+                  "required": [
+                    "type",
+                    "seed",
+                    "frequency",
+                    "octaves",
+                    "width_px",
+                    "height_px",
+                    "seamless",
+                    "seamless_blend_skirt",
+                    "ramp_interpolation",
+                    "ramp_from",
+                    "ramp_to"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "simplex",
+                        "simplex_smooth",
+                        "cellular",
+                        "perlin",
+                        "value_cubic",
+                        "value"
+                      ]
+                    },
+                    "seed": {
+                      "type": "integer"
+                    },
+                    "frequency": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "octaves": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "width_px": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "height_px": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "seamless": {
+                      "type": "boolean"
+                    },
+                    "seamless_blend_skirt": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "ramp_interpolation": {
+                      "enum": [
+                        "linear",
+                        "constant",
+                        "cubic"
+                      ]
+                    },
+                    "ramp_from": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "ramp_to": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  }
+                }
+              }
+            },
+            "sun_shafts": {
+              "type": "object",
+              "description": "rayons de soleil de la démo (CompositorEffect, SunShaftsController)",
+              "required": [
+                "color",
+                "density",
+                "bright_threshold",
+                "weight",
+                "decay",
+                "exposure",
+                "max_radius",
+                "distance_m"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "density": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "bright_threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "weight": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "decay": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "exposure": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "max_radius": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "distance_m": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            }
+          }
+        },
+        "wind": {
+          "type": "object",
+          "description": "vent des arbres (materials/tree_wind.gdshader de godot-forest-demo, mission 109) ; illustration, non mesurée ; aucune valeur par défaut dans les scripts : clé absente = la vue s'arrête, code 3",
+          "required": [
+            "direction",
+            "speed",
+            "strength",
+            "motion",
+            "wood_surface",
+            "foliage_surface"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "type": "object",
+              "description": "gnd_wind_direction (repère de la vue : x est, z = -nord)",
+              "required": [
+                "x",
+                "z"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "z": {
+                  "type": "number"
+                }
+              }
+            },
+            "speed": {
+              "type": "number",
+              "minimum": 0
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0
+            },
+            "motion": {
+              "type": "object",
+              "description": "mouvement commun au bois et au feuillage ; hauteurs en part de la hauteur du modèle",
+              "required": [
+                "wind_speed",
+                "wind_strength",
+                "trunk_strength",
+                "branch_frequency",
+                "detail_frequency",
+                "height_start_share",
+                "height_end_share"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "wind_speed": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "wind_strength": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "trunk_strength": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "branch_frequency": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "detail_frequency": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "height_start_share": {
+                  "type": "number"
+                },
+                "height_end_share": {
+                  "type": "number"
+                }
+              }
+            },
+            "wood_surface": {
+              "type": "object",
+              "description": "aspect du bois (écorce du bouleau de la démo) ; la couleur reste viewer.wood.color",
+              "required": [
+                "roughness",
+                "metallic_specular",
+                "alpha_scissor_threshold",
+                "backlight",
+                "sss_strength"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "roughness": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "metallic_specular": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "alpha_scissor_threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "backlight": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "sss_strength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            },
+            "foliage_surface": {
+              "type": "object",
+              "description": "aspect du feuillage (feuilles du bouleau de la démo) ; la couleur reste celle de l'essence (Q2)",
+              "required": [
+                "roughness",
+                "metallic_specular",
+                "alpha_scissor_threshold",
+                "backlight",
+                "sss_strength"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "roughness": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "metallic_specular": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "alpha_scissor_threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "backlight": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-f]{6}$"
+                },
+                "sss_strength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "viewer_render_preset": {
+      "type": "object",
+      "description": "un préréglage de rendu ; mêmes clés pour les trois (render_settings.gd, PRESET_KEYS)",
+      "required": [
+        "sdfgi",
+        "ssil",
+        "ssao",
+        "volumetric_fog",
+        "fog",
+        "glow",
+        "color_correction",
+        "auto_exposure",
+        "sun_shafts",
+        "shadows",
+        "grass_interaction",
+        "fxaa",
+        "shadow_splits",
+        "shadow_max_distance_m"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sdfgi": {
+          "type": "boolean"
+        },
+        "ssil": {
+          "type": "boolean"
+        },
+        "ssao": {
+          "type": "boolean"
+        },
+        "volumetric_fog": {
+          "type": "boolean"
+        },
+        "fog": {
+          "type": "boolean"
+        },
+        "glow": {
+          "type": "boolean"
+        },
+        "color_correction": {
+          "type": "boolean"
+        },
+        "auto_exposure": {
+          "type": "boolean"
+        },
+        "sun_shafts": {
+          "type": "boolean"
+        },
+        "shadows": {
+          "type": "boolean"
+        },
+        "grass_interaction": {
+          "type": "boolean"
+        },
+        "fxaa": {
+          "type": "boolean"
+        },
+        "shadow_splits": {
+          "description": "découpes des ombres du soleil : 1 (orthogonale), 2 ou 4",
+          "enum": [
+            1,
+            2,
+            4
+          ]
+        },
+        "shadow_max_distance_m": {
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     }
