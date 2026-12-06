@@ -296,7 +296,8 @@ def config_without(tmp_path, *path):
                                   ("seedlings", "generic_radius_over_height"), ("ground", "color"), ("sun", "elevation_deg"),
                                   ("hud", "title_font_size"), ("grass", "trample_radius_m"), ("lod", "chunk_m"),
                                   ("render", "quality"), ("render", "presets", "moyen"), ("render", "presets", "bas", "ssil"),
-                                  ("render", "environment", "tonemap_exposure"), ("render", "sky", "cloud_noise_a", "seed"),
+                                  ("render", "environment", "tonemap_exposure"), ("render", "environment", "compatibility_tonemap_exposure"),
+                                  ("render", "sky", "cloud_noise_a", "seed"),
                                   ("render", "sun_shafts", "decay"), ("wind", "motion", "wind_strength"), ("render",), ("wind",),
                                   ("view",), ("camera",), ("ground",), ("sun",), ("hud",)],
                          ids=lambda p: ".".join(p))

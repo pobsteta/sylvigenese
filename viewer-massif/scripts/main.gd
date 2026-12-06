@@ -83,7 +83,7 @@ func _build_environment(view: Node3D, cfg: Dictionary) -> bool:
 		return false
 	var we := WorldEnvironment.new()
 	we.name = "ambiance"
-	we.environment = RenderSettings.environment(render, preset, sky["material"])
+	we.environment = RenderSettings.environment(render, preset, sky["material"], RenderingServer.get_current_rendering_method())
 	we.camera_attributes = RenderSettings.camera_attributes(render, preset)
 	view.add_child(we)
 	var sun := RenderSettings.sun(render, preset, cfg["sun"])

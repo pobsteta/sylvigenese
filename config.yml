@@ -128,7 +128,7 @@ viewer:
     texture: {feuillu: "res://textures/ecorce_feuillu_couleur.jpg", resineux: "res://textures/ecorce_resineux_couleur.jpg"}
     normal_texture: {feuillu: "res://textures/ecorce_feuillu_normale.jpg", resineux: "res://textures/ecorce_resineux_normale.jpg"}
     normal_scale: 1.0          # relief de la normale de l'écorce (1 = celui de la texture)
-    tint_share: 0.0            # part de la couleur du bois mêlée à la texture (0 : la texture seule ; SANS SOURCE)
+    tint_share: 0.5            # part de la couleur du bois mêlée à la texture (110 : 0,0 ; 0,5 au réglage de la lumière, l'écorce claire restait blanche ; SANS SOURCE)
     triplanar_scale_m: 1.0     # côté (m) d'une répétition de la texture d'écorce, projetée en triplanaire (SANS SOURCE)
     triplanar_sharpness: 4.0   # netteté du passage d'une projection à l'autre (exposant ; SANS SOURCE)
   foliage:
@@ -152,14 +152,15 @@ viewer:
       haut: {sdfgi: true, ssil: true, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
       moyen: {sdfgi: false, ssil: false, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
       bas: {sdfgi: false, ssil: false, ssao: false, volumetric_fog: false, fog: true, glow: true, color_correction: true, auto_exposure: false, sun_shafts: false, shadows: true, grass_interaction: false, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 100}
-    environment:            # materials/environment.tres de la démo
+    environment:            # materials/environment.tres de la démo ; mission 110 : lumière réglée pour un massif (valeurs de la démo citées)
       background_energy: 0.73
       ambient_source: "color"
       ambient_color: "#e8dab1"
-      ambient_energy: 2.35
-      ambient_sky_contribution: 0.0
+      ambient_energy: 1.2               # démo : 2,35 ; réglé pour un massif (110 : troncs et houppiers délavés)
+      ambient_sky_contribution: 0.0     # démo : 0,0, inchangé (sans effet avec ambient_source « color »)
       tonemap: "agx"
-      tonemap_exposure: 1.32
+      tonemap_exposure: 1.5             # démo : 1,32 ; réglé pour un massif (110) : compense la lumière d'ambiance baissée (Forward+)
+      compatibility_tonemap_exposure: 0.85   # pas dans la démo (110) : Compatibility sort plus clair que Forward+ à réglages égaux
       tonemap_white: 9.64
       agx_white: 2.0
       agx_contrast: 1.57
@@ -169,12 +170,12 @@ viewer:
       fog_mode: "depth"
       fog_light_color: "#ffffff"
       fog_sun_scatter: 0.34
-      fog_density: 0.0885
+      fog_density: 0.5                  # démo : 0,0885 ; réglé pour un massif (110) : en mode « depth », opacité au bout de la plage
       fog_sky_affect: 0.071
-      fog_depth_curve: 0.32987642
+      fog_depth_curve: 1.0              # démo : 0,33 (voile dès les premiers mètres) ; réglé pour un massif (110) : lisière nette
       fog_depth_begin_m: 3.4
-      fog_depth_end_m: 570.3
-      volumetric_fog_density: 0.015
+      fog_depth_end_m: 1000             # démo : 570,3 ; réglé pour un massif (110) : les blocs lointains s'estompent
+      volumetric_fog_density: 0.005     # démo : 0,015 ; réglé pour un massif (110) : voile laiteux des préréglages haut et moyen
       volumetric_fog_albedo: "#c5bdb4"
       volumetric_fog_gi_inject: 1.1
       volumetric_fog_anisotropy: 0.35
@@ -185,7 +186,7 @@ viewer:
       volumetric_fog_temporal_reprojection_amount: 0.951
       saturation: 0.88
       lut: "res://textures/lut3.png"   # lut/lut3.png de la démo (créée par GamesNotDeveloped), 33 tranches
-    auto_exposure: {scale: 0.33, speed: 3.0, min_sensitivity: 91.33, max_sensitivity: 506.5}   # CameraAttributesPractical de la démo
+    auto_exposure: {scale: 0.25, speed: 3.0, min_sensitivity: 91.33, max_sensitivity: 506.5}   # CameraAttributesPractical de la démo ; scale, démo : 0,33 ; réglé pour un massif (110)
     sun:                    # DirectionalLight3D de levels/test_biomes.tscn ; orientation : viewer.sun ; ombres : préréglage
       color: "#ffedd8"
       energy: 1.409

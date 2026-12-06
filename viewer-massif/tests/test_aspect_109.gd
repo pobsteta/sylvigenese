@@ -149,7 +149,7 @@ func test_une_valeur_des_rayons_hors_bornes_est_refusee_pas_bornee() -> void:
 
 func test_une_cle_d_ambiance_absente_est_nommee() -> void:
 	var C = need(CONFIG)
-	for debut in ["tonemap_exposure:", "volumetric_fog_density:", "cloud_opacity:", "max_radius:", "angular_distance_deg:"]:
+	for debut in ["tonemap_exposure:", "compatibility_tonemap_exposure:", "volumetric_fog_density:", "cloud_opacity:", "max_radius:", "angular_distance_deg:"]:
 		var lignes := []
 		for l in _texte_config().split("\n"):
 			if not l.strip_edges().begins_with(debut):
@@ -295,6 +295,11 @@ func test_l_environnement_suit_le_prereglage_et_les_valeurs_de_config() -> void:
 	assert_false(bas.sdfgi_enabled or bas.ssil_enabled or bas.volumetric_fog_enabled)
 	assert_eq(haut.tonemap_mode, Environment.TONE_MAPPER_AGX)
 	assert_almost_eq(haut.tonemap_exposure, float(render["environment"]["tonemap_exposure"]), 1e-6)
+	# mission 110, réglage de la lumière : en Compatibility, l'exposition propre à ce rendu
+	var compat: Environment = R.environment(render, render["presets"]["bas"], sky["material"], R.COMPATIBILITY_METHOD)
+	assert_almost_eq(compat.tonemap_exposure, float(render["environment"]["compatibility_tonemap_exposure"]), 1e-6)
+	var fp_bas: Environment = R.environment(render, render["presets"]["bas"], sky["material"], "forward_plus")
+	assert_almost_eq(fp_bas.tonemap_exposure, float(render["environment"]["tonemap_exposure"]), 1e-6)
 	assert_almost_eq(haut.fog_depth_end, float(render["environment"]["fog_depth_end_m"]), 1e-4)
 	assert_true(haut.adjustment_color_correction is Texture3D, "la LUT lut3.png est une texture 3D")
 	assert_not_null(R.camera_attributes(render, render["presets"]["haut"]))

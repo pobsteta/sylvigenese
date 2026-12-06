@@ -38,6 +38,11 @@ d'arbres »). Rien d'autre n'est copié.
   `grass/grass.tres` (matériau de l'herbe, **en partie** : voir le point suivant), les globales `gnd_wind_*` et `sgt_wind_direction`,
   `sgt_wind_strength`, `sgt_wind_turbulence` de `project.godot` (dans `viewer.wind` et `viewer.grass.wind` ; `project.godot` de
   la vue les déclare à zéro et la vue les pose au démarrage). Les couleurs sont arrondies à 8 bits.
+- **Valeurs réglées après coup (mission 110, réglage de la lumière demandé par Pascal) :** la démo est une petite scène ;
+  sur un massif, l'écorce et le feuillage texturés sortaient délavés. Changés dans `config.yml`, chaque fois avec la valeur
+  de la démo en commentaire : `ambient_energy` (2,35 → 1,2), `tonemap_exposure` (1,32 → 1,5), `fog_density` (0,0885 → 0,5),
+  `fog_depth_curve` (0,33 → 1,0), `fog_depth_end_m` (570,3 → 1000), `volumetric_fog_density` (0,015 → 0,005),
+  `auto_exposure.scale` (0,33 → 0,25). `compatibility_tonemap_exposure` (0,85) n'existe pas dans la démo.
 - **`grass/grass.tres` : reprise partielle.** Repris : `light_mode`, `alpha_scissor_threshold`, `backlight`, `scale_var`,
   `grass_strength`, `interactive_level_xz`, `interactive_level_y` (bloc `viewer.grass`). Non repris :
   - `optimization_by_distance = true` (avec `optimization_level` 7, `optimization_dist_min` 10, `optimization_dist_max` 50) :

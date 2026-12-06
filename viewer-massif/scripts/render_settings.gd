@@ -201,7 +201,10 @@ static func sky_material(render: Dictionary) -> Dictionary:
 
 
 ## Environment de la démo (materials/environment.tres), interrupteurs du préréglage. Le ciel est passé à part (sky_material).
-static func environment(render: Dictionary, preset: Dictionary, sky_mat: ShaderMaterial) -> Environment:
+## `method` : méthode de rendu en cours ; en Compatibility, l'exposition du tonemap est
+## viewer.render.environment.compatibility_tonemap_exposure (ce rendu sort plus clair que Forward+ à réglages égaux : mesuré
+## sur zone_109, mission 110, réglage de la lumière), sinon tonemap_exposure.
+static func environment(render: Dictionary, preset: Dictionary, sky_mat: ShaderMaterial, method: String = "") -> Environment:
 	var e: Dictionary = render["environment"]
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -213,7 +216,7 @@ static func environment(render: Dictionary, preset: Dictionary, sky_mat: ShaderM
 	env.ambient_light_sky_contribution = float(e["ambient_sky_contribution"])
 	env.ambient_light_energy = float(e["ambient_energy"])
 	env.tonemap_mode = TONEMAPS[e["tonemap"]]
-	env.tonemap_exposure = float(e["tonemap_exposure"])
+	env.tonemap_exposure = float(e["compatibility_tonemap_exposure"] if method == COMPATIBILITY_METHOD else e["tonemap_exposure"])
 	env.tonemap_white = float(e["tonemap_white"])
 	env.tonemap_agx_white = float(e["agx_white"])
 	env.tonemap_agx_contrast = float(e["agx_contrast"])
