@@ -36,6 +36,7 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · en cours
 - [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
