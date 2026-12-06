@@ -42,6 +42,7 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [111-zone-marsannay](missions/111-zone-marsannay.md) · orchestrateur et Pascal · à la prochaine séance sur son PC
 - [110-textures-arbres](missions/110-textures-arbres.md) · `afficheur` · relue et reprise, PR #33 prête pour Pascal
 - [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · relue et reprise, PR #33 prête pour Pascal
 - [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · en cours
