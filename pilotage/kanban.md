@@ -40,6 +40,7 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [110-textures-arbres](missions/110-textures-arbres.md) · `afficheur` · en cours
 - [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · relue et reprise, prête pour Pascal (PR #33)
 - [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · en cours
 
