@@ -1046,3 +1046,57 @@ test_that("sous LC_ALL=C, un é du rapport sort en octets C3 A9, pas en texte <c
   expect_true(any(octets[-length(octets)] == as.raw(0xc3) & octets[-1] == as.raw(0xa9)))
   expect_false(grepl("<c3>", rawToChar(octets), fixed = TRUE))
 })
+
+# ------------------------------------------------------------------ grille de 20 m, celle de sylvostation (ADR 0009, mission 210)
+
+# Géométrie de gradients.tif de sylvostation à Marsannay-la-Côte (archive marsannay-sylvostation-C20-2026-12-07, lue au
+# gdalinfo le 08/12/2026) : 301 x 251 pixels de 20 m, coin nord-ouest (845980 ; 6691020), EPSG:2154. Aucune valeur : seule
+# la géométrie sert, le raster est recréé ici (jeu réduit, rien de l'archive n'est versionné).
+gradients_marsannay <- function() {
+  terra::rast(nrows = 251, ncols = 301, xmin = 845980, xmax = 845980 + 301 * 20,
+              ymin = 6691020 - 251 * 20, ymax = 6691020, crs = "EPSG:2154")
+}
+
+# bbox au format de grid_template : c(xmin, ymin, xmax, ymax)
+bbox_de <- function(r) { e <- as.vector(terra::ext(r)); c(e[[1]], e[[3]], e[[2]], e[[4]]) }
+
+test_that("la grille de 20 m coïncide pixel pour pixel avec gradients.tif de sylvostation", {
+  gr <- gradients_marsannay()
+  # emprise métier un peu plus petite que le raster : la grille l'arrondit vers l'extérieur sur des multiples de 20
+  g <- grid_template(c(845985.3, 6686013.7, 851994.2, 6691003.1), 20)
+  expect_true(terra::xmin(g) %% 20 == 0 && terra::ymax(g) %% 20 == 0)
+  expect_equal(terra::res(g), c(20, 20))
+  # 100 points tirés : même centre de cellule dans les deux grilles
+  set.seed(210)
+  pts <- cbind(runif(100, terra::xmin(g) + 1, terra::xmax(g) - 1), runif(100, terra::ymin(g) + 1, terra::ymax(g) - 1))
+  expect_equal(terra::xyFromCell(g, terra::cellFromXY(g, pts)), terra::xyFromCell(gr, terra::cellFromXY(gr, pts)))
+  # la grille de l'emprise du raster : géométrie identique
+  g2 <- grid_template(bbox_de(gr), 20)
+  expect_true(terra::compareGeom(g2, gr, crs = TRUE, ext = TRUE, rowcol = TRUE, res = TRUE, stopOnError = FALSE))
+})
+
+test_that("bords : côté sur un multiple de 20, 1e-7 en dessous, demi-pixel de trop", {
+  g <- grid_template(c(845980, 6690000, 846000, 6691020), 20)
+  expect_equal(c(terra::ncol(g), terra::nrow(g)), c(1L, 51L))
+  g <- grid_template(c(845980, 6690000, 846000 - 1e-7, 6691020 + 1e-7), 20)
+  expect_equal(c(terra::ncol(g), terra::nrow(g)), c(1L, 51L))
+  g <- grid_template(c(845980, 6690000, 846010, 6691020), 20)
+  expect_equal(terra::ncol(g), 2L)
+})
+
+test_that("à 25 m la même emprise ne coïncide pas avec gradients.tif : c'est la raison du changement", {
+  gr <- gradients_marsannay()
+  g25 <- grid_template(bbox_de(gr), 25)
+  expect_false(terra::compareGeom(g25, gr, crs = TRUE, ext = TRUE, rowcol = TRUE, res = TRUE, stopOnError = FALSE))
+  expect_false(845980 %% 25 == 0)
+})
+
+test_that("sur l'archive réelle de Marsannay (si présente), la grille coïncide avec gradients.tif", {
+  zip <- path.expand("~/Téléchargements/marsannay-sylvostation-C20-2026-12-07.zip")
+  skip_if_not(file.exists(zip), "archive de sylvostation absente")
+  d <- tempfile("mars"); dir.create(d)
+  utils::unzip(zip, files = "marsannay-sylvostation-C20-2026-12-07/gradients.tif", exdir = d, junkpaths = TRUE)
+  gr <- terra::rast(file.path(d, "gradients.tif"))
+  g <- grid_template(bbox_de(gr), 20)
+  expect_true(terra::compareGeom(g, gr, crs = TRUE, ext = TRUE, rowcol = TRUE, res = TRUE, stopOnError = FALSE))
+})

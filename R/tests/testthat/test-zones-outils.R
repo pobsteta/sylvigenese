@@ -177,3 +177,18 @@ test_that("types.csv : une cellule azonal vide dit « valeur vide », pas « typ
   expect_false(grepl("azonal\\(aux\\)", err))
   expect_error(station_types_to_contract(types_sylvostation(c("FALSE", "peut-etre"))), "ni TRUE ni FALSE")
 })
+
+# ------------------------------------------------------------------ alignement sur la grille (ADR 0009, mission 210)
+
+test_that("check_raster_same_grid : mêmes pixels acceptés, pas différent et décalage refusés par un message nommé", {
+  tmpl <- terra::rast(xmin = 845980, xmax = 846980, ymin = 6690020, ymax = 6691020, resolution = 20, crs = "EPSG:2154")
+  meme <- terra::rast(xmin = 845900, xmax = 847000, ymin = 6690000, ymax = 6691100, resolution = 20, crs = "EPSG:2154")
+  expect_true(check_raster_same_grid(meme, tmpl, "gradients.tif")$ok)
+  decale <- terra::rast(xmin = 845990, xmax = 846990, ymin = 6690020, ymax = 6691020, resolution = 20, crs = "EPSG:2154")
+  expect_error(check_raster_same_grid(decale, tmpl, "gradients.tif"), "gradients.tif : pixels décalés de 10 m \\(x\\)")
+  v25 <- terra::rast(xmin = 845980, xmax = 846980, ymin = 6690020, ymax = 6691020, resolution = 25, crs = "EPSG:2154")
+  expect_error(check_raster_same_grid(v25, tmpl, "types.tif"), "types.tif : pixel de 25 x 25 m, la grille de la zone a 20 m")
+  r <- check_raster_same_grid(decale, tmpl, "h_pot", strict = FALSE)
+  expect_false(r$ok)
+  expect_match(r$text, "h_pot : pixels décalés")
+})
