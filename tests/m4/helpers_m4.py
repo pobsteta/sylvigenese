@@ -44,7 +44,7 @@ VALIDATE = ROOT / "contracts" / "validate"
 SPECIES_CSV = ROOT / "contracts" / "species.csv"
 HERE = Path(__file__).resolve().parent
 
-X0, Y0, RES, NCOLS, NROWS = 700_000.0, 6_501_000.0, 25.0, 40, 40   # grid.tif (coin nord-ouest, 25 m)
+X0, Y0, RES, NCOLS, NROWS = 700_000.0, 6_501_000.0, 20.0, 50, 50   # grid.tif (coin nord-ouest, 20 m, ADR 0009)
 POS_TOL = 0.15          # m : erreur horizontale admise entre un arbre et son instance
 CHAIN = ("prepare", "biomes", "trees", "assets")
 ASSET_DIRS = ("tiles", "web", "assets", "massif")      # ce que `assets` a le droit d'écrire

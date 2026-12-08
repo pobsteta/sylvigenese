@@ -86,7 +86,7 @@ def test_le_barycentre_des_semis_est_la_source(semis):
 def test_les_semis_suivent_le_noyau_du_contrat(semis):
     semis = semis.get()
     di, dj = _distances(semis)
-    r_m = 25.0 * np.hypot(di, dj)
+    r_m = 20.0 * np.hypot(di, dj)
     k = H.noyau(r_m, G.REGENERATION_DEFAUT["kernel_scale_m"][0], G.REGENERATION_DEFAUT["kernel_shape"][0])
     ens = semis["semis"] > H.SEUIL_SEMIS
     q = semis["semis"][ens] / k[ens]

@@ -1,4 +1,4 @@
-"""Grille de 25 m, alignement des rasters (spec §7, §9 ; BRIEF §4)."""
+"""Grille de 20 m, alignement des rasters (spec §7, §9 ; BRIEF §4)."""
 import numpy as np
 import pytest
 
@@ -11,13 +11,13 @@ GRID_ALIGNED = ["dtm.tif", "forest_mask.tif", "ser.tif", "h0.tif", "chm_date.tif
 
 
 def test_grille_a_25_m_en_2154(grid):
-    assert grid.res == (25.0, 25.0), f"maille {grid.res}, attendu (25.0, 25.0) (ADR 0001)"
+    assert grid.res == (20.0, 20.0), f"maille {grid.res}, attendu (20.0, 20.0) (ADR 0001)"
     assert grid.crs is not None and grid.crs.to_epsg() == 2154
 
 
 def test_grille_ancree_sur_des_multiples_de_25_m_et_couvre_le_massif(grid):
     b = grid.bounds
-    assert b.left % 25 == 0 and b.top % 25 == 0, f"coin nord-ouest ({b.left}, {b.top}) non aligné"
+    assert b.left % 20 == 0 and b.top % 20 == 0, f"coin nord-ouest ({b.left}, {b.top}) non aligné"
     assert b.left <= H.X0 and b.bottom <= H.Y0
     assert b.right >= H.X0 + H.SIDE and b.top >= H.Y0 + H.SIDE
 

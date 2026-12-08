@@ -27,8 +27,8 @@ from sylvigenese.assets_lib import altitude, cell_sheets, frame, sim_state, tile
 from sylvigenese.common import ModuleError
 
 ROOT = Path(__file__).resolve().parents[2]
-KNOWN_POINT = (700_012.5, 6_500_987.5)      # (est, nord), EPSG:2154
-CELL_HA = 0.0625
+KNOWN_POINT = (700_010.0, 6_500_990.0)      # (est, nord), EPSG:2154
+CELL_HA = 0.04
 DEAD = ("T0001_0634", "T0001_0663", "T0001_0694")
 REPO_CONFIG = yaml.safe_load((ROOT / "config.yml").read_text(encoding="utf-8"))
 CONFIG = {"zone": "zone_fictive", "crs": "EPSG:2154",
@@ -43,7 +43,7 @@ def from_root(monkeypatch):
 
 def cell_of(x, y):
     """cell_id de grid.tif (40 x 40, coin nord-ouest 700 000 ; 6 501 000, maille 25 m)."""
-    return int(np.floor((6_501_000 - y) / 25) * 40 + np.floor((x - 700_000) / 25))
+    return int(np.floor((6_501_000 - y) / 20) * 50 + np.floor((x - 700_000) / 20))
 
 
 def write_sim(zone: Path) -> dict:
@@ -236,7 +236,7 @@ def test_le_point_connu_tombe_dans_la_bonne_tuile_et_la_bonne_cellule(sim_zone):
     assert cell_of(*KNOWN_POINT) == 0
     sheet = json.loads((zone / "web" / "cells" / "t_700000_6500500.json").read_text(encoding="utf-8"))
     c0 = next(c for c in sheet["cells"] if c["cell_id"] == 0)
-    assert (c0["x"], c0["y"]) == (700012.5, 6500987.5)
+    assert (c0["x"], c0["y"]) == (700010.0, 6500990.0)
     year_2023 = next(e for e in c0["years"] if e["year"] == 2023)
     assert "09" in {c["species"] for c in year_2023["composition"]}
     assert year_2023["flags"] == [{"kind": "hdom_au_dessus_du_plafond", "message": "H_dom au-dessus du plafond", "value": 31.5}]
@@ -383,7 +383,7 @@ def test_massif_sim_le_point_connu_est_a_sa_place_relative_et_les_morts_sont_abs
     block = massif_block(zone, 2023, "t_700000_6500500")
     recruit = next(t for t in block["trees"] if t["tree_id"] == "r2023_000001")
     assert (block["origin"]["x"], block["origin"]["y"]) == (700_000.0, 6_500_500.0)
-    assert (recruit["x"], recruit["y"]) == (12.5, 487.5)                                  # (est, nord) relatifs, x != y
+    assert (recruit["x"], recruit["y"]) == (10.0, 490.0)                                  # (est, nord) relatifs, x != y
     assert (recruit["h"], recruit["d130"], recruit["hcb"], recruit["cw"]) == (6.0, 8.0, 2.0, 3.0)
     assert recruit["z"] + block["origin"]["z"] == pytest.approx(
         float(altitude.read_ngf_altitude(zone / "dtm.tif", np.array([KNOWN_POINT[0]]), np.array([KNOWN_POINT[1]]))[0]), abs=2e-3)
@@ -499,7 +499,7 @@ def test_demande_de_dimensions_quantiles_de_sim_trees_au_contrat(sim_zone, tmp_p
         for sp, x, y, d, h, s in zip(state["species"], state["x"], state["y"], state["d130"], state["h"], state["status"]):
             if s != "alive":
                 continue
-            ratio = h / float(ceiling[int((6_501_000 - y) // 25), int((x - 700_000) // 25)])
+            ratio = h / float(ceiling[int((6_501_000 - y) // 20), int((x - 700_000) // 20)])
             stage = stages.STAGES[sum(ratio >= b for b in breaks)]
             pools.setdefault((species[sp], stage), []).append((d, h))
     expected = {}

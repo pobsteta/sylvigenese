@@ -217,16 +217,16 @@ def test_fiches_de_cellule(zone):
         assert doc["tile"] == file.stem and doc["schema_version"] == 1
         for cell in doc["cells"]:
             cell_sheets[cell["cell_id"]] = cell
-    assert len(cell_sheets) == SUMMARY["cells"]["cells"] == 1536
+    assert len(cell_sheets) == SUMMARY["cells"]["cells"] == 2400
     # cellule 6 (ligne 0, colonne 6) : x de 700 150 à 700 175, y de 6 500 975 à 6 501 000
     inside = [a for a in trees if 700150 <= a["x"] < 700175 and 6500975 < a["y"] <= 6501000]
     cell = cell_sheets[6]
-    assert (cell["x"], cell["y"]) == (700162.5, 6500987.5)
+    assert (cell["x"], cell["y"]) == (700150.0, 6500990.0)
     year_entry = cell["years"][0]
     assert year_entry["year"] == year and year_entry["provisoire"] is True
     assert year_entry["volume_m3_ha"] is None and year_entry["carbon_t_ha"] is None
     assert any("volume et carbone non calculés" in n for n in year_entry["notes"])
-    assert year_entry["density_trees_ha"] == pytest.approx(len(inside) / 0.0625)
+    assert year_entry["density_trees_ha"] == pytest.approx(len(inside) / 0.04)
     assert sum(c["share"] for c in year_entry["composition"]) == pytest.approx(1.0, abs=1e-5)
     assert {c["species"] for c in year_entry["composition"]} == {a["species"] for a in inside}
     assert cell["station_type"] != initial_state and cell["vegetation_type"].startswith("type_")

@@ -27,7 +27,7 @@ def test_aucune_cellule_en_double_entre_les_fiches(sheets):
 def test_les_cellules_des_fiches_sont_les_cellules_forestieres(cells, oracle):
     # Toute cellule qui a un type de végétation (donc forestière, spec §11 M1) a sa fiche, et rien d'autre.
     attendu = oracle.forest_cells()
-    assert len(attendu) == 1536
+    assert len(attendu) == 2400
     assert set(cells) == attendu, \
         f"manquantes : {len(attendu - set(cells))}, en trop : {len(set(cells) - attendu)}"
 

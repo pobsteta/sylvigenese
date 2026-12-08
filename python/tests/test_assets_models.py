@@ -206,7 +206,7 @@ def test_stade_de_chaque_arbre_est_h_sur_plafond_de_sa_cellule(zone_models):
     for block in blocks_of(zone).values():
         for t in block["trees"]:
             gx, gy = block["origin"]["x"] + t["x"], block["origin"]["y"] + t["y"]
-            ratio = t["h"] / float(ceiling[int((6_501_000 - gy) // 25), int((gx - 700_000) // 25)])
+            ratio = t["h"] / float(ceiling[int((6_501_000 - gy) // 20), int((gx - 700_000) // 20)])
             if min(abs(ratio - b) for b in breaks) < 2e-3:
                 continue                                                          # trop près d'un seuil : arrondi du bloc
             assert t["stage"] == stages.STAGES[sum(ratio >= b for b in breaks)]
@@ -218,17 +218,17 @@ def test_terrain_cellules_et_couverts_du_bloc(zone_models):
     zone = zone_models["dir"]
     block = blocks_of(zone)["t_700000_6500500"]
     ground = block["ground"]
-    assert (ground["resolution_m"], ground["nx"], ground["ny"], len(ground["z"])) == (25, 20, 20, 400)
+    assert (ground["resolution_m"], ground["nx"], ground["ny"], len(ground["z"])) == (20, 25, 25, 625)
     with rasterio.open(zone / "dtm.tif") as src:
         dtm = src.read(1)
     # nœud (ligne 0 au nord, colonne 0 à l'ouest) = cellule de la grille : le bloc t_700000_6500500 est le nord-ouest
     assert ground["z"][0] == pytest.approx(float(dtm[0, 0]), abs=1e-3)
-    assert ground["z"][5 * 20 + 3] == pytest.approx(float(dtm[5, 3]), abs=1e-3)           # ligne 5, colonne 3
+    assert ground["z"][5 * 25 + 3] == pytest.approx(float(dtm[5, 3]), abs=1e-3)           # ligne 5, colonne 3
     assert block["origin"]["z"] == float(np.floor(min(ground["z"])))
     cells = block["cells"]
-    assert len(cells) == 400 and cells[0]["cell_id"] == 0 and (cells[0]["x"], cells[0]["y"]) == (12.5, 487.5)
+    assert len(cells) == 625 and cells[0]["cell_id"] == 0 and (cells[0]["x"], cells[0]["y"]) == (10.0, 490.0)
     last = cells[-1]
-    assert last["cell_id"] == 19 * 40 + 19 and (last["x"], last["y"]) == (487.5, 12.5)
+    assert last["cell_id"] == 24 * 50 + 24 and (last["x"], last["y"]) == (490.0, 10.0)
     biome = yaml.safe_load((ROOT / "biomes" / f"{cells[0]['biome']}.yml").read_text(encoding="utf-8"))
     assert cells[0]["herb_cover"] == biome["strates"]["herbacee"]["couvert"]
     assert cells[0]["shrub_cover"] == biome["strates"]["arbustive"]["couvert"]

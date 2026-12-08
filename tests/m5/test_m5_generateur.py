@@ -52,7 +52,7 @@ def test_la_grille_fait_n_sur_n_cellules_de_25_m_en_lambert_93(zone):
     with rasterio.open(zone["dir"] / "grid.tif") as r:
         assert (r.width, r.height) == (zone["n"], zone["n"])
         assert r.crs.to_epsg() == 2154
-        assert (r.transform.a, r.transform.e) == (25.0, -25.0)
+        assert (r.transform.a, r.transform.e) == (20.0, -20.0)
         assert (r.transform.c, r.transform.f) == (H.G.X0_DEFAUT, H.G.Y0_DEFAUT)
 
 

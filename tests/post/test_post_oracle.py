@@ -73,7 +73,7 @@ def test_le_point_connu_est_en_france_et_pas_en_somalie():
 
 
 def test_la_surface_d_une_cellule_vient_de_config():
-    assert P.cell_area_ha(H.ROOT / "config.yml") == 0.0625
+    assert P.cell_area_ha(H.ROOT / "config.yml") == 0.04
 
 
 def test_l_echantillon_a_un_arbre_au_point_connu_et_des_codes_du_referentiel():
