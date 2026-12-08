@@ -241,7 +241,7 @@ def test_tiles_index_initial_state_faults_are_refused(change, pattern, tmp_path,
 # ------------------------------------------------------------------ raster g_<année>.tif
 
 def g_raster(tmp_path, name="g_2032.tif", **kwargs):
-    options = dict(driver="COG", dtype="float32", size=600, pixel=25.0)
+    options = dict(driver="COG", dtype="float32", size=600, pixel=20.0)
     options.update(kwargs)
     return h.tif(tmp_path / name, **options)
 

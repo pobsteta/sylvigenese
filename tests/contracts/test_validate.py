@@ -349,7 +349,8 @@ def test_config_yaml_syntax_error(tmp_path):
 
 
 @pytest.mark.parametrize("mutate,mentions", [
-    (lambda c: c["grid"].update(resolution_m=10), r"resolution_m|25|grille"),
+    (lambda c: c["grid"].update(resolution_m=10), r"resolution_m|20|grille"),
+    (lambda c: c["grid"].update(resolution_m=25), r"resolution_m|20|grille"),  # ancienne maille (ADR 0009)
     (lambda c: c.update(crs="EPSG:4326"), r"crs|2154"),
     (lambda c: c.update(management="thinning"), r"management|none"),
     (lambda c: c.pop("schema_version"), r"schema_version"),
@@ -375,13 +376,13 @@ def test_geotiff_conform_uncompressed(tmp_path):
     assert_ok(run("geotiff_profile", b.write_tiff(tmp_path / "a.tif", compression=1)))
 
 
-def test_grid_conform_25m(tmp_path):
+def test_grid_conform_20m(tmp_path):
     assert_ok(run("grid", b.write_tiff(tmp_path / "grid.tif", dtype="uint16")))
 
 
-def test_grid_wrong_pixel_size_20m(tmp_path):
-    assert_nonconform(run("grid", b.write_tiff(tmp_path / "grid.tif", pixel=20.0)),
-                      r"25|maille|résolution|pixel")
+def test_grid_wrong_pixel_size_25m(tmp_path):
+    assert_nonconform(run("grid", b.write_tiff(tmp_path / "grid.tif", pixel=25.0)),
+                      r"20|maille|résolution|pixel")
 
 
 @pytest.mark.parametrize("kwargs,mentions", [

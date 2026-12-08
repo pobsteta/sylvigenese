@@ -100,8 +100,8 @@ def test_terra_default_settings_are_accepted_as_input(tmp_path, capsys):
     import subprocess
     script = tmp_path / "w.R"
     script.write_text("library(terra)\n"
-                      "r <- rast(nrows=300, ncols=300, xmin=900000, xmax=907500, "
-                      "ymin=6492500, ymax=6500000, crs='EPSG:2154')\n"
+                      "r <- rast(nrows=300, ncols=300, xmin=900000, xmax=906000, "
+                      "ymin=6494000, ymax=6500000, crs='EPSG:2154')\n"
                       "values(r) <- runif(90000)\n"
                       "writeRaster(r, commandArgs(TRUE)[1], overwrite=TRUE)\n")
     path = tmp_path / "dtm.tif"

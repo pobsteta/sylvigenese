@@ -40,7 +40,6 @@ import yaml
 from sylvigenese.common import ModuleError
 from sylvigenese.assets_lib import altitude, cell_sheets, initial_state, sim_state, tiles
 
-CELL_M = 25.0
 MENTION_INITIAL = ("état initial (trees_init) : photographie des arbres détectés, non validée écologiquement ; "
                    "hauteur du MNH non avancée jusqu'à t0")
 MENTION_SIM = "trajectoire technique, non validée écologiquement (décision du 25/11/2026) ; années de sim/, sans interpolation"
@@ -133,8 +132,12 @@ class MassifWriter:
             self.transform, self.width, self.height = src.transform, src.width, src.height
             self.dtm = src.read(1, masked=False).astype("float64")
             self.dtm_nodata = src.nodata
-        if abs(self.transform.a - CELL_M) > 1e-9 or abs(self.transform.e + CELL_M) > 1e-9:
-            raise ModuleError(f"dtm.tif : maille de {self.transform.a} m, la vue massif attend 25 m (ADR 0001)")
+        # La maille est celle de dtm.tif (grille de config.yml, 20 m, ADR 0009) : jamais une constante.
+        self.cell_m = float(self.transform.a)
+        if abs(self.transform.e + self.cell_m) > 1e-9 or self.cell_m <= 0 \
+                or abs(tiles.TILE_M / self.cell_m - round(tiles.TILE_M / self.cell_m)) > 1e-9:
+            raise ModuleError(f"dtm.tif : maille de {self.transform.a} × {-self.transform.e} m ; la vue massif "
+                              f"attend des cellules carrées dont le côté divise la tuile de {tiles.TILE_M} m")
         with rasterio.open(zone / "vegetation_map.tif") as src:
             if (src.width, src.height, src.transform) != (self.width, self.height, self.transform):
                 raise ModuleError("vegetation_map.tif n'est pas aligné sur dtm.tif")
@@ -154,10 +157,10 @@ class MassifWriter:
         _, x_text, y_text = name.split("_")
         x_sw, y_sw = int(x_text), int(y_text)
         size = tiles.TILE_M
-        n = int(size / CELL_M)
-        col_left, row_top = (x_sw - self.transform.c) / CELL_M, (self.transform.f - (y_sw + size)) / CELL_M
+        n = int(size / self.cell_m)
+        col_left, row_top = (x_sw - self.transform.c) / self.cell_m, (self.transform.f - (y_sw + size)) / self.cell_m
         if abs(col_left - round(col_left)) > 1e-6 or abs(row_top - round(row_top)) > 1e-6:
-            raise ModuleError(f"bloc {name} : la grille de 25 m n'est pas alignée sur le coin du bloc ; la vue massif "
+            raise ModuleError(f"bloc {name} : la grille n'est pas alignée sur le coin du bloc ; la vue massif "
                               "ne sait pas décaler ses nœuds")
         col_left, row_top = int(round(col_left)), int(round(row_top))
         rows, cols = np.mgrid[0:n, 0:n]
@@ -179,8 +182,8 @@ class MassifWriter:
             biome = None if code == self.vegetation_nodata or code not in self.vegetation_names \
                 else self.vegetation_names[code]
             info = self.biomes[biome] if biome else {"provisoire": True, "herb_cover": None, "shrub_cover": None}
-            cells.append({"cell_id": gr * self.width + gc, "x": (int(c) + 0.5) * CELL_M,
-                          "y": size - (int(r) + 0.5) * CELL_M, "biome": biome, "biome_provisoire": info["provisoire"],
+            cells.append({"cell_id": gr * self.width + gc, "x": (int(c) + 0.5) * self.cell_m,
+                          "y": size - (int(r) + 0.5) * self.cell_m, "biome": biome, "biome_provisoire": info["provisoire"],
                           "herb_cover": info["herb_cover"], "shrub_cover": info["shrub_cover"]})
         mentions = []
         if outside_count or nodata_count:
@@ -209,7 +212,7 @@ class MassifWriter:
             mentions.append("aucun arbre de ce bloc dessiné par un modèle générique (pas d'emprunt à une autre essence, Q3)")
         doc = {"schema_version": 2, "block_id": name, "year": year, "crs": "EPSG:2154", "vertical_datum": "NGF-IGN69",
                "origin": {"x": float(x_sw), "y": float(y_sw), "z": static["z0"]}, "trees": items,
-               "ground": {"resolution_m": 25, "nx": static["n"], "ny": static["n"], "z": static["ground"]},
+               "ground": {"resolution_m": int(self.cell_m) if self.cell_m == int(self.cell_m) else self.cell_m, "nx": static["n"], "ny": static["n"], "z": static["ground"]},
                "cells": cells, "seedlings_simulated": self.cohorts, "mentions": mentions, "provisoire": True}
         write_json(self.out / "massif" / str(year) / f"{name}.json", doc)
         return {"block_id": name, "file": f"{year}/{name}.json", "sw": {"x": float(x_sw), "y": float(y_sw)},
@@ -228,7 +231,7 @@ class MassifWriter:
         for rows in self._seedlings[year].values():
             self.seedling_species |= {r["species"] for r in rows}
             for r in rows:
-                expected[r["species"]] = expected.get(r["species"], 0.0) + r["seedlings_ha"] * CELL_M * CELL_M / 10000.0
+                expected[r["species"]] = expected.get(r["species"], 0.0) + r["seedlings_ha"] * self.cell_m * self.cell_m / 10000.0
         for code, n in expected.items():
             self.seedling_peak[code] = max(self.seedling_peak.get(code, 0.0), n)
         for code, stage, stem, kind in {(c, g, s, k) for c, g, s, k in

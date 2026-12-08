@@ -376,12 +376,12 @@ contracts:
     options: {variant: cog}
     paths: [web/rasters/*.tif]
   # surface terrière par cellule et par année retenue (mission 044, décision de Pascal Q3 du
-  # 25/11/2026) : un COG Float32 sur la maille de 25 m, g_<année>.tif, m2/ha. Les fichiers
+  # 25/11/2026) : un COG Float32 sur la maille de la grille (20 m, ADR 0009), g_<année>.tif, m2/ha. Les fichiers
   # g_*.tif sont aussi contrôlés par assets.web_raster (le motif y est plus large).
   assets.basal_area_raster:
     aliases: [basal_area_raster]
     kind: geotiff
-    options: {variant: cog, sample_types: [Float32], bands: 1, pixel_size_m: 25}
+    options: {variant: cog, sample_types: [Float32], bands: 1, pixel_size_m: 20}
     paths: [web/rasters/g_*.tif]
     required: false
   # index des années de tuiles (mission 044) : lu par la vue à la place d'un listage de tiles/

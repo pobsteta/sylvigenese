@@ -47,7 +47,7 @@ def from_root(monkeypatch):
 def test_lire_config_du_depot():
     config = read_config(CONFIG)
     assert config["crs"] == "EPSG:2154"
-    assert config["grid"]["resolution_m"] == 25
+    assert config["grid"]["resolution_m"] == 20
     assert config["management"] == "none"
 
 

@@ -35,8 +35,8 @@
       "additionalProperties": false,
       "properties": {
         "resolution_m": {
-          "description": "maille de la grille de simulation, 25 m (ADR 0001 ; contracts/geotiff_profile.json, variante grille)",
-          "const": 25
+          "description": "maille de la grille de simulation, 20 m, celle de sylvostation (ADR 0009, qui remplace les 25 m de l'ADR 0001 ; contracts/geotiff_profile.json, variante grille) ; un autre pas est refusé",
+          "const": 20
         }
       }
     },
@@ -178,7 +178,7 @@
           "additionalProperties": false,
           "properties": {
             "kernel_truncation_cells": {
-              "description": "demi-largeur, en cellules de 25 m, du noyau de dispersion tronqué ; c'est aussi la largeur de la zone tampon (source de graines seulement, bord absorbant, spec §7). Réglage numérique : il change les résultats, le rapport le dit.",
+              "description": "demi-largeur, en cellules de grid.resolution_m, du noyau de dispersion tronqué ; c'est aussi la largeur de la zone tampon (source de graines seulement, bord absorbant, spec §7). Réglage numérique : il change les résultats, le rapport le dit.",
               "type": "integer",
               "minimum": 1
             },

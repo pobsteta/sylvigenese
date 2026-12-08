@@ -312,7 +312,7 @@ step("zone.yml et config.yml", {
     sprintf("zone: %s", zone),
     "crs: EPSG:2154",
     "grid:",
-    "  resolution_m: 25        # ADR 0001",
+    "  resolution_m: 20        # ADR 0009",
     "management: none",
     "external:",
     sprintf("  tarif_nemeton_dir: %s", tarif_dir),

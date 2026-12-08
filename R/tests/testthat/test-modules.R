@@ -30,7 +30,7 @@ avec_validateur <- function(chemin, code) {
 test_that("read_config lit config.yml du dépôt", {
   cfg <- read_config(file.path(racine, "config.yml"))
   expect_equal(cfg$crs, "EPSG:2154")
-  expect_equal(cfg$grid$resolution_m, 25)
+  expect_equal(cfg$grid$resolution_m, 20)
   expect_equal(cfg$management, "none")
 })
 

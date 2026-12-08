@@ -6,7 +6,7 @@ schema_version: 1
 zone: zone_fictive        # données sous data/<zone>/ ; jeu d'essai : tests/fixtures/zone_fictive
 crs: EPSG:2154
 grid:
-  resolution_m: 25        # ADR 0001
+  resolution_m: 20        # ADR 0009 (grille de sylvostation, remplace 25 m de l'ADR 0001)
 management: none          # aucune gestion sylvicole en v1 (spec §6)
 
 # Facultatif : chemins hors dépôt, à renseigner sur la machine qui les a.

@@ -143,7 +143,8 @@
       "additionalProperties": false,
       "properties": {
         "resolution_m": {
-          "const": 25
+          "description": "maille de la grille de simulation (20 m depuis l'ADR 0009 ; 25 m admis tant que les zones et les fixtures du viewer ne sont pas rejouées, étape 5 du plan docs/plans/grille-20m.md)",
+          "enum": [20, 25]
         },
         "nx": {
           "description": "nœuds d'ouest en est",
