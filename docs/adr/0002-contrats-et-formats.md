@@ -2,7 +2,9 @@
 
 - **Date :** 2026-11-24
 - **Statut :** acceptée par délégation de Pascal (`pilotage/equipe.md`), après la critique du
-  `contradicteur` du 24/11/2026 (`docs/critique-spec-contradicteur.md`)
+  `contradicteur` du 24/11/2026 (`docs/critique-spec-contradicteur.md`) ; **la grille unique de 25 m est
+  remplacée par l'[ADR 0009](0009-grille-20m.md)** (brouillon du 08/12/2026, grille unique de 20 m) ; les
+  contrats et formats restent
 - **Proposée par :** Claude (orchestrateur)
 - **Tranchée par :** Claude (orchestrateur, par délégation de Pascal)
 

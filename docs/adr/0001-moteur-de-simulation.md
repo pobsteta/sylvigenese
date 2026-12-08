@@ -1,7 +1,7 @@
 # ADR 0001 — langage du moteur de simulation (`simulate`)
 
 - **Date :** 2026-11-24
-- **Statut :** acceptée par Pascal le 2026-11-24
+- **Statut :** acceptée par Pascal le 2026-11-24 ; **la maille de 25 m est remplacée par l'[ADR 0009](0009-grille-20m.md)** (brouillon du 08/12/2026), le choix de Rust reste
 - **Proposée par :** Claude (orchestrateur), à la demande de Pascal
 - **Tranchée par :** Pascal, le 2026-11-24 (langage Rust, grille SER à 25 m)
 
