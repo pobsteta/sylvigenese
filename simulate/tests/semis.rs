@@ -661,7 +661,7 @@ fn zone_cohortes(years: u32) -> simulate::entrees::Entrees {
         entrees.couches.h0[ligne * 8 + 7] = 0.0;
     }
     entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
-        demi_largeur_noyau: 2,
+        demi_largeur_noyau: 3,
         seuil_zero: 1e-9,
     });
     entrees.regeneration = lignes_d_essai();
@@ -728,7 +728,7 @@ fn en_mode_cohortes_la_trouee_se_recolonise_et_les_semis_sont_ecrits() {
     assert_eq!(non_simules, vec!["sous_bois", "gibier", "fructification"]);
     assert!(run["gaps_recolonised"].as_u64().unwrap() > 0, "{run}");
     assert_eq!(run["gaps_recolonised"].as_u64().unwrap(), bilan.comptes.trouees_recolonisees);
-    assert_eq!(run["buffer_cells"].as_u64().unwrap(), 12 * 10 - 48);
+    assert_eq!(run["buffer_cells"].as_u64().unwrap(), 14 * 12 - 48); // K = 3 : (8 + 2 K) × (6 + 2 K) − 48
     assert!(run["zeroed_values"].as_u64().is_some());
     // Les recrues de la colonne 7 (la trouée) existent, et la trouée prend la hauteur de passage.
     let mut recrues_en_trouee = 0;
@@ -787,7 +787,7 @@ fn une_trouee_sans_semencier_a_portee_est_signalee_des_t0() {
     let mut entrees = zone_cohortes(2);
     for ligne in entrees.regeneration.iter_mut() {
         if ligne.term == "kernel_scale_m" {
-            ligne.value = 3.0; // d99 = 19,9 m, couvert par K = 1 (25 m)
+            ligne.value = 3.0; // d99 = 19,9 m, couvert par K = 1 (20 m)
         }
     }
     entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
@@ -840,7 +840,7 @@ fn une_essence_candidate_sans_parametre_de_semis_arrete_avant_toute_ecriture() {
 
 #[test]
 fn la_config_sans_recruitment_est_refusee_et_cohorts_exige_son_bloc() {
-    let base = "schema_version: 1\nzone: z\ncrs: EPSG:2154\ngrid:\n  resolution_m: 25\nmanagement: none\n";
+    let base = "schema_version: 1\nzone: z\ncrs: EPSG:2154\ngrid:\n  resolution_m: 20\nmanagement: none\n";
     let sans = simulate::config::depuis_texte(&format!(
         "{base}simulate:\n  level: massif\n  seed: 1\n  t0: 2022\n  years: 1\n"
     ))
@@ -929,7 +929,7 @@ fn la_zone_massif_refuse_un_k_trop_court_avant_toute_ecriture() {
     let dossier = dossier_neuf("cohortes-k-court");
     let erreur = sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier).unwrap_err();
     assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
-    assert!(erreur.message.contains("d99") && erreur.message.contains("kernel_truncation_cells = 2"), "{}", erreur.message);
+    assert!(erreur.message.contains("d99") && erreur.message.contains("kernel_truncation_cells = 3"), "{}", erreur.message);
     assert!(!dossier.exists());
 }
 
