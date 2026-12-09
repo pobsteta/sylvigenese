@@ -33,14 +33,14 @@ func test_le_sol_est_interpole_entre_centres_de_cellule() -> void:
 	var b := read_json(zone_path() + "/massif/2022/t_700000_6500000.json")
 	var z: Array = b["ground"]["z"]
 	var o: float = b["origin"]["z"]
-	# centre de la cellule (ligne 0, colonne 0) : x = 12,5 ; y = 487,5
-	assert_almost_eq(T.height_at(b, 12.5, 487.5), float(z[0]) - o, 0.001)
+	# centre de la cellule (ligne 0, colonne 0) : x = 10 ; y = 490 (grille de 20 m)
+	assert_almost_eq(T.height_at(b, 10.0, 490.0), float(z[0]) - o, 0.001)
 	# milieu entre deux centres voisins d'une même ligne
-	assert_almost_eq(T.height_at(b, 25.0, 487.5), (float(z[0]) + float(z[1])) / 2.0 - o, 0.001)
+	assert_almost_eq(T.height_at(b, 20.0, 490.0), (float(z[0]) + float(z[1])) / 2.0 - o, 0.001)
 	# au bord du bloc : valeur du centre le plus proche, pas d'extrapolation
 	assert_almost_eq(T.height_at(b, 0.0, 500.0), float(z[0]) - o, 0.001)
-	# le nord est la ligne 0 : y = 12,5 est la dernière ligne
-	assert_almost_eq(T.height_at(b, 12.5, 12.5), float(z[19 * 20]) - o, 0.001)
+	# le nord est la ligne 0 : y = 10 est la dernière ligne
+	assert_almost_eq(T.height_at(b, 10.0, 10.0), float(z[24 * 25]) - o, 0.001)
 
 
 func test_le_maillage_du_terrain_couvre_le_bloc_dans_le_repere_de_godot() -> void:

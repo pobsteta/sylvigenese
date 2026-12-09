@@ -167,16 +167,16 @@ def write_zone(name, herb, shrub, missing_stage=False):
     for sp, st, gen in files:
         stem = f"generique_{gen}" if gen else f"{sp}_{st}"
         write_glb(zone / "assets" / "trees" / (stem + ".glb"), sp, st, generic=gen)
-    n = 20
-    ground = [340.0 + sol(12.5 + 25.0 * c, 500.0 - 12.5 - 25.0 * r) for r in range(n) for c in range(n)]   # ligne 0 au nord
-    cells = [{"cell_id": r * n + c, "x": 12.5 + 25.0 * c, "y": 500.0 - 12.5 - 25.0 * r, "biome": "type_frais_futaie_fictive_mature",
+    n, pas = 25, 20.0   # grille de 20 m (ADR 0009) : 25 cellules par bloc de 500 m
+    ground = [340.0 + sol(pas / 2 + pas * c, 500.0 - pas / 2 - pas * r) for r in range(n) for c in range(n)]   # ligne 0 au nord
+    cells = [{"cell_id": r * n + c, "x": pas / 2 + pas * c, "y": 500.0 - pas / 2 - pas * r, "biome": "type_frais_futaie_fictive_mature",
               "biome_provisoire": True, "herb_cover": herb, "shrub_cover": shrub} for r in range(n) for c in range(n)]
     block = {
         "schema_version": 2, "block_id": "t_700000_6500000", "year": 2022, "crs": "EPSG:2154", "vertical_datum": "NGF-IGN69",
         "origin": ORIGIN,
         "trees": [{"tree_id": i, "species": sp, "stage": st, "x": x, "y": y, "z": sol(x, y), "h": h, "d130": 30.0, "hcb": 5.0, "cw": 4.0}
                   for i, sp, st, x, y, h in trees],
-        "ground": {"resolution_m": 25, "nx": n, "ny": n, "z": ground},
+        "ground": {"resolution_m": int(pas), "nx": n, "ny": n, "z": ground},
         "cells": cells, "seedlings_simulated": False,
         "mentions": ["trajectoire technique, non validée écologiquement", "jeu fictif : valeurs synthétiques",
                      "modèle générique employé pour l'essence 62 (aucun exemplaire)",
