@@ -18,8 +18,8 @@ def chm_blocks(grid):
     out = {}
     n = int(round(20 / t.a))
     for (ri, ci) in zip(*np.nonzero(grid.inside_massif())):
-        x0 = grid.cx[ri, ci] - 12.5
-        y1 = grid.cy[ri, ci] + 12.5
+        x0 = grid.cx[ri, ci] - 10.0
+        y1 = grid.cy[ri, ci] + 10.0
         c0 = int(round((x0 - t.c) / t.a))
         r0 = int(round((t.f - y1) / -t.e))
         out[(ri, ci)] = a[r0:r0 + n, c0:c0 + n].ravel()
@@ -37,7 +37,7 @@ def test_h0_est_le_percentile_95_du_mnh_de_la_cellule(grid, chm_blocks):
         v = h0[ri, ci]
         assert np.isfinite(v) and v != nodata, f"h0 invalide en ({ri},{ci}) : valeur par défaut interdite"
         ecarts.append(abs(float(v) - float(np.percentile(px, 95))))
-    assert len(ecarts) >= 1500
+    assert len(ecarts) >= 2300
     assert max(ecarts) <= TOL_M, f"écart maximal au P95 du MNH : {max(ecarts):.3f} m (tolérance {TOL_M})"
 
 

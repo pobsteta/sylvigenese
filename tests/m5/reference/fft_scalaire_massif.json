@@ -1,19 +1,20 @@
 {
-  "empreintes": {
-    "cells/year=2022/part-00000.parquet": "2640b66aa58712a1208a4e9e77aa6811520a5651117a48e758aab471a39d8b90",
-    "cells/year=2023/part-00000.parquet": "0e3ec7bc811b844c1a07ce74a60ec5e4b0e97a02d04bb913eb6ea46a3554f9ba",
-    "cells/year=2024/part-00000.parquet": "8c1aa9c631f2903bb91bea4961d2b5870ff568e736561f9b5c5d5ef9a9934e1b",
-    "cells/year=2025/part-00000.parquet": "a16a5431c0f214c798cfbe44751c091aaaf62f9bd6940f251776115c8dd28dbb",
-    "flags.parquet": "5586391d8f58322375462436b22fe87a9313adc75e34d4848cddc5211333ac02",
-    "run.json": "{\"buffer_cells\": 164, \"cells_at_height_ceiling\": 2024, \"deaths\": 1549, \"domain_outputs\": {\"ba_plot\": {\"above\": 208864, \"below\": 26}, \"ba_species\": {\"above\": 0, \"below\": 0}, \"bal\": {\"above\": 179568, \"below\": 0}, \"coarse_bioclim_700m\": {\"above\": 102528, \"below\": 92230}, \"coarse_hydric_700m\": {\"above\": 39409, \"below\": 68994}, \"d130\": {\"above\": 58202, \"below\": 56953}, \"rel_d\": {\"above\": 0, \"below\": 92340}, \"trophic\": {\"above\": 13139, \"below\": 6206}}, \"edge_disks\": 7043, \"gaps_recolonised\": 0, \"level\": \"massif\", \"mixed_cells\": 3076, \"not_simulated\": [\"sous_bois\", \"gibier\", \"fructification\"], \"provisional_share\": 1.0, \"recruitment\": \"cohorts\", \"recruits\": 69701, \"schema_version\": 1, \"seed\": 42, \"seedling_stock_limited\": 340, \"t0\": 2022, \"trees_dh_set_to_zero\": 0, \"years\": 3, \"zeroed_values\": 9874}",
-    "trees/year=2022/part-00000.parquet": "030f655076c398442d3f0e8532740e76fd547568464fc5b13a1417b987d11e62",
-    "trees/year=2023/part-00000.parquet": "0105a92335dc250eee7ed4c9504cca1b9749c808dbed7c1e77d3c63f51a59ff4",
-    "trees/year=2024/part-00000.parquet": "05c731f9762753d36764dc29325af91797e5bf74b84304961154690c04a10b91",
-    "trees/year=2025/part-00000.parquet": "2c9b0ed018b685656ad73178d7c04f053ff66ebae33a747ed955fc57ed3b4258"
-  },
-  "origine": {
-    "binaire_sha256_16": "f701c8e5347366a8",
-    "mission": 94,
-    "texte": "Binaire `scalaire` de la mission 093 (rustfft et realfft sans options par défaut, construit à 8140808), massif fictif en cohorts, 3 ans, graine 42, 1 fil ; zone nommée m5_fft_chemin_fige. Empreintes : H3.sim_digest sans threads, duration_s, mémoires, config_sha256 ni release ; flags.parquet avec le nom de zone remplacé. Mission 097 : la clé trees_dh_set_to_zero (valeur 0) a été insérée dans l'empreinte de run.json, sans autre changement ; les empreintes des parquets sont celles de la mission 093."
-  }
+ "empreintes": {
+  "cells/year=2022/part-00000.parquet": "ac51977140f8301b7416308964c4bf2dbe3fd09ccc9a034dd8149fc7165208c1",
+  "cells/year=2023/part-00000.parquet": "3b800227ff799a87691280b44ce98364c9237d08b84a53ed48d9adf6578d5f30",
+  "cells/year=2024/part-00000.parquet": "10998f3cfa4aeadcd65a0b22162dd2e7e709e9c0ed96f7ee2886f63cc69bcc87",
+  "cells/year=2025/part-00000.parquet": "660fc6407bf7cdeb4e5751288e9a22fc658bc976b17060044615338b12f6f090",
+  "flags.parquet": "90ed1f386be5e31eefe6573750d85153b3c5f34e41cf4b04dd9448f26ee3e380",
+  "run.json": "{\"buffer_cells\": 204, \"cells_at_height_ceiling\": 3153, \"deaths\": 1560, \"domain_outputs\": {\"ba_plot\": {\"above\": 208737, \"below\": 121}, \"ba_species\": {\"above\": 0, \"below\": 0}, \"bal\": {\"above\": 179522, \"below\": 0}, \"coarse_bioclim_700m\": {\"above\": 102198, \"below\": 91792}, \"coarse_hydric_700m\": {\"above\": 39669, \"below\": 69601}, \"d130\": {\"above\": 58197, \"below\": 57026}, \"rel_d\": {\"above\": 8, \"below\": 105025}, \"trophic\": {\"above\": 13929, \"below\": 6417}}, \"edge_disks\": 7062, \"gaps_recolonised\": 0, \"level\": \"massif\", \"mixed_cells\": 4966, \"not_simulated\": [\"sous_bois\", \"gibier\", \"fructification\"], \"provisional_share\": 1.0, \"recruitment\": \"cohorts\", \"recruits\": 69852, \"schema_version\": 1, \"seed\": 42, \"seedling_stock_limited\": 207, \"t0\": 2022, \"trees_dh_set_to_zero\": 0, \"years\": 3, \"zeroed_values\": 15585}",
+  "trees/year=2022/part-00000.parquet": "da0f963e8b15ce89643f017bcabf90c0454ceb7f4deac72f3e3e726b8a53b300",
+  "trees/year=2023/part-00000.parquet": "d08155f133a682e2e0eaeae28d15b68b8e460b93efa0156660e0481e99712896",
+  "trees/year=2024/part-00000.parquet": "e75e742d64c48f516e76924b9b5df41334610ce535c5a2e0d3279cc6d7bc2a06",
+  "trees/year=2025/part-00000.parquet": "cca9434647575d0af933cc7e958a862a02e2028b5833b4cabdbac30b96665ab9"
+ },
+ "origine": {
+  "binaire_sha256_16": "ca89a10ab8641000",
+  "grille_m": 20,
+  "mission": 210,
+  "texte": "Référence refigée à 20 m par l'avenant du 09/12/2026 à l'ADR 0006 (grille de 20 m, ADR 0009) : même chemin scalaire de la FFT (rustfft et realfft sans options par défaut), massif fictif en cohorts à 20 m, 3 ans, graine 42, 1 fil, K = 1 ; zone nommée m5_fft_chemin_fige ; mêmes ignorés que la référence historique. L'ancienne référence à 25 m (binaire f701c8e5347366a8, mission 093) est gardée dans fft_scalaire_massif_25m_historique.json ; la preuve de lignée de bench/results/m5_fft_identite.csv porte sur elle."
+ }
 }

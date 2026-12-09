@@ -58,6 +58,10 @@ def test_massif_cohorts_resultats_identiques_a_la_reference(massif_cohorts):
     assert maintenant == REFERENCE["massif_cohorts"]
 
 
+HIST25 = json.loads((H.ROOT / "tests" / "m5" / "reference" / "cohorts_comparaison_directe_25m_historique.json")
+                    .read_text(encoding="utf-8"))
+
+
 def _fichiers_changes(nouveau, ancien):
     return [f for f in ancien if nouveau[f] != ancien[f]]
 
@@ -69,17 +73,19 @@ def test_ce_que_084b_et_084c_changent_dans_la_reference():
     084b comme par rapport à l'état d'avant : des cellules à fort couvert projeté passent sous le seuil, et avec la
     comparaison directe le stress y est entier, jamais une fraction) ; ne restent inchangés que trees 2022 et 2023,
     avant toute recrue."""
+    # Les références 084b et d'avant sont à 25 m : la comparaison se fait avec la référence d'aujourd'hui À 25 m
+    # (historique, refigée à 20 m le 09/12/2026, ADR 0009 : changer de grille change tous les fichiers).
     assert EN_CLASSES_084B["ser_nominale"] == AVANT_084B["ser_nominale"]
     # Mission 094 (28/11/2026) : la FFT prend le chemin scalaire, la référence d'aujourd'hui change aux derniers chiffres
     # des colonnes de semis, donc dans cells/ des années écrites après t0 ; cohorts/ et cells/ de t0 sont les mêmes octets.
-    assert sorted(_fichiers_changes(REFERENCE["ser_nominale"], EN_CLASSES_084B["ser_nominale"])) == [
+    assert sorted(_fichiers_changes(HIST25["ser_nominale"], EN_CLASSES_084B["ser_nominale"])) == [
         "cells/year=2024/part-00000.parquet", "cells/year=2026/part-00000.parquet", "cells/year=2027/part-00000.parquet"]
     assert len(_fichiers_changes(EN_CLASSES_084B["massif_cohorts"], AVANT_084B["massif_cohorts"])) == 15
-    contre_084b = _fichiers_changes(REFERENCE["massif_cohorts"], EN_CLASSES_084B["massif_cohorts"])
-    contre_avant = _fichiers_changes(REFERENCE["massif_cohorts"], AVANT_084B["massif_cohorts"])
-    assert len(REFERENCE["massif_cohorts"]) == 18
+    contre_084b = _fichiers_changes(HIST25["massif_cohorts"], EN_CLASSES_084B["massif_cohorts"])
+    contre_avant = _fichiers_changes(HIST25["massif_cohorts"], AVANT_084B["massif_cohorts"])
+    assert len(HIST25["massif_cohorts"]) == 18
     assert len(contre_084b) == 16 and len(contre_avant) == 16, (contre_084b, contre_avant)
-    inchanges = sorted(set(REFERENCE["massif_cohorts"]) - set(contre_084b))
+    inchanges = sorted(set(HIST25["massif_cohorts"]) - set(contre_084b))
     assert inchanges == ["trees/year=2022/part-00000.parquet", "trees/year=2023/part-00000.parquet"], inchanges
 
 

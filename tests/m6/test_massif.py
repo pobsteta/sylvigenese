@@ -166,7 +166,7 @@ def test_les_cellules_portent_le_couvert_du_biome_sans_valeur_par_defaut(zdir):
             assert c["herb_cover"] == pytest.approx(d["strates"]["herbacee"]["couvert"])
             assert c["shrub_cover"] == pytest.approx(d["strates"]["arbustive"]["couvert"])
             assert c["biome_provisoire"] is bool(d["provisoire"])
-    assert cellules == 1600
+    assert cellules == 2500
 
 
 def test_trees_init_sans_semis_simules_et_sans_cle_seedlings(zdir):

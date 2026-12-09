@@ -196,3 +196,17 @@ touché.
   processeur est à écrire dans le journal du job (mission 096).
 - **Réversibilité.** Rétablir les options par défaut rend les chemins vectoriels ; les sorties de référence
   changeraient alors aux derniers chiffres des semis.
+
+## Avenant du 09/12/2026 : la référence du chemin figé de la FFT est refigée à 20 m
+
+- **Constat (mission 210, ADR 0009).** La grille de simulation passe de 25 m à 20 m. Le massif fictif n'a plus les
+  mêmes cellules : les empreintes de `tests/m5/reference/fft_scalaire_massif.json`, prises à 25 m avec le binaire
+  `scalaire` de la mission 093 (SHA-256 commençant par f701c8e5347366a8), ne peuvent plus être celles du dépôt.
+- **Décision (orchestrateur, par délégation de Pascal, 09/12/2026 ; Pascal avait posé la question le même jour).**
+  La référence est refigée à 20 m : même chemin scalaire de la FFT, mêmes réglages (massif fictif en cohorts, 3 ans,
+  graine 42, 1 fil, K = 1), nouvelle origine (mission 210, `grille_m: 20`, SHA-256 du binaire qui l'a produite). L'ancienne
+  référence est gardée dans `fft_scalaire_massif_25m_historique.json`, marquée comme historique ; la preuve de lignée
+  de `bench/results/m5_fft_identite.csv` (mission 093, 25 m) porte sur elle et reste vraie. Le test de lignée vérifie
+  l'historique ; un test dit l'origine de la référence courante. Le contrat de la FFT (même chemin sur toutes les
+  machines) est inchangé ; les noyaux d'essai du massif sont adaptés (échelle 3,0 m, d99 = 19,9 m couvert par K = 1).
+- **Réversibilité.** Revenir à 25 m (ADR 0009) : remettre l'historique en référence courante.

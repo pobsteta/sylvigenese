@@ -66,7 +66,7 @@ SEUIL_ZERO = 1e-9
 EPS32 = 2.0 ** -24
 AIRE_CELLULE_HA = H3.AIRE_CELLULE_HA
 SEUIL_SEMIS = 1e-6
-SOURCE_EST, SOURCE_NORD = 700_012.5, 6_500_987.5     # point connu (plan m5a, mission D ; EPSG:2154)
+SOURCE_EST, SOURCE_NORD = 700_010.0, 6_500_990.0     # point connu (plan m5a, mission D ; EPSG:2154)
 
 queue = H3.queue
 offline_env = H3.offline_env

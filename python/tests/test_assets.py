@@ -221,7 +221,7 @@ def test_fiches_de_cellule(zone):
     # cellule 6 (ligne 0, colonne 6) : x de 700 150 à 700 175, y de 6 500 975 à 6 501 000
     inside = [a for a in trees if 700150 <= a["x"] < 700175 and 6500975 < a["y"] <= 6501000]
     cell = cell_sheets[6]
-    assert (cell["x"], cell["y"]) == (700150.0, 6500990.0)
+    assert (cell["x"], cell["y"]) == (700130.0, 6500990.0)
     year_entry = cell["years"][0]
     assert year_entry["year"] == year and year_entry["provisoire"] is True
     assert year_entry["volume_m3_ha"] is None and year_entry["carbon_t_ha"] is None

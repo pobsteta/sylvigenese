@@ -147,7 +147,7 @@ texte = open("config.yml", encoding="utf-8").read()
 texte = re.sub(r"(?m)^zone:\s*\S+", f"zone: {zone}", texte)
 texte = re.sub(r"(?m)^simulate:\n(?:[ \t#][^\n]*\n?|\n(?=[ \t]))*", "", texte)
 bloc = {"level": "ser", "seed": 42, "t0": 2022, "years": annees, "threads": fils, "recruitment": "cohorts",
-        "regeneration": {"kernel_truncation_cells": 3, "zero_threshold": 1e-9},
+        "regeneration": {"kernel_truncation_cells": 4, "zero_threshold": 1e-9},
         "ser": {"diameter_class_width_cm": 5.0, "diameter_classes": classes, "write_step": annees}}
 texte = texte.rstrip("\n") + "\n\n" + yaml.safe_dump({"simulate": bloc}, sort_keys=False)
 open(cfg, "w", encoding="utf-8").write(texte)

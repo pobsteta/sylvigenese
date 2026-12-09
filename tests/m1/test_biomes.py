@@ -73,11 +73,11 @@ def test_foret_sans_polygone_a_un_type_de_vegetation_ou_est_signalee(grid, veg, 
 
 def test_rapport_signale_les_cellules_hors_polygone_nemeton(grid):
     # spec §4.2 : « la cellule est signalée ». Les cellules forestières hors de tout polygone
-    # (x 350-650, y 0-500 : 12 x 20 = 240 cellules de 25 m, moins les 64 de la trouée = 176) sont
+    # (x 350-650, y 0-500 : 15 x 25 = 375 cellules de 20 m, moins les 100 de la trouée = 275) sont
     # comptées ou listées dans la section / les lignes « hors polygone », pas ailleurs.
     cellules = grid.in_rect(H.NO_POLYGON) & grid.forest()
     n = int(cellules.sum())
-    assert n == 176, n
+    assert n == 275, n
     texte = H.section_text(need("rapport_biomes.html"), "hors polygone")
     assert texte, "aucune section ni ligne « hors polygone » dans rapport_biomes.html"
     compte = re.search(rf"\b{n}\b", texte)

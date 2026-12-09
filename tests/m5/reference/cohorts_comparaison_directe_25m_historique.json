@@ -1,0 +1,33 @@
+{
+ "_provenance": "Relevé du 27/11/2026 (mission 084c) : SHA-256 des Parquet de sim/ (sauf flags) rendus par le moteur de la mission 084c (ombre des semis à la forme de TreeMig, comparaison directe de la lumière exp(−k × couvert projeté) au seuil par klighs : part = 1 si l < seuil, 0 sinon, × stress_mortality ; plus de classes de lumière), sur les fixtures de tests/m5 (SER : 32 × 32, 5 ans, une année sur 2 ; massif : 8 ans, K = 1). Il remplace le relevé de la mission 084b (cohorts_ombre_en_classes_084b.json) ; l'état d'avant 084b est cohorts_avant_ombre_treemig.json. SER : identique aux deux anciens (aucune cellule de la SER fictive n'a assez de couvert pour tomber sous le seuil de lumière) ; massif : 16 fichiers sur 18 changent par rapport à 084b et par rapport à l'état d'avant 084b (les deux inchangés : trees 2022 et 2023, avant toute recrue). Régénéré UNE fois le 28/11/2026 (mission 094, avenant du 28/11/2026 à l'ADR 0006) : la FFT prend le chemin scalaire sur toutes les machines. Seuls changent les fichiers cells/ des années écrites après t0 (colonnes de semis ; SER : 2024, 2026, 2027 ; massif : 2023 à 2030) ; cohorts/, trees/ et cells/ de t0 sont inchangés. Écart numérique : bench/results/M5.md §8.1.",
+ "massif_cohorts": {
+  "cells/year=2022/part-00000.parquet": "2640b66aa58712a1208a4e9e77aa6811520a5651117a48e758aab471a39d8b90",
+  "cells/year=2023/part-00000.parquet": "0e3ec7bc811b844c1a07ce74a60ec5e4b0e97a02d04bb913eb6ea46a3554f9ba",
+  "cells/year=2024/part-00000.parquet": "8c1aa9c631f2903bb91bea4961d2b5870ff568e736561f9b5c5d5ef9a9934e1b",
+  "cells/year=2025/part-00000.parquet": "a16a5431c0f214c798cfbe44751c091aaaf62f9bd6940f251776115c8dd28dbb",
+  "cells/year=2026/part-00000.parquet": "07b4668c5b4df5763d4fe703d0d09e20b0e3fa7e256756fb26efdf9287df5314",
+  "cells/year=2027/part-00000.parquet": "146bfd1a217604bb693c794f1af5515443ad4eaf85eb39931d6fad2c89b1af88",
+  "cells/year=2028/part-00000.parquet": "532023e1d0a1bbb677b8d93cd81abfd4f0387d2320664169bbf0dc2acfe99419",
+  "cells/year=2029/part-00000.parquet": "bacbc22d2a205ea0da49d1c4565d5dfc4251310390e3c638cc318a03e61d5f87",
+  "cells/year=2030/part-00000.parquet": "fa6f1c1c9fa8613e36ac182bfa7edb9879b7742a55c6dad2faa2d84655b864c2",
+  "trees/year=2022/part-00000.parquet": "030f655076c398442d3f0e8532740e76fd547568464fc5b13a1417b987d11e62",
+  "trees/year=2023/part-00000.parquet": "0105a92335dc250eee7ed4c9504cca1b9749c808dbed7c1e77d3c63f51a59ff4",
+  "trees/year=2024/part-00000.parquet": "05c731f9762753d36764dc29325af91797e5bf74b84304961154690c04a10b91",
+  "trees/year=2025/part-00000.parquet": "2c9b0ed018b685656ad73178d7c04f053ff66ebae33a747ed955fc57ed3b4258",
+  "trees/year=2026/part-00000.parquet": "b9035ebdc3f8b415934293e3f90b6721378a86d42ff282af55958ca9c1a2cb5f",
+  "trees/year=2027/part-00000.parquet": "f17f75ddd03cd1aa9644b6ad7b22018fd0ff695102869e1ac044f5d2910e844d",
+  "trees/year=2028/part-00000.parquet": "83bfbc6336e5bb181fe14818b3a274c3f4b227c0166f918853125ea01579231d",
+  "trees/year=2029/part-00000.parquet": "a3412a080aed43ab9d8d6e2a0da968bb57b4072b7d7f26811591d2fe7ab97405",
+  "trees/year=2030/part-00000.parquet": "f9a03a14eec564155c7c428a88f9ff6f8f23248b726908d31aecc5389fc713c3"
+ },
+ "ser_nominale": {
+  "cells/year=2022/part-00000.parquet": "4daba04afd50fd263b8d4a383ff678211f906f0fabf21c905cd8583486c8ef36",
+  "cells/year=2024/part-00000.parquet": "4c6468cabfad61180488829d72898a73b6ed70854c69fe39503f76ac59de0cf9",
+  "cells/year=2026/part-00000.parquet": "efbd09a3780fc452ffac0e8f05dc085b42b4bfeb32f34179ba11c9d9e2b99835",
+  "cells/year=2027/part-00000.parquet": "f5ae3dbad5a0e42c384fda9b27009565eef92790a0c939ecce6a5179d068f7b6",
+  "cohorts/year=2022/part-00000.parquet": "0ac7fb8b3fb1c68e73424f9a6a0f48a3a1f60b08cf9111aa4ae60ff9bfe94355",
+  "cohorts/year=2024/part-00000.parquet": "738ddf90b948e84d4628c74389e216dd41cd4ea87674d286b9efdb7e9b0d8cd5",
+  "cohorts/year=2026/part-00000.parquet": "19dd41d7845fff3e9c7fa7bb4bbf1279eca2d6db7e9ede6320ca97304996dbba",
+  "cohorts/year=2027/part-00000.parquet": "c1b4257a01e4eb64ae912702b050eb2cb4f794704411b59f70ab46dc3be6ad21"
+ }
+}
