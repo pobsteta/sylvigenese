@@ -390,7 +390,7 @@ def block_v2():
         cells=[{"cell_id": 0, "x": 10.0, "y": 10.0, "biome": "type_frais_futaie_fictive_mature",
                 "biome_provisoire": True, "herb_cover": 0.3, "shrub_cover": 0.15,
                 "seedlings": [{"species": "09", "seedlings_ha": 1200.0, "h_mean_m": 0.4}]},
-               {"cell_id": 1, "x": 37.5, "y": 12.5, "biome": None, "biome_provisoire": True,
+               {"cell_id": 1, "x": 30.0, "y": 10.0, "biome": None, "biome_provisoire": True,
                 "herb_cover": None, "shrub_cover": None, "seedlings": []}],
         seedlings_simulated=True,
         mentions=["trajectoire technique, non validée écologiquement", "jeu fictif"],
