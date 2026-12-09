@@ -1,7 +1,7 @@
 //! Tests des entrées de `simulate` (mission 036 ; src/entrees.rs, grille.rs, config.rs).
 //!
 //! Coordonnées : x = est, y = nord, en m, EPSG:2154. La grille d'essai est celle du jeu fictif :
-//! 40 × 40 cellules de 25 m, coin nord-ouest (est 700 000 ; nord 6 501 000). Toutes les entrées
+//! 50 × 50 cellules de 20 m, coin nord-ouest (est 700 000 ; nord 6 501 000). Toutes les entrées
 //! sont construites en mémoire ou écrites dans le dossier temporaire de cargo : aucune
 //! dépendance aux sorties du jeu fictif ignorées par git.
 
@@ -34,18 +34,18 @@ fn raster(largeur: usize, hauteur: usize, bandes: Vec<Vec<f32>>) -> Raster {
         hauteur,
         origine_x: 700_000.0,
         origine_y: 6_501_000.0,
-        pixel_x: 25.0,
-        pixel_y: 25.0,
+        pixel_x: 20.0,
+        pixel_y: 20.0,
         nodata: -9999.0,
         bandes,
     }
 }
 
-/// grid.tif du jeu fictif : 40 × 40, toutes les cellules ont la valeur 1.
+/// grid.tif du jeu fictif : 50 × 50, toutes les cellules ont la valeur 1.
 fn grille_fictive() -> Grille {
-    let mut r = raster(40, 40, vec![vec![1.0; 1600]]);
+    let mut r = raster(50, 50, vec![vec![1.0; 2500]]);
     r.nodata = 65535.0;
-    Grille::depuis_raster(&r, "grid.tif", 25.0).unwrap()
+    Grille::depuis_raster(&r, "grid.tif", 20.0).unwrap()
 }
 
 fn brut(id: &str, x: f64, y: f64, species: &str) -> ArbreBrut {
@@ -91,8 +91,8 @@ fn ecrire_parquet(chemin: &Path, colonnes: Vec<(&str, ArrayRef)>) {
 fn colonnes_arbres() -> Vec<(&'static str, ArrayRef)> {
     vec![
         ("tree_id", texte(&[Some("t1"), Some("t2"), Some("t3")])),
-        ("x", reels(&[700_012.5, 700_037.5, 700_999.75])),
-        ("y", reels(&[6_500_987.5, 6_500_962.5, 6_500_000.25])),
+        ("x", reels(&[700_010.0, 700_030.0, 700_999.75])),
+        ("y", reels(&[6_500_990.0, 6_500_970.0, 6_500_000.25])),
         ("species", texte(&[Some("09"), Some("61"), Some("03")])),
         ("d130", reels(&[40.0, 35.5, 50.0])),
         ("h", reels(&[28.0, 25.5, 30.0])),
@@ -113,26 +113,26 @@ fn referentiel() -> Referentiel {
 #[test]
 fn point_du_terrain_un_arbre_en_est_700012_5_nord_6500987_5_tombe_dans_cell_id_0() {
     let grille = grille_fictive();
-    // x = 700 012,5 : (700 012,5 − 700 000) / 25 = 0,5 -> colonne 0.
-    // y = 6 500 987,5 : (6 501 000 − 6 500 987,5) / 25 = 0,5 -> ligne 0 (la ligne 0 est au nord).
-    assert_eq!(grille.cellule_de(700_012.5, 6_500_987.5).unwrap(), 0);
+    // x = 700 012,5 : (700 012,5 − 700 000) / 20 = 0,5 -> colonne 0.
+    // y = 6 500 987,5 : (6 501 000 − 6 500 987,5) / 20 = 0,5 -> ligne 0 (la ligne 0 est au nord).
+    assert_eq!(grille.cellule_de(700_010.0, 6_500_990.0).unwrap(), 0);
     // Par le chemin complet : lecture -> affectation.
-    let arbres = affecter_aux_cellules(&grille, vec![brut("t1", 700_012.5, 6_500_987.5, "09")]).unwrap();
+    let arbres = affecter_aux_cellules(&grille, vec![brut("t1", 700_010.0, 6_500_990.0, "09")]).unwrap();
     assert_eq!(arbres[0].cellule, 0);
-    assert_eq!((arbres[0].x, arbres[0].y), (700_012.5, 6_500_987.5));
+    assert_eq!((arbres[0].x, arbres[0].y), (700_010.0, 6_500_990.0));
 }
 
 #[test]
 fn l_est_et_le_nord_ne_sont_pas_inverses() {
     let grille = grille_fictive();
     // Une cellule à l'est de la première : colonne 1, ligne 0 -> cell_id 1.
-    assert_eq!(grille.cellule_de(700_037.5, 6_500_987.5).unwrap(), 1);
-    // Une cellule au sud de la première : colonne 0, ligne 1 -> cell_id 40 (la largeur).
-    assert_eq!(grille.cellule_de(700_012.5, 6_500_962.5).unwrap(), 40);
-    // Colonne 3, ligne 2 : 2 × 40 + 3 = 83.
-    assert_eq!(grille.cellule_de(700_087.5, 6_500_937.5).unwrap(), 83);
-    // Dernière cellule : sud-est, ligne 39, colonne 39 -> 1599.
-    assert_eq!(grille.cellule_de(700_999.75, 6_500_000.25).unwrap(), 1599);
+    assert_eq!(grille.cellule_de(700_030.0, 6_500_990.0).unwrap(), 1);
+    // Une cellule au sud de la première : colonne 0, ligne 1 -> cell_id 50 (la largeur).
+    assert_eq!(grille.cellule_de(700_010.0, 6_500_970.0).unwrap(), 50);
+    // Colonne 3, ligne 2 : 2 × 50 + 3 = 103.
+    assert_eq!(grille.cellule_de(700_070.0, 6_500_950.0).unwrap(), 103);
+    // Dernière cellule : sud-est, ligne 49, colonne 49 -> 2499.
+    assert_eq!(grille.cellule_de(700_999.75, 6_500_000.25).unwrap(), 2499);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn les_limites_des_cellules_sont_fermees_au_nord_et_a_l_ouest_ouvertes_au_sud_et
     // Bord nord et bord ouest : dedans, cellule 0.
     assert_eq!(grille.cellule_de(700_000.0, 6_501_000.0).unwrap(), 0);
     // Limite entre deux cellules : elle appartient à la cellule du sud-est (floor).
-    assert_eq!(grille.cellule_de(700_025.0, 6_500_975.0).unwrap(), 41);
+    assert_eq!(grille.cellule_de(700_020.0, 6_500_980.0).unwrap(), 51);
     // Bord est (x = 701 000) et bord sud (y = 6 500 000) : hors grille.
     assert_eq!(grille.cellule_de(701_000.0, 6_500_500.0).unwrap_err().code, CodeSortie::EntreeRefusee);
     assert_eq!(grille.cellule_de(700_500.0, 6_500_000.0).unwrap_err().code, CodeSortie::EntreeRefusee);
@@ -150,15 +150,15 @@ fn les_limites_des_cellules_sont_fermees_au_nord_et_a_l_ouest_ouvertes_au_sud_et
 #[test]
 fn cell_id_ligne_colonne_et_bornes_sont_coherents() {
     let grille = grille_fictive();
-    assert_eq!(grille.cell_id(2, 3), 83);
-    assert_eq!(grille.ligne_colonne(83), (2, 3));
-    // Cellule 83 : ouest 700 075, est 700 100, nord 6 500 950, sud 6 500 925.
-    assert_eq!(grille.bornes(83), (700_075.0, 700_100.0, 6_500_925.0, 6_500_950.0));
+    assert_eq!(grille.cell_id(2, 3), 103);
+    assert_eq!(grille.ligne_colonne(103), (2, 3));
+    // Cellule 103 : ouest 700 060, est 700 080, nord 6 500 960, sud 6 500 940.
+    assert_eq!(grille.bornes(103), (700_060.0, 700_080.0, 6_500_940.0, 6_500_960.0));
     // Le centre de la cellule retombe dans la cellule.
     let (ouest, est, sud, nord) = grille.bornes(1234);
     assert_eq!(grille.cellule_de((ouest + est) / 2.0, (sud + nord) / 2.0).unwrap(), 1234);
-    assert_eq!(grille.nombre_cellules(), 1600);
-    assert_eq!(grille.nombre_valides(), 1600);
+    assert_eq!(grille.nombre_cellules(), 2500);
+    assert_eq!(grille.nombre_valides(), 2500);
     assert_eq!((grille.x_max(), grille.y_min()), (701_000.0, 6_500_000.0));
 }
 
@@ -194,26 +194,26 @@ fn des_coordonnees_non_finies_sont_refusees() {
 fn un_arbre_sur_une_cellule_sans_valeur_dans_grid_tif_est_refuse() {
     let mut r = raster(2, 2, vec![vec![1.0, 65535.0, 1.0, 1.0]]);
     r.nodata = 65535.0;
-    let grille = Grille::depuis_raster(&r, "grid.tif", 25.0).unwrap();
+    let grille = Grille::depuis_raster(&r, "grid.tif", 20.0).unwrap();
     assert_eq!(grille.nombre_valides(), 3);
     // Cellule 1 (ligne 0, colonne 1) : sans valeur.
-    let erreur = grille.cellule_de(700_037.5, 6_500_987.5).unwrap_err();
+    let erreur = grille.cellule_de(700_030.0, 6_500_990.0).unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("grid.tif"), "{}", erreur.message);
-    assert_eq!(grille.cellule_de(700_012.5, 6_500_987.5).unwrap(), 0);
+    assert_eq!(grille.cellule_de(700_010.0, 6_500_990.0).unwrap(), 0);
 }
 
 #[test]
 fn grid_tif_a_plusieurs_bandes_ou_un_autre_pas_est_refuse() {
     let deux_bandes = raster(2, 2, vec![vec![1.0; 4], vec![1.0; 4]]);
-    assert_eq!(Grille::depuis_raster(&deux_bandes, "grid.tif", 25.0).unwrap_err().code_sortie(), 2);
+    assert_eq!(Grille::depuis_raster(&deux_bandes, "grid.tif", 20.0).unwrap_err().code_sortie(), 2);
     let un = raster(2, 2, vec![vec![1.0; 4]]);
-    let erreur = Grille::depuis_raster(&un, "grid.tif", 20.0).unwrap_err();
+    let erreur = Grille::depuis_raster(&un, "grid.tif", 25.0).unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("grid.resolution_m"), "{}", erreur.message);
     let mut rectangle = raster(2, 2, vec![vec![1.0; 4]]);
-    rectangle.pixel_y = 20.0;
-    assert_eq!(Grille::depuis_raster(&rectangle, "grid.tif", 25.0).unwrap_err().code_sortie(), 2);
+    rectangle.pixel_y = 25.0;
+    assert_eq!(Grille::depuis_raster(&rectangle, "grid.tif", 20.0).unwrap_err().code_sortie(), 2);
 }
 
 // ------------------------------------------------------------------------------------------
@@ -222,16 +222,16 @@ fn grid_tif_a_plusieurs_bandes_ou_un_autre_pas_est_refuse() {
 #[test]
 fn un_raster_non_aligne_sur_grid_tif_est_refuse_avec_son_nom() {
     let grille = grille_fictive();
-    let bon = raster(40, 40, vec![vec![0.0; 1600]]);
+    let bon = raster(50, 50, vec![vec![0.0; 2500]]);
     grille.verifier_alignement(&bon, "h0.tif").unwrap();
 
     let mut decale_x = bon.clone();
-    decale_x.origine_x += 12.5;
+    decale_x.origine_x += 10.0;
     let mut decale_y = bon.clone();
     decale_y.origine_y -= 0.5;
     let mut pas = bon.clone();
     pas.pixel_x = 26.6;
-    let taille = raster(39, 40, vec![vec![0.0; 39 * 40]]);
+    let taille = raster(49, 50, vec![vec![0.0; 49 * 50]]);
     for (quoi, r) in [("x", decale_x), ("y", decale_y), ("pas", pas), ("taille", taille)] {
         let erreur = grille.verifier_alignement(&r, "h0.tif").unwrap_err();
         assert_eq!(erreur.code_sortie(), 2, "{quoi}");
@@ -244,26 +244,26 @@ fn un_raster_non_aligne_sur_grid_tif_est_refuse_avec_son_nom() {
 // Couches
 
 fn rasters_valides() -> Rasters {
-    let mut ser = raster(40, 40, vec![vec![1.0; 1600]]);
+    let mut ser = raster(50, 50, vec![vec![1.0; 2500]]);
     ser.nodata = 65535.0;
     ser.bandes[0][1] = 2.0;
-    let mut chm = raster(40, 40, vec![vec![18_842.0; 1600]]);
+    let mut chm = raster(50, 50, vec![vec![18_842.0; 2500]]);
     chm.nodata = 65535.0;
     Rasters {
-        h0: raster(40, 40, vec![vec![27.5; 1600]]),
+        h0: raster(50, 50, vec![vec![27.5; 2500]]),
         chm_date: chm,
-        site_potential: raster(40, 40, vec![vec![33.0; 1600]]),
+        site_potential: raster(50, 50, vec![vec![33.0; 2500]]),
         station_gradients: raster(
-            40,
-            40,
-            vec![vec![0.1; 1600], vec![0.2; 1600], vec![0.3; 1600]],
+            50,
+            50,
+            vec![vec![0.1; 2500], vec![0.2; 2500], vec![0.3; 2500]],
         ),
         ser,
     }
 }
 
 fn toute_la_grille_en_foret() -> Vec<bool> {
-    vec![true; 1600]
+    vec![true; 2500]
 }
 
 fn table_ser() -> TableSer {
@@ -274,10 +274,10 @@ fn table_ser() -> TableSer {
 fn les_couches_sont_rangees_par_cellule_et_les_bandes_dans_l_ordre_du_contrat() {
     let grille = grille_fictive();
     let couches = assembler_couches(&grille, &toute_la_grille_en_foret(), rasters_valides(), table_ser()).unwrap().0;
-    assert_eq!(couches.h0.len(), 1600);
+    assert_eq!(couches.h0.len(), 2500);
     assert_eq!(couches.h0[0], 27.5);
     assert_eq!(couches.chm_date[7], 18_842.0);
-    assert_eq!(couches.h_pot[1599], 33.0);
+    assert_eq!(couches.h_pot[2499], 33.0);
     assert_eq!((couches.trophic[0], couches.hydric[0], couches.bioclim[0]), (0.1, 0.2, 0.3));
     assert_eq!(couches.code_ser(0), Some("H10"));
     assert_eq!(couches.code_ser(1), Some("H10"));
@@ -289,7 +289,7 @@ fn un_raster_non_aligne_ou_incomplet_arrete_l_assemblage_code_2() {
     let grille = grille_fictive();
     // Non aligné : site_potential décalé d'une cellule vers l'est.
     let mut r = rasters_valides();
-    r.site_potential.origine_x += 25.0;
+    r.site_potential.origine_x += 20.0;
     let erreur = assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("site_potential.tif"), "{}", erreur.message);
@@ -318,10 +318,10 @@ fn un_raster_non_aligne_ou_incomplet_arrete_l_assemblage_code_2() {
 
 #[test]
 fn une_cellule_sans_valeur_dans_grid_tif_peut_etre_sans_donnee_ailleurs() {
-    let mut g = raster(40, 40, vec![vec![1.0; 1600]]);
+    let mut g = raster(50, 50, vec![vec![1.0; 2500]]);
     g.nodata = 65535.0;
     g.bandes[0][5] = 65535.0;
-    let grille = Grille::depuis_raster(&g, "grid.tif", 25.0).unwrap();
+    let grille = Grille::depuis_raster(&g, "grid.tif", 20.0).unwrap();
     let mut r = rasters_valides();
     r.h0.bandes[0][5] = -9999.0;
     assembler_couches(&grille, &toute_la_grille_en_foret(), r, table_ser()).unwrap();
@@ -388,10 +388,10 @@ fn la_preparation_retire_de_la_grille_les_cellules_hors_foret_sans_donnee() {
     // La cellule 5 sort de la grille simulée ; ses voisines non.
     assert!(!grille.valide[5]);
     assert!(grille.valide[4] && grille.valide[6]);
-    assert_eq!(grille.nombre_valides(), 1599);
+    assert_eq!(grille.nombre_valides(), 2499);
     // Aucun arbre n'y est accepté.
     let erreur = grille
-        .cellule_de(grille.origine_x + 25.0 * 5.0 + 1.0, grille.origine_y - 1.0)
+        .cellule_de(grille.origine_x + 20.0 * 5.0 + 1.0, grille.origine_y - 1.0)
         .unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("cellule 5"), "{}", erreur.message);
@@ -417,10 +417,10 @@ fn toute_cellule_non_forestiere_est_retiree_meme_avec_ses_donnees() {
     let (couches, ligne) = preparer_couches(&mut grille, &foret, r, table_ser()).unwrap();
     assert!(!grille.valide[5] && !grille.valide[6]);
     assert!(grille.valide[4] && grille.valide[7]);
-    assert_eq!(grille.nombre_valides(), 1598);
+    assert_eq!(grille.nombre_valides(), 2498);
     // Un arbre dans la cellule 5 (non forestière, avec données) est refusé, avec le motif.
     let erreur = grille
-        .cellule_de(grille.origine_x + 25.0 * 5.0 + 1.0, grille.origine_y - 1.0)
+        .cellule_de(grille.origine_x + 20.0 * 5.0 + 1.0, grille.origine_y - 1.0)
         .unwrap_err();
     assert_eq!(erreur.code_sortie(), 2);
     assert!(erreur.message.contains("forest_mask.tif"), "{}", erreur.message);
@@ -479,7 +479,7 @@ fn la_table_ser_refuse_les_tables_mal_formees() {
 // ------------------------------------------------------------------------------------------
 // config.yml
 
-const CONFIG_BASE: &str = "schema_version: 1\nzone: zone_fictive\ncrs: EPSG:2154\ngrid:\n  resolution_m: 25\nmanagement: none\n";
+const CONFIG_BASE: &str = "schema_version: 1\nzone: zone_fictive\ncrs: EPSG:2154\ngrid:\n  resolution_m: 20\nmanagement: none\n";
 
 fn config_avec(bloc: &str) -> config::Config {
     config::depuis_texte(&format!("{CONFIG_BASE}{bloc}")).unwrap()
@@ -546,14 +546,14 @@ fn trees_init_est_lu_puis_affecte_aux_cellules() {
     ecrire_parquet(&dossier.join("trees.parquet"), colonnes_arbres());
     let brutes = lire_arbres(&dossier).unwrap();
     assert_eq!(brutes.len(), 3);
-    assert_eq!(brutes[0], brut("t1", 700_012.5, 6_500_987.5, "09").clone_avec(40.0, 28.0));
+    assert_eq!(brutes[0], brut("t1", 700_010.0, 6_500_990.0, "09").clone_avec(40.0, 28.0));
     assert_eq!(essences_des_arbres(&brutes), vec!["03", "09", "61"]);
 
     let affectes = affecter_aux_cellules(&grille_fictive(), brutes).unwrap();
     let cellules: Vec<u64> = affectes.iter().map(|a| a.cellule).collect();
-    // t1 : point du terrain -> 0 ; t2 : (700 037,5 ; 6 500 962,5) -> ligne 1, colonne 1 = 41 ;
-    // t3 : coin sud-est -> 1599.
-    assert_eq!(cellules, vec![0, 41, 1599]);
+    // t1 : point du terrain -> 0 ; t2 : (700 030 ; 6 500 970) -> ligne 1, colonne 1 = 51 ;
+    // t3 : coin sud-est -> 2499.
+    assert_eq!(cellules, vec![0, 51, 2499]);
 }
 
 trait CloneAvec {
@@ -601,7 +601,7 @@ fn trees_init_hors_contrat_est_refuse_avec_le_nom_du_fichier() {
     assert!(lire_arbres_fichier(&chemin).unwrap_err().message.contains("« t2 »"));
 
     let mut x_nan = colonnes_arbres();
-    x_nan[1] = ("x", reels(&[700_012.5, f64::NAN, 700_999.75]));
+    x_nan[1] = ("x", reels(&[700_010.0, f64::NAN, 700_999.75]));
     ecrire_parquet(&chemin, x_nan);
     assert!(lire_arbres_fichier(&chemin).unwrap_err().message.contains("coordonnées"));
 

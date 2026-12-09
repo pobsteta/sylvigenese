@@ -6,8 +6,8 @@
 //! fictif est dans `tests/integration.rs`.
 //!
 //! Coordonnées : x = est, y = nord, en m, EPSG:2154. Coin nord-ouest de la grille d'essai :
-//! (700 000 ; 6 501 000), cellules de 25 m, `cell_id` = ligne × largeur + colonne, ligne 0 au
-//! nord ; le point (700 012,5 ; 6 500 987,5) est le centre de la cellule 0.
+//! (700 000 ; 6 501 000), cellules de 20 m (ADR 0009), `cell_id` = ligne × largeur + colonne, ligne 0 au
+//! nord ; le point (700 010 ; 6 500 990) est le centre de la cellule 0.
 //!
 //! Les paramètres d'essai (source « essai ») ne valent rien d'écologique : ils servent à faire
 //! tourner le moteur. La référence figée (`tests/reference/resume_zone_essai.csv`) est un
@@ -37,6 +37,10 @@ pub const Y0: f64 = 6_501_000.0;
 pub const LARGEUR: usize = 8;
 pub const HAUTEUR: usize = 6;
 pub const T0: i32 = 2022;
+/// Côté d'une cellule de la zone d'essai, en m (ADR 0009).
+pub const PAS: f64 = 20.0;
+/// Aire d'une cellule, en ha (0,04 ha pour 20 m).
+pub const AIRE_HA: f64 = PAS * PAS / 10_000.0;
 
 // ------------------------------------------------------------------------------------------
 // La zone d'essai
@@ -289,7 +293,7 @@ pub fn zone_d_essai(years: u32) -> Entrees {
         hauteur: HAUTEUR,
         origine_x: X0,
         origine_y: Y0,
-        pas: 25.0,
+        pas: PAS,
         valide,
     };
     let mut couches = Couches {
@@ -321,10 +325,10 @@ pub fn zone_d_essai(years: u32) -> Entrees {
         let uy = u(7, 0, i, 1, Sorte::RecrueY);
         let ud = u(7, 0, i, 2, Sorte::Mort);
         // Rester hors de la cellule 47 (coin sud-est) : y au-dessus de la dernière ligne.
-        let x = X0 + ux * 200.0;
-        let y = Y0 - uy * 125.0;
-        let colonne = ((x - X0) / 25.0).floor() as u64;
-        let ligne_grille = ((Y0 - y) / 25.0).floor() as u64;
+        let x = X0 + ux * (LARGEUR as f64 * PAS);
+        let y = Y0 - uy * ((HAUTEUR - 1) as f64 * PAS);
+        let colonne = ((x - X0) / PAS).floor() as u64;
+        let ligne_grille = ((Y0 - y) / PAS).floor() as u64;
         let espece = if colonne < 4 { "03" } else { "09" };
         arbres.push(ArbreNouveau {
             tree_id: format!("t{i:04}"),
@@ -658,8 +662,8 @@ fn les_cellules_sont_les_arbres_vivants_de_l_annee_et_un_point_tombe_au_bon_endr
             if statuts[rang] != "alive" {
                 continue;
             }
-            let colonne = ((x[rang].unwrap() - X0) / 25.0).floor() as i64;
-            let ligne_grille = ((Y0 - y[rang].unwrap()) / 25.0).floor() as i64;
+            let colonne = ((x[rang].unwrap() - X0) / PAS).floor() as i64;
+            let ligne_grille = ((Y0 - y[rang].unwrap()) / PAS).floor() as i64;
             let cle = (
                 ligne_grille * LARGEUR as i64 + colonne,
                 especes[rang].clone(),
@@ -679,22 +683,22 @@ fn les_cellules_sont_les_arbres_vivants_de_l_annee_et_un_point_tombe_au_bon_endr
         assert_eq!(ids.len(), attendu.len(), "année {annee}");
         for rang in 0..ids.len() {
             let (n, sg, sd) = attendu[&(ids[rang], especes[rang].clone())];
-            assert!((tiges[rang].unwrap() - n / 0.0625).abs() < 1e-9);
-            assert!((g[rang].unwrap() - sg / 0.0625).abs() < 1e-9 * (sg / 0.0625).max(1.0));
+            assert!((tiges[rang].unwrap() - n / AIRE_HA).abs() < 1e-9);
+            assert!((g[rang].unwrap() - sg / AIRE_HA).abs() < 1e-9 * (sg / AIRE_HA).max(1.0));
             assert!(
                 (dm[rang].unwrap() - sd / n).abs() < 1e-9,
                 "d130 moyen arithmétique (T8)"
             );
         }
     }
-    // Point du terrain : un arbre posé au centre de la cellule 0 (700 012,5 ; 6 500 987,5) y est compté.
+    // Point du terrain : un arbre posé au centre de la cellule 0 (700 010 ; 6 500 990) y est compté.
     let mut entrees = zone_d_essai(1);
     let initiaux: Vec<ArbreNouveau> = vec![ArbreNouveau {
         tree_id: "point_du_terrain".to_string(),
         espece: "03".to_string(),
         cellule: 0,
-        x: 700_012.5,
-        y: 6_500_987.5,
+        x: 700_010.0,
+        y: 6_500_990.0,
         d130: 30.0,
         h: 18.0,
     }];
@@ -703,7 +707,7 @@ fn les_cellules_sont_les_arbres_vivants_de_l_annee_et_un_point_tombe_au_bon_endr
     sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier2).unwrap();
     let cellules = partition(&dossier2, "cells", T0);
     assert_eq!(entiers(&cellules, "cell_id"), vec![0]);
-    assert!((nombres(&cellules, "stems_ha")[0].unwrap() - 16.0).abs() < 1e-12);
+    assert!((nombres(&cellules, "stems_ha")[0].unwrap() - 1.0 / AIRE_HA).abs() < 1e-12);
     std::fs::remove_dir_all(&dossier).unwrap();
     std::fs::remove_dir_all(&dossier2).unwrap();
 }
@@ -833,8 +837,8 @@ fn h_dom_m_est_la_h_dom_de_la_cellule_et_vide_si_elle_n_est_pas_finie() {
         tree_id: id.to_string(),
         espece: espece.to_string(),
         cellule,
-        x: 700_012.5,
-        y: 6_500_987.5,
+        x: 700_010.0,
+        y: 6_500_990.0,
         d130: 30.0,
         h: 18.0,
     };
@@ -846,7 +850,7 @@ fn h_dom_m_est_la_h_dom_de_la_cellule_et_vide_si_elle_n_est_pas_finie() {
     .unwrap();
     let h_dom = vec![0.0, 0.0, 0.0, 17.25, f64::NAN, 12.0];
     let geometrie =
-        simulate::concurrence::GeometrieGrille::nouvelle(LARGEUR, HAUTEUR, X0, Y0, 25.0).unwrap();
+        simulate::concurrence::GeometrieGrille::nouvelle(LARGEUR, HAUTEUR, X0, Y0, PAS).unwrap();
     let lot = sorties::table_cellules(&etat, &h_dom, &geometrie).unwrap();
     assert_eq!(entiers(&lot, "cell_id"), vec![3, 3, 4]);
     assert_eq!(

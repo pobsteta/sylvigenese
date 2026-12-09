@@ -1108,3 +1108,44 @@ test_that("sur l'archive réelle de Marsannay (si présente), la grille coïncid
   g <- grid_template(bbox_de(gr), 20)
   expect_true(terra::compareGeom(g, gr, crs = TRUE, ext = TRUE, rowcol = TRUE, res = TRUE, stopOnError = FALSE))
 })
+
+# ------------------------------------------------------------------ masque forestier : la moitié de la cellule (ADR 0009, étape 6)
+
+test_that("forest_by_share : exactement 50 % de la cellule est forestier (seuil inclus), juste en dessous non", {
+  tmpl <- terra::rast(xmin = 0, xmax = 60, ymin = 0, ymax = 20, resolution = 20, crs = "EPSG:2154")   # 3 cellules de 20 m
+  rect <- function(x1) sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0, 0, x1, 0, x1, 20, 0, 20, 0, 0), ncol = 2, byrow = TRUE)))), crs = 2154)
+  # x 0-50 : la cellule 3 (40-60) est couverte sur 10 m de 20, soit exactement 50 %
+  expect_equal(terra::values(forest_by_share(rect(50), tmpl), mat = FALSE), c(1, 1, 1))
+  # x 0-49,8 : 49 % de la cellule 3, hors forêt
+  expect_equal(terra::values(forest_by_share(rect(49.8), tmpl), mat = FALSE), c(1, 1, 0))
+})
+
+test_that("forest_by_share : forêt si elle couvre au moins la moitié de la cellule, le centre ne décide plus", {
+  tmpl <- terra::rast(xmin = 0, xmax = 100, ymin = 0, ymax = 20, resolution = 20, crs = "EPSG:2154")   # 5 cellules de 20 m
+  # cellules : 1 = x 0-20, 2 = 20-40, 3 = 40-60, 4 = 60-80, 5 = 80-100. Polygone de x = 0 à 58 : cellules 1 et 2 couvertes à 100 %,
+  # cellule 3 couverte à 90 % (x 40-58 = 18 m sur 20), cellules 4 et 5 non couvertes.
+  poly <- sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0, 0, 58, 0, 58, 20, 0, 20, 0, 0), ncol = 2, byrow = TRUE)))), crs = 2154)
+  f <- terra::values(forest_by_share(poly, tmpl), mat = FALSE)
+  expect_equal(f, c(1, 1, 1, 0, 0))                    # la cellule 3 : 90 % couverts, forêt
+  # la même cellule couverte à 30 % (x 40-46) : hors forêt, bien que le polygone entre dans la cellule
+  poly30 <- sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0, 0, 46, 0, 46, 20, 0, 20, 0, 0), ncol = 2, byrow = TRUE)))), crs = 2154)
+  expect_equal(terra::values(forest_by_share(poly30, tmpl), mat = FALSE), c(1, 1, 0, 0, 0))
+  # centre dans le polygone mais moins de la moitié couverte : polygone x 40-51, y 0-8 sur la cellule 3 (40-60 x 0-20) : 11 x 8 = 22 % ;
+  # le centre (50 ; 10) est hors du polygone, un polygone y 0-12 le met dedans pour 33 % : la règle du centre dit forêt, la moitié dit non
+  haut <- sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(40, 0, 51, 0, 51, 12, 40, 12, 40, 0), ncol = 2, byrow = TRUE))), crs = 2154))
+  expect_equal(terra::values(rasterize_polygons(haut, 1, tmpl), mat = FALSE)[3], 1)
+  expect_equal(terra::values(forest_by_share(haut, tmpl), mat = FALSE)[3], 0)
+})
+
+test_that("forest_by_share : une réunion de polygones qui se recouvrent ne compte pas deux fois", {
+  tmpl <- terra::rast(xmin = 0, xmax = 20, ymin = 0, ymax = 20, resolution = 20, crs = "EPSG:2154")
+  carre <- function(x0, x1) sf::st_polygon(list(matrix(c(x0, 0, x1, 0, x1, 20, x0, 20, x0, 0), ncol = 2, byrow = TRUE)))
+  deux <- sf::st_sf(geometry = sf::st_sfc(carre(0, 6), carre(0, 6), crs = 2154))     # deux fois la même bande de 30 %
+  expect_equal(terra::values(forest_by_share(deux, tmpl), mat = FALSE), 0)
+})
+
+test_that("prepare : le rapport dit la règle du masque forestier et combien de cellules la règle du centre aurait jugées autrement", {
+  z <- zone_preparee()
+  rapport <- paste(readLines(file.path(z, "rapport_prepare.html"), encoding = "UTF-8", warn = FALSE), collapse = "\n")
+  expect_match(rapport, "au moins la moiti. \\(r.gle de sylvostation\\)")
+})

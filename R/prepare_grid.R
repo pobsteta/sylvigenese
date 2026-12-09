@@ -1,4 +1,4 @@
-# prepare : grille de 25 m et rasters alignés (spec §2, §3, §5, §7, §9 ; mission 017).
+# prepare : grille de 20 m et rasters alignés (spec §2, §3, §5, §7, §9 ; mission 017).
 #
 # Lit les entrées de <zone>/inputs/ et écrit directement sous <zone>/ (BRIEF §4) :
 #   grid.tif              la grille (spec §7) : UInt16, 1 partout ; elle seule définit l'emprise
@@ -17,7 +17,7 @@
 #   rapport_prepare.html  ce que prepare a attribué, comblé ou laissé vide
 #
 # Règles (spec §7) :
-#  - la grille : EPSG:2154, maille de config.yml (25 m, ADR 0001), alignée sur des multiples
+#  - la grille : EPSG:2154, maille de config.yml (20 m, ADR 0009), alignée sur des multiples
 #    de la maille ; emprise = celle du masque forestier, arrondie vers l'extérieur ;
 #  - bilinéaire pour les entrées continues de maille proche ; pour les catégorielles (type de
 #    station), majorité pondérée par la surface couverte, à égalité le pixel du centre, chaque
@@ -640,9 +640,13 @@ prepare_grid <- function(zone_dir, cfg, validate = TRUE, report = new_report()) 
   write_grid_raster(grid, grid_path, "INT2U")
   written <- c(written, grid_path)
 
-  # -- masque forestier : 1 si le centre de la cellule est dans un polygone, 0 sinon
-  forest <- rasterize_polygons(mask_sf, rep(1, nrow(mask_sf)), tmpl)
-  forest <- terra::ifel(is.na(forest), 0, 1)
+  # -- masque forestier : 1 si la forêt couvre au moins la moitié de la cellule, 0 sinon (règle de sylvostation, ADR 0007
+  #    de sylvostation et ADR 0009 : `min_share` = 0,5 ; mission 210, étape 6). Avant : le centre de la cellule.
+  forest_centre <- terra::ifel(is.na(rasterize_polygons(mask_sf, rep(1, nrow(mask_sf)), tmpl)), 0, 1)
+  forest <- forest_by_share(mask_sf, tmpl)
+  n_diff <- sum(terra::values(forest) != terra::values(forest_centre))
+  report_add(report, "Grille", sprintf(
+    "masque forestier : une cellule est forestière si la forêt en couvre au moins la moitié (règle de sylvostation) ; la règle du centre de cellule en aurait jugé %d autrement", n_diff))
   write_grid_raster(forest, out("forest_mask.tif"), "INT2U")
   written <- c(written, out("forest_mask.tif"))
   report_add(report, "Grille", sprintf("%d cellule(s) forestière(s) sur %d",

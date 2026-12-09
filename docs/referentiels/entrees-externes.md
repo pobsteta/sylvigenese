@@ -21,7 +21,7 @@ Les clones sont superficiels (fichier `.git/shallow`) : pas d'historique, pas de
 ## Écarts relevés entre sources (résumé)
 
 1. **Précision des placettes IFN.** sylvostation : 700 m (`config.yml:26`, `R/utils.R:99`). tarif-nemeton : « coordonnées IFN publiques à ±700 m » (`resultats/etage_b/LISEZMOI.md:29`). `CLAUDE.md` de sylvigenese : « floutées au kilomètre » ; critique I4 : « raster fin = résolution inférieure à 1 km ». Trois sources sur quatre disent 700 m.
-2. **Trois mailles.** typopeuplement 26,6 m (ADR 0005, `docs/spec.md:105-108`), sylvostation 20 m (`config.yml:17`, ADR 0007), sylvigenese 25 m (ADR 0001). Aucune n'est multiple d'une autre.
+2. **Trois mailles.** typopeuplement 26,6 m (ADR 0005, `docs/spec.md:105-108`), sylvostation 20 m (`config.yml:17`, ADR 0007), sylvigenese 20 m (ADR 0009, qui remplace l'ADR 0001). Aucune n'est multiple d'une autre.
 3. **Trois sens de « potentialité de station »** (voir B6 ci-dessous) ; **aucune des trois sources ne fournit** la couche « par essence, hauteur dominante atteignable » du BRIEF §4.
 4. **TAXREF.** `config.yml:47-48` de sylvostation : version 18. L'IFN livre `espar-cdref13.csv` en TAXREF v13.0 (`R/controle_essence.R:123-127`). Les deux versions coexistent dans sylvostation.
 5. **ESPAR.** Deux caractères avec zéro dans `ARBRE` (« 09 »), sans zéro dans `espar-cdref13.csv` (« 9 ») : `R/controle_essence.R:225`.

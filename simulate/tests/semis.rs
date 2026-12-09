@@ -19,6 +19,9 @@ use simulate::grille::Grille;
 use simulate::semis::{self, LigneRegeneration, LoiLumiere, ParametresSemis};
 use simulate::sorties;
 
+/// Côté d'une cellule des jeux d'essai de ce fichier, en m (ADR 0009).
+const PAS: f64 = 20.0;
+
 use non_regression::{chaines, dossier_neuf, entiers, lancement, lire_parquet, nombres, partition, referentiel, zone_d_essai, T0};
 
 // ------------------------------------------------------------------------------------------
@@ -86,8 +89,8 @@ fn ligne_regen(species: Option<&str>, groupe: Option<&str>, term: &str, value: f
 }
 
 /// Les vingt-deux termes du contrat, en `toutes_essences`, valeurs d'essai. kernel_scale_m = 7 m (forme 1) :
-/// d99 = 46,5 m, couvert par K = 2 cellules de 25 m (mission 080 : K doit couvrir d99 ; avec 30 m,
-/// d99 = 199 m exigerait K = 8). Le test à K = 1 met 3 m (d99 = 19,9 m).
+/// d99 = 46,5 m, couvert par K = 3 cellules de 20 m, soit 60 m (K = 2 ne ferait que 40 m ; mission 080 : K doit couvrir d99 ;
+/// avec 30 m, d99 = 199 m exigerait K = 10 à 20 m, K = 8 l'aurait fait à 25 m). Le test à K = 1 met 3 m (d99 = 19,9 m, 20 m couverts).
 fn lignes_d_essai() -> Vec<LigneRegeneration> {
     let valeurs = [
         7.0, 1.0, 10.0, 1000.0, 0.5, 0.4, 3.0, 0.5, 0.9, 1.3, 0.184, 9.091, -1.238, 1.0, 9.0, 5.0, 0.1, -0.4, 0.025, 1.0, 1.5, 4.6,
@@ -105,7 +108,7 @@ fn lignes_d_essai() -> Vec<LigneRegeneration> {
 #[test]
 fn le_noyau_est_normalise_a_1e_12_et_tronque_au_disque() {
     for (echelle, forme, k) in [(30.0, 1.0, 3), (12.0, 2.0, 5), (200.0, 0.5, 8), (1.0, 1.0, 2)] {
-        let noyau = dispersion::noyau_exponentiel_puissance(echelle, forme, 25.0, k).unwrap();
+        let noyau = dispersion::noyau_exponentiel_puissance(echelle, forme, PAS, k).unwrap();
         assert!((noyau.somme() - 1.0).abs() < 1e-12, "somme {}", noyau.somme());
         let k = k as i64;
         for dl in -k..=k {
@@ -119,7 +122,7 @@ fn le_noyau_est_normalise_a_1e_12_et_tronque_au_disque() {
             }
         }
         // La forme : k(r) / k(0) = exp(−(r / a)^b), r entre centres de cellules.
-        let r = 25.0;
+        let r = PAS;
         let attendu = (-(r / echelle).powf(forme)).exp();
         assert!((noyau.poids_de(0, 1) / noyau.poids_de(0, 0) - attendu).abs() < 1e-12);
         assert_eq!(noyau.poids_de(1, 0), noyau.poids_de(0, 1));
@@ -129,7 +132,7 @@ fn le_noyau_est_normalise_a_1e_12_et_tronque_au_disque() {
 #[test]
 fn le_noyau_refuse_une_echelle_ou_une_forme_non_positive() {
     for (echelle, forme) in [(0.0, 1.0), (-3.0, 1.0), (30.0, 0.0), (f64::NAN, 1.0)] {
-        let erreur = dispersion::noyau_exponentiel_puissance(echelle, forme, 25.0, 3).unwrap_err();
+        let erreur = dispersion::noyau_exponentiel_puissance(echelle, forme, PAS, 3).unwrap_err();
         assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
     }
 }
@@ -137,7 +140,7 @@ fn le_noyau_refuse_une_echelle_ou_une_forme_non_positive() {
 #[test]
 fn la_fft_redonne_la_convolution_directe_a_1e_9() {
     for (largeur, hauteur, k, echelle, forme) in [(31, 23, 3, 30.0, 1.0), (17, 40, 5, 60.0, 2.0), (9, 9, 4, 100.0, 0.7)] {
-        let noyau = dispersion::noyau_exponentiel_puissance(echelle, forme, 25.0, k).unwrap();
+        let noyau = dispersion::noyau_exponentiel_puissance(echelle, forme, PAS, k).unwrap();
         let plan = PlanDispersion::nouveau(largeur, hauteur, k).unwrap();
         let spectre = plan.spectre(&noyau).unwrap();
         let champ = champ_d_essai(largeur * hauteur, (largeur * 1000 + hauteur) as u64);
@@ -156,7 +159,7 @@ fn la_fft_redonne_la_convolution_directe_a_1e_9() {
 #[test]
 fn le_bord_est_absorbant_les_graines_sorties_sont_perdues() {
     let (largeur, hauteur, k) = (12, 10, 3);
-    let noyau = dispersion::noyau_exponentiel_puissance(40.0, 1.0, 25.0, k).unwrap();
+    let noyau = dispersion::noyau_exponentiel_puissance(40.0, 1.0, PAS, k).unwrap();
     let plan = PlanDispersion::nouveau(largeur, hauteur, k).unwrap();
     let spectre = plan.spectre(&noyau).unwrap();
     // Une source au coin nord-ouest : seul le quart du disque à l'est et au sud reste dans la grille.
@@ -183,23 +186,23 @@ fn le_bord_est_absorbant_les_graines_sorties_sont_perdues() {
     assert_eq!(dispersion::cellules_tampon(largeur, hauteur, k), 18 * 16 - 120);
 }
 
-/// La source au point connu (est 700 012,5 ; nord 6 500 987,5 ; EPSG:2154), centre de la cellule
+/// La source au point connu (est 700 010 ; nord 6 500 990 ; EPSG:2154), centre de la cellule
 /// (ligne, colonne) d'une grille dont on choisit l'origine.
 fn semis_autour_du_point_connu(ligne: usize, colonne: usize) -> (Grille, Vec<f64>) {
     let (largeur, hauteur, k) = (30, 26, 3);
-    let x_point = 700_012.5;
-    let y_point = 6_500_987.5;
+    let x_point = 700_010.0;
+    let y_point = 6_500_990.0;
     let grille = Grille {
         largeur,
         hauteur,
-        origine_x: x_point - 12.5 - 25.0 * colonne as f64,
-        origine_y: y_point + 12.5 + 25.0 * ligne as f64,
-        pas: 25.0,
+        origine_x: x_point - PAS / 2.0 - PAS * colonne as f64,
+        origine_y: y_point + PAS / 2.0 + PAS * ligne as f64,
+        pas: PAS,
         valide: vec![true; largeur * hauteur],
     };
     let source = grille.cellule_de(x_point, y_point).unwrap() as usize;
     assert_eq!(grille.ligne_colonne(source as u64), (ligne, colonne), "le point tombe dans la bonne cellule");
-    let noyau = dispersion::noyau_exponentiel_puissance(30.0, 1.0, 25.0, k).unwrap();
+    let noyau = dispersion::noyau_exponentiel_puissance(30.0, 1.0, PAS, k).unwrap();
     let plan = PlanDispersion::nouveau(largeur, hauteur, k).unwrap();
     let mut champ = vec![0.0; largeur * hauteur];
     champ[source] = 5000.0;
@@ -232,9 +235,9 @@ fn une_source_au_point_connu_ensemence_les_cellules_attendues_meme_asymetrique()
             let miroir = colonne * grille.largeur + ligne;
             assert_eq!(recu[miroir], 0.0, "semis autour de la cellule miroir : axes transposés");
         }
-        // Le voisin à l'est (x + 25 m) reçoit autant que le voisin au sud (y − 25 m) : noyau isotrope.
-        let est = grille.cellule_de(700_037.5, 6_500_987.5).unwrap() as usize;
-        let sud = grille.cellule_de(700_012.5, 6_500_962.5).unwrap() as usize;
+        // Le voisin à l'est (x + 20 m) reçoit autant que le voisin au sud (y − 20 m) : noyau isotrope.
+        let est = grille.cellule_de(700_030.0, 6_500_990.0).unwrap() as usize;
+        let sud = grille.cellule_de(700_010.0, 6_500_970.0).unwrap() as usize;
         assert!((recu[est] - recu[sud]).abs() < 1e-9 * recu[est]);
         assert_eq!(grille.ligne_colonne(est as u64), (ligne, colonne + 1));
         assert_eq!(grille.ligne_colonne(sud as u64), (ligne + 1, colonne));
@@ -260,7 +263,7 @@ fn la_regle_q_met_a_zero_le_bruit_et_arrete_sur_un_negatif_au_dela_du_seuil() {
 #[test]
 fn la_fft_ne_depend_pas_du_nombre_de_fils() {
     let (largeur, hauteur, k) = (45, 38, 4);
-    let noyau = dispersion::noyau_exponentiel_puissance(50.0, 1.5, 25.0, k).unwrap();
+    let noyau = dispersion::noyau_exponentiel_puissance(50.0, 1.5, PAS, k).unwrap();
     let champ = champ_d_essai(largeur * hauteur, 99);
     let mut reference: Option<Vec<u64>> = None;
     for fils in [1, 2, 3, 7] {
@@ -658,7 +661,7 @@ fn zone_cohortes(years: u32) -> simulate::entrees::Entrees {
         entrees.couches.h0[ligne * 8 + 7] = 0.0;
     }
     entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
-        demi_largeur_noyau: 2,
+        demi_largeur_noyau: 3,
         seuil_zero: 1e-9,
     });
     entrees.regeneration = lignes_d_essai();
@@ -725,7 +728,7 @@ fn en_mode_cohortes_la_trouee_se_recolonise_et_les_semis_sont_ecrits() {
     assert_eq!(non_simules, vec!["sous_bois", "gibier", "fructification"]);
     assert!(run["gaps_recolonised"].as_u64().unwrap() > 0, "{run}");
     assert_eq!(run["gaps_recolonised"].as_u64().unwrap(), bilan.comptes.trouees_recolonisees);
-    assert_eq!(run["buffer_cells"].as_u64().unwrap(), 12 * 10 - 48);
+    assert_eq!(run["buffer_cells"].as_u64().unwrap(), 14 * 12 - 48); // K = 3 : (8 + 2 K) × (6 + 2 K) − 48
     assert!(run["zeroed_values"].as_u64().is_some());
     // Les recrues de la colonne 7 (la trouée) existent, et la trouée prend la hauteur de passage.
     let mut recrues_en_trouee = 0;
@@ -784,7 +787,7 @@ fn une_trouee_sans_semencier_a_portee_est_signalee_des_t0() {
     let mut entrees = zone_cohortes(2);
     for ligne in entrees.regeneration.iter_mut() {
         if ligne.term == "kernel_scale_m" {
-            ligne.value = 3.0; // d99 = 19,9 m, couvert par K = 1 (25 m)
+            ligne.value = 3.0; // d99 = 19,9 m, couvert par K = 1 (20 m)
         }
     }
     entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
@@ -837,7 +840,7 @@ fn une_essence_candidate_sans_parametre_de_semis_arrete_avant_toute_ecriture() {
 
 #[test]
 fn la_config_sans_recruitment_est_refusee_et_cohorts_exige_son_bloc() {
-    let base = "schema_version: 1\nzone: z\ncrs: EPSG:2154\ngrid:\n  resolution_m: 25\nmanagement: none\n";
+    let base = "schema_version: 1\nzone: z\ncrs: EPSG:2154\ngrid:\n  resolution_m: 20\nmanagement: none\n";
     let sans = simulate::config::depuis_texte(&format!(
         "{base}simulate:\n  level: massif\n  seed: 1\n  t0: 2022\n  years: 1\n"
     ))
@@ -926,7 +929,7 @@ fn la_zone_massif_refuse_un_k_trop_court_avant_toute_ecriture() {
     let dossier = dossier_neuf("cohortes-k-court");
     let erreur = sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier).unwrap_err();
     assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
-    assert!(erreur.message.contains("d99") && erreur.message.contains("kernel_truncation_cells = 2"), "{}", erreur.message);
+    assert!(erreur.message.contains("d99") && erreur.message.contains("kernel_truncation_cells = 3"), "{}", erreur.message);
     assert!(!dossier.exists());
 }
 
@@ -1106,4 +1109,19 @@ fn en_ifn_direct_meme_avec_du_pin_sylvestre_aucune_ligne_de_gaudio() {
     std::fs::remove_dir_all(&dossier).unwrap();
     assert!(sortes.iter().any(|k| k == "semis_non_simules"), "run ifn_direct : {sortes:?}");
     assert!(!sortes.iter().any(|k| k == "limite_survie_semis_gaudio"), "{sortes:?}");
+}
+
+// --- Grille de 20 m (ADR 0009) ---
+
+#[test]
+fn a_20_m_le_k_est_juge_en_metres_et_ceil_1_25_k25_est_admis() {
+    // a = 30 m, b = 1 : d99 = 199,2 m. Avec 25 m il fallait K = 8 ; avec 20 m, ⌈1,25 × 8⌉ = 10 (200 m).
+    let erreur = dispersion::verifier_portee("62", 30.0, 1.0, 20.0, 9).unwrap_err();
+    assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
+    for mot in ["d99 = 199.2 m", "kernel_truncation_cells = 9", "au moins 10 cellules", "de 20 m"] {
+        assert!(erreur.message.contains(mot), "« {mot} » absent de : {}", erreur.message);
+    }
+    dispersion::verifier_portee("62", 30.0, 1.0, 20.0, 10).unwrap();
+    // K × 20 < d99 est refusé même quand K × 25 l'aurait été.
+    assert!(dispersion::verifier_portee("62", 30.0, 1.0, 20.0, 8).is_err());
 }

@@ -5,7 +5,7 @@
 //! franchissent chaque année le seuil de recensement de l'IFN, selon le modèle `recruitment_gam`.
 //!
 //! - **espérance** par cellule et essence candidate : λ = exp(η) × aire de la cellule (en ha ;
-//!   0,0625 ha pour 25 m) ; exp(η) est en tiges/ha/an (contrat `dynamics_params`, point 3) ;
+//!   0,04 ha pour 20 m) ; exp(η) est en tiges/ha/an (contrat `dynamics_params`, point 3) ;
 //!   `ba_plot` est la surface terrière de la cellule et `ba_species` celle de l'essence dans la
 //!   cellule (T7) ; essences candidates : celles qui ont les quatre jeux de paramètres (T6) ;
 //! - **arrondi aléatoire** (décision de Pascal, Q4 du 25/11/2026) : n = ⌊λ⌋, plus 1 si

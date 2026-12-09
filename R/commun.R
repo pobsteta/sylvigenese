@@ -145,6 +145,21 @@ rasterize_polygons <- function(polys, values, tmpl) {
 
 # ------------------------------------------------------------------ écriture des grilles
 
+#' Part minimale de la cellule couverte par la forêt pour qu'elle soit forestière : 0,5, comme `min_share = 0.5` de `forest_mask_file()`
+#' de sylvostation (règle : ADR 0007 de sylvostation ; provisoire chez elle aussi), pour que les deux projets jugent la même cellule de
+#' la même façon (ADR 0009). La cellule couverte à exactement 50 % est forestière (seuil inclus).
+FOREST_MIN_SHARE <- 0.5
+
+#' Masque forestier d'une grille : 1 si les polygones `polys` couvrent au moins `min_share` de la cellule, 0 sinon. La part est
+#' celle de la réunion des polygones (un recouvrement ne compte pas deux fois). Elle vient de `terra::rasterize(cover = TRUE)`,
+#' calculée sur une grille plus fine que la cellule : à la précision de ce sous-échantillonnage près, ce que le rapport dit.
+forest_by_share <- function(polys, tmpl, min_share = FOREST_MIN_SHARE) {
+  u <- sf::st_union(sf::st_geometry(polys))
+  share <- terra::rasterize(terra::vect(sf::st_sf(geometry = u)), tmpl, cover = TRUE)
+  share <- terra::ifel(is.na(share), 0, share)
+  terra::ifel(share >= min_share - 1e-9, 1, 0)
+}
+
 #' Écrit un raster au profil des contrats : tuiles de 256, Deflate, entrelacement par bande,
 #' nodata déclaré.
 write_grid_raster <- function(r, path, datatype = c("INT2U", "FLT4S"), names = NULL) {

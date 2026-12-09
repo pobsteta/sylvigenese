@@ -4,7 +4,7 @@
 //! mémoire, et le niveau SER de bout en bout sur la zone d'essai en mémoire.
 //!
 //! Coordonnées : x = est, y = nord, en m, EPSG:2154 ; `cell_id` = ligne × largeur + colonne,
-//! ligne 0 au nord ; coin nord-ouest de la zone d'essai (700 000 ; 6 501 000), cellules de 25 m.
+//! ligne 0 au nord ; coin nord-ouest de la zone d'essai (700 000 ; 6 501 000), cellules de 20 m (ADR 0009).
 //! Les valeurs des paramètres sont des réglages d'essai, sans sens écologique.
 
 #[path = "non_regression.rs"]
@@ -170,7 +170,7 @@ fn les_annees_ecrites_sont_t0_le_pas_et_la_derniere() {
 
 #[test]
 fn le_bloc_ser_de_config_yml_est_exige_au_niveau_ser_sans_valeur_par_defaut() {
-    let base = "schema_version: 1\nzone: z\ncrs: \"EPSG:2154\"\ngrid:\n  resolution_m: 25\nmanagement: aucune\n\
+    let base = "schema_version: 1\nzone: z\ncrs: \"EPSG:2154\"\ngrid:\n  resolution_m: 20\nmanagement: aucune\n\
                 simulate:\n  level: ser\n  seed: 1\n  t0: 2022\n  years: 3\n";
     let sans = simulate::config::depuis_texte(base).unwrap();
     let erreur = sans.reglages_ser().unwrap_err();
@@ -196,8 +196,8 @@ fn masque(largeur: usize, hauteur: usize, valeurs: Vec<f32>) -> Raster {
         hauteur,
         origine_x: X0,
         origine_y: Y0,
-        pixel_x: 25.0,
-        pixel_y: 25.0,
+        pixel_x: 20.0,
+        pixel_y: 20.0,
         nodata: 65535.0,
         bandes: vec![valeurs],
     }
@@ -364,7 +364,7 @@ fn l_estimation_du_niveau_ser_est_la_formule_fermee() {
 // Le niveau SER de bout en bout, sur la zone d'essai en mémoire
 
 fn lignes_regeneration() -> Vec<LigneRegeneration> {
-    // kernel_scale_m = 7 m : d99 = 46,5 m, couvert par K = 2 cellules de 25 m (mission 080).
+    // kernel_scale_m = 7 m : d99 = 46,5 m, couvert par K = 3 cellules de 20 m (mission 080).
     let valeurs = [
         7.0, 1.0, 10.0, 1000.0, 0.5, 0.4, 3.0, 0.5, 0.9, 1.3, 0.184, 9.091, -1.238, 1.0, 9.0, 5.0, 0.1, -0.4, 0.025, 1.0, 1.5, 4.6,
     ];
@@ -399,7 +399,7 @@ fn zone_ser_avec_pin(years: u32, pas_ecriture: u32, dossier: &Path, pin: bool) -
     entrees.reglages.niveau = NiveauSimulation::Ser;
     entrees.arbres = simulate::etat::EtatArbres::vide();
     entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
-        demi_largeur_noyau: 2,
+        demi_largeur_noyau: 3,
         seuil_zero: 1e-9,
     });
     entrees.regeneration = lignes_regeneration();
@@ -570,7 +570,7 @@ fn le_niveau_ser_refuse_un_k_qui_ne_couvre_pas_d99_avant_toute_ecriture() {
     }
     let erreur = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier.join("sim")).unwrap_err();
     assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
-    for mot in ["03", "d99 = 199.2 m", "kernel_truncation_cells = 2"] {
+    for mot in ["03", "d99 = 199.2 m", "kernel_truncation_cells = 3"] {
         assert!(erreur.message.contains(mot), "« {mot} » absent de : {}", erreur.message);
     }
     assert!(!dossier.join("sim").exists(), "rien n'est écrit");

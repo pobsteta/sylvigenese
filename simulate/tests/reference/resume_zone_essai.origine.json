@@ -1,0 +1,10 @@
+{
+  "origine": {
+    "mission": 210,
+    "grille_m": 20,
+    "avenant": "docs/adr/0006-niveau-ser.md, complément du 09/12/2026 (ADR 0009)",
+    "texte": "résumé par année et essence de la zone d'essai de 8 x 6 cellules de 20 m, refigé par SIMULATE_FIGER_REFERENCE=1 ; seul le jeu d'entrée change, pas le moteur ; l'ancienne référence à 25 m est gardée comme historique",
+    "historique": "resume_zone_essai_25m_historique.csv",
+    "historique_sha256": "4f739e9a80d4ee069111a5eb55368a557b021182d4e94b66248952898941dc76"
+  }
+}

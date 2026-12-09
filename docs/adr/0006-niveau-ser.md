@@ -75,7 +75,7 @@ par les contrats `cohorts_init`, `sim.cohorts`, `params/regeneration`, `config` 
    les deux distances en source ; une essence sans classe lue n'a pas de noyau (code 2).
    **K couvre d99** (décision de Pascal du 27/11/2026, mission 080) : `simulate` refuse (code 2, message
    nommé avec l'essence, son d99 et le K demandé), aux deux niveaux, un `kernel_truncation_cells` tel que
-   K × 25 m < d99 pour une essence présente, d99 étant recalculé exactement de `kernel_scale_m` et
+   K × pas < d99 (pas = 20 m, ADR 0009) pour une essence présente, d99 étant recalculé exactement de `kernel_scale_m` et
    `kernel_shape` (rayon où P(2 / b, (r / a)^b) = 0,99) ; la renormalisation ne déplace ainsi au plus que 1 %
    des graines. Aucun terme de plus au contrat.
    Convolution directe écartée : environ 4 jours à C20 pour 8 essences.
@@ -210,3 +210,10 @@ touché.
   l'historique ; un test dit l'origine de la référence courante. Le contrat de la FFT (même chemin sur toutes les
   machines) est inchangé ; les noyaux d'essai du massif sont adaptés (échelle 3,0 m, d99 = 19,9 m couvert par K = 1).
 - **Réversibilité.** Revenir à 25 m (ADR 0009) : remettre l'historique en référence courante.
+
+### Complément du 09/12/2026 : la référence de la zone d'essai de `simulate`
+
+La même décision (orchestrateur, par délégation de Pascal, 09/12/2026) couvre `simulate/tests/reference/resume_zone_essai.csv`,
+résumé par année et essence de la zone d'essai de 8 × 6 cellules, passée de 25 m à 20 m. Seul le jeu d'entrée change (maille,
+positions des 600 arbres) ; le moteur n'est pas modifié. L'ancienne référence est gardée dans
+`resume_zone_essai_25m_historique.csv`. Réversibilité : remettre l'historique en référence courante et `PAS = 25.0`.

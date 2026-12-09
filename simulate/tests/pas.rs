@@ -2,8 +2,8 @@
 //! recrutement,controles,pas}.rs), sur des états construits en mémoire.
 //!
 //! Coordonnées : x = est, y = nord, en m, EPSG:2154. La grille d'essai a son coin nord-ouest en
-//! (700 000 ; 6 501 000), des cellules de 25 m, `cell_id` = ligne × largeur + colonne, la ligne 0
-//! au nord : le point (700 012,5 ; 6 500 987,5) est le centre de la cellule 0.
+//! (700 000 ; 6 501 000), des cellules de 20 m (ADR 0009), `cell_id` = ligne × largeur + colonne, la ligne 0
+//! au nord : le point (700 010 ; 6 500 990) est le centre de la cellule 0.
 //!
 //! Les paramètres d'essai sont des nombres d'essai (source « essai »), choisis pour que le
 //! résultat se calcule à la main ; ils ne valent rien d'écologique. Les valeurs de référence
@@ -28,6 +28,9 @@ use simulate::recrutement;
 
 const X0: f64 = 700_000.0;
 const Y0: f64 = 6_501_000.0;
+/// Côté d'une cellule, en m, et son aire en ha (ADR 0009).
+const PAS: f64 = 20.0;
+const AIRE_HA: f64 = PAS * PAS / 10_000.0;
 
 fn referentiel() -> Referentiel {
     let chemin = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../contracts/species.csv");
@@ -94,7 +97,7 @@ fn lignes_mortalite() -> Vec<LigneParametre> {
     )]
 }
 
-/// Recrutement : 40 tiges/ha/an, soit λ = 2,5 par cellule de 25 m et par essence.
+/// Recrutement : 40 tiges/ha/an, soit λ = 1,6 par cellule (40 tiges/ha × 0,04 ha) de 20 m et par essence.
 fn lignes_recrutement() -> Vec<LigneParametre> {
     vec![toutes(
         "recruitment_gam",
@@ -223,7 +226,7 @@ fn modeles(jeux: &Jeux, candidates: &[&str], reference: Option<ReferenceKorf>) -
 }
 
 fn grille(largeur: usize, hauteur: usize) -> GeometrieGrille {
-    GeometrieGrille::nouvelle(largeur, hauteur, X0, Y0, 25.0).unwrap()
+    GeometrieGrille::nouvelle(largeur, hauteur, X0, Y0, PAS).unwrap()
 }
 
 /// Des cellules toutes simulées, station uniforme, une bande de site_potential.
@@ -281,17 +284,17 @@ fn proche(a: f64, b: f64, tolerance: f64) -> bool {
 #[test]
 fn le_point_du_terrain_tombe_dans_la_cellule_zero_et_la_grille_le_sait() {
     let geometrie = grille(3, 3);
-    // (700 012,5 ; 6 500 987,5), x est, y nord, EPSG:2154 : centre de la cellule 0.
-    assert_eq!(cellule_de(&geometrie, 700_012.5, 6_500_987.5), 0);
+    // (700 010 ; 6 500 990), x est, y nord, EPSG:2154 : centre de la cellule 0.
+    assert_eq!(cellule_de(&geometrie, 700_010.0, 6_500_990.0), 0);
     let (x_ouest, x_est, y_sud, y_nord) = geometrie.bornes(0);
     assert_eq!(
         (x_ouest, x_est, y_sud, y_nord),
-        (700_000.0, 700_025.0, 6_500_975.0, 6_501_000.0)
+        (700_000.0, 700_020.0, 6_500_980.0, 6_501_000.0)
     );
-    // Le centre de la cellule 4 (milieu de la grille 3 × 3) : (700 037,5 ; 6 500 962,5).
-    assert_eq!(cellule_de(&geometrie, 700_037.5, 6_500_962.5), 4);
+    // Le centre de la cellule 4 (milieu de la grille 3 × 3) : (700 030 ; 6 500 970).
+    assert_eq!(cellule_de(&geometrie, 700_030.0, 6_500_970.0), 4);
     assert_eq!(geometrie.ligne_colonne(4), (1, 1));
-    assert_eq!(geometrie.aire_cellule_ha(), 0.0625);
+    assert_eq!(geometrie.aire_cellule_ha(), 0.04);
 }
 
 #[test]
@@ -306,8 +309,8 @@ fn une_cellule_de_moins_de_15_m_est_refusee() {
 /// Un arbre au centre de la cellule 4 et deux voisins plein est, à 14,9 m et 15,1 m.
 fn etat_disque() -> (EtatArbres, GeometrieGrille) {
     let geometrie = grille(3, 3);
-    let xc = 700_037.5;
-    let yc = 6_500_962.5;
+    let xc = 700_030.0;
+    let yc = 6_500_970.0;
     let etat = EtatArbres::depuis_initiaux(vec![
         arbre("a_centre", "03", &geometrie, xc, yc, 30.0, 20.0),
         arbre("b_14_9", "03", &geometrie, xc + 14.9, yc, 30.0, 20.0),
@@ -344,8 +347,8 @@ fn disque_de_15_m_l_arbre_a_14_9_m_compte_celui_a_15_1_m_non() {
 fn le_bal_ne_compte_que_les_plus_gros_et_le_voisinage_passe_les_bords_de_cellule() {
     let geometrie = grille(3, 3);
     // Petit arbre au bord est de la cellule 4, gros arbre dans la cellule 5 à 10 m.
-    let x = 700_049.0;
-    let y = 6_500_962.5;
+    let x = 700_039.0;
+    let y = 6_500_970.0;
     let etat = EtatArbres::depuis_initiaux(vec![
         arbre("petit", "03", &geometrie, x, y, 20.0, 15.0),
         arbre("gros", "09", &geometrie, x + 10.0, y, 40.0, 25.0),
@@ -369,13 +372,13 @@ fn un_disque_qui_deborde_de_la_grille_est_compte_au_bord_sans_correction() {
     let (etat, geometrie) = etat_disque();
     let index = concurrence::indexer(&etat, &geometrie).unwrap();
     let resultats = concurrence::calculer(&etat, &geometrie, &index);
-    // Grille de 75 m : le centre est à 37,5 m des bords (pas au bord) ; b à 22,6 m du bord est
-    // (pas au bord) ; c à 22,4 m du bord ouest (pas au bord).
+    // Grille de 60 m : le centre est à 30 m des bords (pas au bord) ; b à 15,1 m du bord est,
+    // c à 14,9 m du bord ouest : son disque déborde, mais seul a_centre (rang 0) est jugé ici.
     assert!(!resultats[0].au_bord);
     let geometrie_bord = grille(3, 3);
-    assert!(geometrie_bord.disque_deborde(700_012.5, 6_500_962.5)); // à 12,5 m du bord ouest
-    assert!(!geometrie_bord.disque_deborde(700_037.5, 6_500_962.5));
-    assert!(geometrie_bord.disque_deborde(700_037.5, 6_500_986.0)); // à 14 m du bord nord
+    assert!(geometrie_bord.disque_deborde(700_010.0, 6_500_970.0)); // à 10 m du bord ouest
+    assert!(!geometrie_bord.disque_deborde(700_030.0, 6_500_970.0));
+    assert!(geometrie_bord.disque_deborde(700_030.0, 6_500_986.0)); // à 14 m du bord nord
 }
 
 // ------------------------------------------------------------------------------------------
@@ -559,7 +562,7 @@ fn la_hausse_d_un_arbre_n_est_jamais_negative() {
 
 #[test]
 fn le_diametre_dominant_suit_la_definition_de_dynamics() {
-    // Huit arbres de 80 à 10 cm dans 0,0625 ha : 16 tiges/ha chacun ; 100 tiges = six arbres
+    // Huit arbres de 80 à 10 cm dans une cellule dont l'aire est de 0,0625 ha (cas de l'ancienne maille de 25 m) : 16 tiges/ha chacun ; 100 tiges = six arbres
     // entiers et le quart du septième. Valeur Python : 56,568542494923804.
     let d = [10.0, 80.0, 30.0, 70.0, 60.0, 20.0, 50.0, 40.0];
     let d_dom = hauteur::diametre_dominant(&d, 0.0625).unwrap();
@@ -662,7 +665,7 @@ fn une_recrue_a_le_diametre_du_seuil_un_identifiant_et_une_position_dans_sa_cell
     let (x_ouest, x_est, y_sud, y_nord) = geometrie.bornes(4);
     let essence = packer_essence("09").unwrap();
     for numero in 0..100 {
-        let (x, y) = recrutement::position(42, 2022, numero, essence, x_ouest, y_nord, 25.0);
+        let (x, y) = recrutement::position(42, 2022, numero, essence, x_ouest, y_nord, PAS);
         assert!(x >= x_ouest && x < x_est && y > y_sud && y <= y_nord);
         assert_eq!(cellule_de(&geometrie, x, y), 4);
     }
@@ -678,8 +681,8 @@ fn nan_non_fini_d130_ou_h_nuls_sont_un_controle_echoue_code_3() {
         "t1",
         "03",
         &geometrie,
-        700_012.5,
-        6_500_987.5,
+        700_010.0,
+        6_500_990.0,
         30.0,
         20.0,
     )])
@@ -815,8 +818,8 @@ fn l_etat_initial_avance_de_la_date_de_vol_a_t0_en_gardant_l_ancre_du_mnh() {
         "t1",
         "03",
         &geometrie,
-        700_012.5,
-        6_500_987.5,
+        700_010.0,
+        6_500_990.0,
         30.0,
         12.0,
     )])
@@ -847,7 +850,7 @@ fn l_etat_initial_avance_de_la_date_de_vol_a_t0_en_gardant_l_ancre_du_mnh() {
 #[test]
 fn un_pas_fait_a_la_main_croissance_hauteur_et_recrues() {
     let jeux = Jeux::essai();
-    // Candidate : 03 seule ; λ = 2,5 par cellule.
+    // Candidate : 03 seule ; λ = 1,6 par cellule (40 tiges/ha × 0,04 ha).
     let modeles = modeles(&jeux, &["03"], None);
     let cellules = cellules(2, 1, 10.0, 30.0);
     let geometrie = cellules.geometrie;
@@ -855,8 +858,8 @@ fn un_pas_fait_a_la_main_croissance_hauteur_et_recrues() {
         "t1",
         "03",
         &geometrie,
-        700_012.5,
-        6_500_987.5,
+        700_010.0,
+        6_500_990.0,
         30.0,
         12.0,
     )])
@@ -881,11 +884,11 @@ fn un_pas_fait_a_la_main_croissance_hauteur_et_recrues() {
             1e-12
         ));
     }
-    // Recrues : ⌊2,5⌋ + (u < 0,5) par cellule, numérotées après l'arbre 0, cellule 0 d'abord.
+    // Recrues : ⌊1,6⌋ + (u < 0,6) par cellule, numérotées après l'arbre 0, cellule 0 d'abord.
     let mut attendus: Vec<u64> = Vec::new();
     for cellule in 0..2u64 {
         let tire = u(graine, annee, cellule, essence, Sorte::NbRecrues);
-        attendus.push(if tire < 0.5 { 3 } else { 2 });
+        attendus.push(if tire < 0.6 { 2 } else { 1 });
     }
     assert_eq!(resultat.comptes.recrues, attendus[0] + attendus[1]);
     assert_eq!(resultat.etat.len() as u64, 1 + attendus[0] + attendus[1]);
@@ -925,25 +928,25 @@ fn un_pas_fait_a_la_main_croissance_hauteur_et_recrues() {
 #[test]
 fn aucune_recrue_dans_une_trouee_a_hdom_nulle_comptee_et_signalee() {
     // Décision de Pascal du 25/11/2026 : pas de recrue dans une cellule tant que sa hauteur
-    // dominante est nulle. Trois cellules en ligne (EPSG:2154, x = est, y = nord, 25 m) :
+    // dominante est nulle. Trois cellules en ligne (EPSG:2154, x = est, y = nord, 20 m) :
     // 0 a un arbre et H_dom = 10 m ; 1 est vide à H_dom = 10 m ; 2 est vide à H_dom = 0 (trouée).
     let jeux = Jeux::essai();
     let modeles = modeles(&jeux, &["03"], None);
     let cellules = cellules(3, 1, 10.0, 30.0);
     let geometrie = cellules.geometrie;
-    // Le point du terrain (est 700 062,5 ; nord 6 500 987,5) est dans la cellule 2, la trouée :
-    // bornes du moteur (x ouest, x est, y sud, y nord) = (700 050, 700 075, 6 500 975, 6 501 000).
+    // Le point du terrain (est 700 050 ; nord 6 500 990) est dans la cellule 2, la trouée :
+    // bornes du moteur (x ouest, x est, y sud, y nord) = (700 040, 700 060, 6 500 980, 6 501 000).
     assert_eq!(
         geometrie.bornes(2),
-        (700_050.0, 700_075.0, 6_500_975.0, 6_501_000.0)
+        (700_040.0, 700_060.0, 6_500_980.0, 6_501_000.0)
     );
-    assert_eq!(cellule_de(&geometrie, 700_062.5, 6_500_987.5), 2);
+    assert_eq!(cellule_de(&geometrie, 700_050.0, 6_500_990.0), 2);
     let etat = EtatArbres::depuis_initiaux(vec![arbre(
         "t1",
         "03",
         &geometrie,
-        700_012.5,
-        6_500_987.5,
+        700_010.0,
+        6_500_990.0,
         30.0,
         12.0,
     )])
@@ -959,12 +962,12 @@ fn aucune_recrue_dans_une_trouee_a_hdom_nulle_comptee_et_signalee() {
         assert_ne!(resultat.etat.cellule[rang], 2, "recrue dans la trouée");
         assert!(resultat.etat.h[rang] > 0.0);
     }
-    // Les deux autres cellules recrutent comme avant : ⌊2,5⌋ + (u < 0,5).
+    // Les deux autres cellules recrutent comme avant : ⌊1,6⌋ + (u < 0,6).
     let essence = packer_essence("03").unwrap();
     let mut attendues = 0;
     for cellule in 0..2u64 {
         let tire = u(graine, annee, cellule, essence, Sorte::NbRecrues);
-        attendues += if tire < 0.5 { 3 } else { 2 };
+        attendues += if tire < 0.6 { 2 } else { 1 };
     }
     assert_eq!(resultat.comptes.recrues, attendues);
     // Compté et signalé, une ligne par (cellule, année).
@@ -998,8 +1001,8 @@ fn une_cellule_de_korf_sans_point_de_depart_arrete_le_pas_code_2() {
         "t1",
         "09",
         &geometrie,
-        700_012.5,
-        6_500_987.5,
+        700_010.0,
+        6_500_990.0,
         30.0,
         18.0,
     )])
@@ -1021,8 +1024,8 @@ fn un_nan_dans_l_etat_arrete_le_pas_code_3() {
     let cellules = cellules(1, 1, 10.0, 30.0);
     let geometrie = cellules.geometrie;
     let mut etat = EtatArbres::depuis_initiaux(vec![
-        arbre("t1", "03", &geometrie, 700_010.0, 6_500_987.5, 30.0, 12.0),
-        arbre("t2", "03", &geometrie, 700_015.0, 6_500_987.5, 25.0, 11.0),
+        arbre("t1", "03", &geometrie, 700_010.0, 6_500_990.0, 30.0, 12.0),
+        arbre("t2", "03", &geometrie, 700_015.0, 6_500_990.0, 25.0, 11.0),
     ])
     .unwrap();
     etat.d130[1] = f64::NAN;
@@ -1054,8 +1057,8 @@ fn un_accroissement_infini_est_arrete_par_les_controles_code_3() {
         "t1",
         "03",
         &geometrie,
-        700_012.5,
-        6_500_987.5,
+        700_010.0,
+        6_500_990.0,
         30.0,
         12.0,
     )])
@@ -1080,8 +1083,8 @@ fn une_hdom_au_dessus_du_plafond_est_comptee_et_signalee_sans_correction() {
         "t1",
         "03",
         &geometrie,
-        700_012.5,
-        6_500_987.5,
+        700_010.0,
+        6_500_990.0,
         30.0,
         31.0,
     )])
@@ -1123,8 +1126,8 @@ fn massif() -> (EtatArbres, Cellules) {
         let uy = u(99, 0, i, 1, Sorte::RecrueY);
         let ud = u(99, 0, i, 2, Sorte::Mort);
         // Rester hors des cellules 0 et 29 (non simulées) : x dans les colonnes 1 à 4.
-        let x = X0 + 25.0 + ux * 100.0;
-        let y = Y0 - uy * 125.0;
+        let x = X0 + PAS + ux * (4.0 * PAS);
+        let y = Y0 - uy * (5.0 * PAS);
         let espece = if i % 3 == 0 { "09" } else { "03" };
         let d130 = 8.0 + ud * 50.0;
         arbres.push(arbre(
@@ -1260,4 +1263,45 @@ fn le_total_de_zone_des_trouees_sans_recrue_est_signale_une_fois_en_derniere_ann
     let mut vide = Vec::new();
     ajouter_signalements_de_zone(&mut vide, &Comptes::default(), &lancement, 2022, 2122, None);
     assert!(vide.iter().all(|s| s.sorte != SORTE_TOTAL_TROUEES_SANS_RECRUE));
+}
+
+// --- Grille de 20 m (ADR 0009) ---
+
+#[test]
+fn la_cellule_de_20_m_fait_0_04_ha_et_le_disque_de_15_m_tient_dans_les_3_x_3() {
+    let g = GeometrieGrille::nouvelle(10, 10, 700_000.0, 6_501_000.0, 20.0).unwrap();
+    assert!((g.aire_cellule_ha() - 0.04).abs() < 1e-15);
+    assert!(15.0 <= g.pas);
+    // Sous 15 m, le disque ne tiendrait plus dans les 3 × 3 cellules : refusé.
+    assert!(GeometrieGrille::nouvelle(10, 10, 700_000.0, 6_501_000.0, 14.0).is_err());
+}
+
+#[test]
+fn le_diametre_dominant_ne_depend_que_de_la_densite_par_hectare_pas_de_la_maille() {
+    // Cas exact : quatre classes de 100 tiges/ha (d130 = 30, 40, 50, 60 cm). À 20 m (0,04 ha) : 4 arbres par classe ;
+    // à 40 m (0,16 ha) : 16 par classe. Les 100 plus gros par hectare sont la même classe : même diamètre dominant, au bit près.
+    let classes = |par_classe: usize| -> Vec<f64> {
+        [30.0, 40.0, 50.0, 60.0].iter().flat_map(|d| std::iter::repeat(*d).take(par_classe)).collect()
+    };
+    assert_eq!(hauteur::diametre_dominant(&classes(4), 0.04), hauteur::diametre_dominant(&classes(16), 0.16));
+    // Cas 25 m contre 20 m : 400 tiges/ha, d130 de 20 à 49 cm en tranches régulières ; 25 arbres à 0,0625 ha, 16 à 0,04 ha.
+    // Les nombres d'arbres ne sont pas multiples l'un de l'autre : seule la discrétisation de la loi de d130 diffère. L'écart
+    // calculé est de 0,32 cm sur un diamètre dominant de 45 cm (moins de 1 %) ; la borne de 0,5 cm le resserre d'un facteur 3
+    // par rapport à 1,5 cm, et garde 0,18 cm de marge sur la valeur calculée.
+    let par_ha = |n: usize, aire: f64| -> f64 {
+        let d: Vec<f64> = (0..n).map(|i| 20.0 + 30.0 * (i as f64) / (n as f64)).collect();
+        hauteur::diametre_dominant(&d, aire).unwrap()
+    };
+    let (a25, a20) = (par_ha(25, 0.0625), par_ha(16, 0.04));
+    assert!((a25 - a20).abs() < 0.5, "écart {} cm", (a25 - a20).abs());
+}
+
+#[test]
+fn le_recrutement_attendu_par_hectare_ne_depend_pas_de_la_maille() {
+    // λ = exp(η) × aire de la cellule : le même exp(η) (tiges/ha/an) donne 2,5 recrues attendues par cellule de 25 m
+    // et 1,6 par cellule de 20 m, soit 40 tiges/ha/an dans les deux cas.
+    let eta = 40.0_f64.ln();
+    let (l25, l20) = (recrutement::esperance(eta, 0.0625), recrutement::esperance(eta, 0.04));
+    assert!(proche(l25, 2.5, 1e-12) && proche(l20, 1.6, 1e-12));
+    assert!(proche(l25 / 0.0625, l20 / 0.04, 1e-9));
 }

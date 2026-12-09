@@ -8,7 +8,7 @@
 //!   dont le tronc est à **15 m au plus** (distance² ≤ 225 m², l'arbre lui-même compris), en m²/ha ;
 //! - `bal` = la même somme sur les seuls arbres **strictement plus gros** (d130 plus grand) ;
 //! - le disque de 15 m tient dans les 3 × 3 cellules autour de celle de l'arbre, car la cellule
-//!   fait au moins 15 m de côté (25 m, ADR 0001 ; vérifié par [`GeometrieGrille::nouvelle`]) ;
+//!   fait au moins 15 m de côté (20 m, ADR 0009 ; vérifié par [`GeometrieGrille::nouvelle`]) ;
 //! - **ordre fixe** : les cellules voisines de la ligne nord à la ligne sud, d'ouest en est, et
 //!   dans une cellule les arbres dans l'ordre de l'état (numéro croissant) ; chaque somme est
 //!   faite par un seul fil, si bien que le résultat ne dépend pas du nombre de fils (plan, T1) ;
@@ -57,7 +57,7 @@ pub struct GeometrieGrille {
     pub origine_x: f64,
     /// y du bord nord, en m.
     pub origine_y: f64,
-    /// Côté d'une cellule, en m (25 m, ADR 0001).
+    /// Côté d'une cellule, en m (20 m, ADR 0009).
     pub pas: f64,
 }
 
@@ -101,7 +101,7 @@ impl GeometrieGrille {
         self.largeur * self.hauteur
     }
 
-    /// L'aire d'une cellule, en ha (0,0625 ha pour 25 m).
+    /// L'aire d'une cellule, en ha (0,04 ha pour 20 m).
     pub fn aire_cellule_ha(&self) -> f64 {
         self.pas * self.pas / 10_000.0
     }

@@ -39,7 +39,7 @@ simulate:
   recruitment: ifn_direct
   # Bloc exigé en mode `cohorts` (réglages numériques, non écologiques ; valeurs à fixer à la bascule) :
   # regeneration:
-  #   kernel_truncation_cells: <demi-largeur du noyau tronqué, en cellules de 25 m ; = zone tampon>
+  #   kernel_truncation_cells: <demi-largeur du noyau tronqué, en cellules de 20 m (ADR 0009) ; = zone tampon>
   #   zero_threshold: <seuil relatif de la règle |Q|, spec §6>
   # Bloc exigé si `level: ser` (ADR 0006, projet) :
   # ser:

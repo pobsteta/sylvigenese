@@ -212,7 +212,7 @@ func test_aucune_ligne_du_bandeau_ne_depasse_l_ecran() -> void:
 	var label := Label.new()
 	M.wrap_label(label)
 	label.anchor_right = 1.0
-	label.text = "\n".join(["ligne courte", "Sol : grille de 25 m, lissé", M.non_cale_text(_beaucoup_de_modeles(), 3),
+	label.text = "\n".join(["ligne courte", "Sol : grille de 20 m, lissé", M.non_cale_text(_beaucoup_de_modeles(), 3),
 		"Stade de l'arbre : h / h_pot (hauteur de l'arbre sur le plafond de la station), seuils de biomes/stades/stage_breaks.yml, et encore du texte pour forcer le retour à la ligne"])
 	parent.add_child(label)
 	await get_tree().process_frame

@@ -287,7 +287,7 @@ if (is.null(opt[["typopeuplement-variables"]])) {
   # Couverture de h_pot : dite, non exigée (spec §3 ; R/prepare_grid.R:712-714 : prepare signale les cellules sans plafond,
   # sans rien deviner). Refus seulement si h_pot ne recouvre aucune cellule de la grille.
   tmpl <- grille_zone()
-  forest <- rasterize_polygons(sf::st_read(file.path(inputs, "forest_mask.gpkg"), quiet = TRUE), 1, tmpl)
+  forest <- forest_by_share(sf::st_read(file.path(inputs, "forest_mask.gpkg"), quiet = TRUE), tmpl)   # règle de sylvostation : au moins la moitié de la cellule (ADR 0009)
   cov <- grid_coverage_report(b, tmpl, forest)
   say("   %s", check_raster_same_grid(b, tmpl, label = "h_pot", strict = FALSE)$text)   # dit, non exigé : prepare rééchantillonne
   say("   couverture de h_pot : %s", cov$text)
