@@ -305,3 +305,179 @@ pub fn supprimer_annee_precedente(
     })?;
     Ok(1)
 }
+
+// ------------------------------------------------------------------------------------------
+// L'ordonnanceur hors mémoire : l'état de chaque dalle sur disque, deux années à la fois
+
+/// Le dossier d'une dalle pour une année : `<racine>/<année>/<ligne de dalles>_<colonne de dalles>`.
+pub fn dossier_de_dalle(racine: &Path, annee: i32, dalle: &Dalle) -> std::path::PathBuf {
+    racine
+        .join(annee.to_string())
+        .join(format!("{}_{}", dalle.ligne_de_dalles, dalle.colonne_de_dalles))
+}
+
+fn octets_de(valeurs: &[f64]) -> Vec<u8> {
+    let mut octets = Vec::with_capacity(valeurs.len() * 8);
+    for v in valeurs {
+        octets.extend_from_slice(&v.to_le_bytes());
+    }
+    octets
+}
+
+fn valeurs_de(octets: &[u8]) -> Vec<f64> {
+    octets
+        .chunks_exact(8)
+        .map(|b| f64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]))
+        .collect()
+}
+
+/// Écrit l'état d'une dalle (un réel par cellule du cœur, ligne par ligne) puis son marqueur `.done` : le marqueur est
+/// écrit en dernier, une dalle sans marqueur est une dalle à refaire.
+pub fn ecrire_dalle(racine: &Path, annee: i32, dalle: &Dalle, valeurs: &[f64], cle: &str) -> Result<(), Erreur> {
+    if valeurs.len() != dalle.hauteur * dalle.largeur {
+        return Err(Erreur::interne(format!(
+            "catalogue : {} valeurs pour une dalle de {} × {}",
+            valeurs.len(),
+            dalle.hauteur,
+            dalle.largeur
+        )));
+    }
+    let dossier = dossier_de_dalle(racine, annee, dalle);
+    fs::create_dir_all(&dossier).map_err(|e| Erreur::interne(format!("catalogue : {} : {e}", dossier.display())))?;
+    fs::write(dossier.join("etat.bin"), octets_de(valeurs))
+        .map_err(|e| Erreur::interne(format!("catalogue : état de {} : {e}", dossier.display())))?;
+    marquer_fait(&dossier, cle)
+}
+
+/// Lit l'état d'une dalle. Code 1 si la dalle n'est pas finie avec cette clé : on ne lit jamais un état à moitié écrit.
+pub fn lire_dalle(racine: &Path, annee: i32, dalle: &Dalle, cle: &str) -> Result<Vec<f64>, Erreur> {
+    let dossier = dossier_de_dalle(racine, annee, dalle);
+    if !est_fait(&dossier, cle) {
+        return Err(Erreur::interne(format!(
+            "catalogue : la dalle {} n'est pas finie avec la clé de reprise courante",
+            dossier.display()
+        )));
+    }
+    let octets = fs::read(dossier.join("etat.bin"))
+        .map_err(|e| Erreur::interne(format!("catalogue : état de {} : {e}", dossier.display())))?;
+    if octets.len() != dalle.hauteur * dalle.largeur * 8 {
+        return Err(Erreur::interne(format!("catalogue : état de {} tronqué", dossier.display())));
+    }
+    Ok(valeurs_de(&octets))
+}
+
+/// Le champ d'une fenêtre, lu sur le disque : seules les dalles qui la recouvrent sont lues (au plus neuf), et `champ`
+/// transforme l'état d'une cellule en graines produites. C'est l'échange de bordures : la bande de K cellules vient
+/// des dalles voisines de la même année.
+pub fn champ_de_la_fenetre<F: Fn(f64) -> f64>(
+    racine: &Path,
+    annee: i32,
+    decoupage: &Decoupage,
+    fenetre: &Fenetre,
+    cle: &str,
+    champ: &F,
+) -> Result<Vec<f64>, Erreur> {
+    let mut sortie = vec![0.0_f64; fenetre.hauteur * fenetre.largeur];
+    for voisine in decoupage.dalles() {
+        let ligne_debut = voisine.ligne.max(fenetre.ligne);
+        let ligne_fin = (voisine.ligne + voisine.hauteur).min(fenetre.ligne + fenetre.hauteur);
+        let colonne_debut = voisine.colonne.max(fenetre.colonne);
+        let colonne_fin = (voisine.colonne + voisine.largeur).min(fenetre.colonne + fenetre.largeur);
+        if ligne_debut >= ligne_fin || colonne_debut >= colonne_fin {
+            continue;
+        }
+        let etat = lire_dalle(racine, annee, &voisine, cle)?;
+        for ligne in ligne_debut..ligne_fin {
+            for colonne in colonne_debut..colonne_fin {
+                let valeur = etat[(ligne - voisine.ligne) * voisine.largeur + (colonne - voisine.colonne)];
+                sortie[(ligne - fenetre.ligne) * fenetre.largeur + (colonne - fenetre.colonne)] = champ(valeur);
+            }
+        }
+    }
+    Ok(sortie)
+}
+
+/// Une année d'un calcul itératif hors mémoire : de l'état de l'année `annee` (sur disque) à celui de `annee + 1`.
+///
+/// 1. Par dalle : champ de la fenêtre lu sur disque (bande des voisines comprise), convolution ; les arrivées du cœur
+///    sont écrites dans `arrivees.bin` de la dalle de `annee + 1` (sans marqueur) ; le maximum de la dalle est gardé.
+/// 2. Maximum de la grille = maximum des maxima ; règle |Q| ; puis état de `annee + 1` = `mise_a_jour(état, arrivée)`,
+///    écrit dalle par dalle avec son marqueur `.done`.
+///
+/// Les dalles de `annee + 1` déjà finies avec la clé sont sautées (reprise). L'état de `annee − 1` est supprimé quand
+/// `annee + 1` est complète. Seules une dalle et ses voisines sont en mémoire à la fois.
+#[allow(clippy::too_many_arguments)]
+pub fn avancer_une_annee<F, G>(
+    racine: &Path,
+    annee: i32,
+    decoupage: &Decoupage,
+    noyau: &Noyau,
+    seuil_relatif: f64,
+    cle: &str,
+    champ: &F,
+    mise_a_jour: &G,
+) -> Result<(), Erreur>
+where
+    F: Fn(f64) -> f64,
+    G: Fn(f64, f64) -> f64,
+{
+    let dalles = decoupage.dalles();
+    let suivantes: Vec<std::path::PathBuf> = dalles.iter().map(|d| dossier_de_dalle(racine, annee + 1, d)).collect();
+    let precedente = racine.join((annee - 1).to_string());
+    if suivantes.iter().all(|d| est_fait(d, cle)) {
+        supprimer_annee_precedente(&precedente, &suivantes, cle)?;
+        return Ok(());
+    }
+    // Passe 1 : arrivées de chaque cœur, et maximum de la dalle.
+    let mut maxima = Vec::with_capacity(dalles.len());
+    let mut plans: Vec<(usize, usize, PlanDispersion, crate::dispersion::SpectreNoyau)> = Vec::new();
+    for dalle in &dalles {
+        let fenetre = decoupage.fenetre(dalle);
+        let valeurs = champ_de_la_fenetre(racine, annee, decoupage, &fenetre, cle, champ)?;
+        let position = match plans
+            .iter()
+            .position(|(l, h, _, _)| *l == fenetre.largeur && *h == fenetre.hauteur)
+        {
+            Some(position) => position,
+            None => {
+                let plan = PlanDispersion::nouveau(fenetre.largeur, fenetre.hauteur, decoupage.demi_largeur)?;
+                let spectre = plan.spectre(noyau)?;
+                plans.push((fenetre.largeur, fenetre.hauteur, plan, spectre));
+                plans.len() - 1
+            }
+        };
+        let (_, _, plan, spectre) = &plans[position];
+        let recu = plan.convoluer(&valeurs, spectre)?;
+        let mut coeur = Vec::with_capacity(dalle.hauteur * dalle.largeur);
+        let mut maximum: f64 = 0.0;
+        for ligne in dalle.ligne..dalle.ligne + dalle.hauteur {
+            for colonne in dalle.colonne..dalle.colonne + dalle.largeur {
+                let v = recu[(ligne - fenetre.ligne) * fenetre.largeur + (colonne - fenetre.colonne)];
+                maximum = maximum.max(v.abs());
+                coeur.push(v);
+            }
+        }
+        let dossier = dossier_de_dalle(racine, annee + 1, dalle);
+        fs::create_dir_all(&dossier).map_err(|e| Erreur::interne(format!("catalogue : {} : {e}", dossier.display())))?;
+        fs::write(dossier.join("arrivees.bin"), octets_de(&coeur))
+            .map_err(|e| Erreur::interne(format!("catalogue : arrivées de {} : {e}", dossier.display())))?;
+        maxima.push(maximum);
+    }
+    let seuil = seuil_relatif * maximum_absolu(&maxima);
+    // Passe 2 : règle |Q| au maximum de la grille, puis nouvel état de chaque dalle.
+    for dalle in &dalles {
+        let dossier = dossier_de_dalle(racine, annee + 1, dalle);
+        let etat = lire_dalle(racine, annee, dalle, cle)?;
+        let octets = fs::read(dossier.join("arrivees.bin"))
+            .map_err(|e| Erreur::interne(format!("catalogue : arrivées de {} : {e}", dossier.display())))?;
+        let mut nouveau = Vec::with_capacity(etat.len());
+        for (e, arrivee) in etat.iter().zip(valeurs_de(&octets)) {
+            let arrivee = if arrivee != 0.0 && arrivee.abs() < seuil { 0.0 } else { arrivee };
+            nouveau.push(mise_a_jour(*e, arrivee));
+        }
+        ecrire_dalle(racine, annee + 1, dalle, &nouveau, cle)?;
+        let _ = fs::remove_file(dossier.join("arrivees.bin"));
+    }
+    supprimer_annee_precedente(&precedente, &suivantes, cle)?;
+    Ok(())
+}

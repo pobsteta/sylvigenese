@@ -262,3 +262,103 @@ fn l_annee_precedente_n_est_supprimee_que_si_l_annee_suivante_est_complete() {
     assert!(!t_moins_1.exists());
     let _ = std::fs::remove_dir_all(&racine);
 }
+
+// ------------------------------------------------------------------ l'ordonnanceur hors mémoire (état des dalles sur disque)
+
+use simulate::catalogue::{avancer_une_annee, ecrire_dalle, lire_dalle};
+
+/// Écrit l'état d'un seul tenant en dalles sur disque pour l'année `annee`.
+fn ecrire_etat(racine: &std::path::Path, annee: i32, decoupage: &Decoupage, etat: &[f64], cle: &str) {
+    for dalle in decoupage.dalles() {
+        let mut valeurs = Vec::new();
+        for ligne in dalle.ligne..dalle.ligne + dalle.hauteur {
+            for colonne in dalle.colonne..dalle.colonne + dalle.largeur {
+                valeurs.push(etat[ligne * LARGEUR + colonne]);
+            }
+        }
+        ecrire_dalle(racine, annee, &dalle, &valeurs, cle).unwrap();
+    }
+}
+
+/// Relit l'état d'une année, dalle par dalle, en un seul tenant.
+fn lire_etat(racine: &std::path::Path, annee: i32, decoupage: &Decoupage, cle: &str) -> Vec<f64> {
+    let mut etat = vec![0.0; LARGEUR * HAUTEUR];
+    for dalle in decoupage.dalles() {
+        let valeurs = lire_dalle(racine, annee, &dalle, cle).unwrap();
+        for ligne in 0..dalle.hauteur {
+            for colonne in 0..dalle.largeur {
+                etat[(dalle.ligne + ligne) * LARGEUR + dalle.colonne + colonne] = valeurs[ligne * dalle.largeur + colonne];
+            }
+        }
+    }
+    etat
+}
+
+#[test]
+fn cinq_annees_hors_memoire_redonnent_le_calcul_d_un_seul_tenant_et_ne_gardent_que_deux_annees() {
+    let noyau = noyau();
+    let plan = PlanDispersion::nouveau(LARGEUR, HAUTEUR, K).unwrap();
+    let spectre = plan.spectre(&noyau).unwrap();
+    let reference = dynamique(|champ| {
+        let recu = plan.convoluer(champ, &spectre).unwrap();
+        let maximum = recu.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+        (recu, maximum)
+    });
+    let maximum = reference.etat.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+    let champ = |x: f64| x.min(4.0);
+    let mise_a_jour = |x: f64, a: f64| x * 0.9 + a;
+    for cote in [16, 24] {
+        let decoupage = Decoupage::nouveau(LARGEUR, HAUTEUR, cote, K).unwrap();
+        let racine = dossier_temporaire(&format!("hors-memoire-{cote}"));
+        let cle = cle_de_reprise("p", "v", "e", cote);
+        ecrire_etat(&racine, 2022, &decoupage, &etat_initial(), &cle);
+        for annee in 2022..2022 + ANNEES as i32 {
+            avancer_une_annee(&racine, annee, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+        }
+        let fin = 2022 + ANNEES as i32;
+        let etat = lire_etat(&racine, fin, &decoupage, &cle);
+        let ecart = etat
+            .iter()
+            .zip(reference.etat.iter())
+            .fold(0.0_f64, |m, (a, b)| m.max((a - b).abs()));
+        assert!(ecart <= TOLERANCE_FFT * maximum, "côté {cote} : écart {ecart:e}");
+        // Deux années à la fois : t − 1 est supprimée quand t + 1 est complète ; ne restent que les deux dernières.
+        let mut restantes: Vec<String> = std::fs::read_dir(&racine)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
+        restantes.sort();
+        assert_eq!(restantes, vec![(fin - 1).to_string(), fin.to_string()], "côté {cote}");
+        let _ = std::fs::remove_dir_all(&racine);
+    }
+}
+
+#[test]
+fn une_reprise_apres_coupure_donne_le_meme_etat_et_une_autre_cle_est_refusee() {
+    let noyau = noyau();
+    let decoupage = Decoupage::nouveau(LARGEUR, HAUTEUR, 16, K).unwrap();
+    let champ = |x: f64| x.min(4.0);
+    let mise_a_jour = |x: f64, a: f64| x * 0.9 + a;
+    let cle = cle_de_reprise("p", "v", "e", 16);
+    // Calcul continu de 3 ans.
+    let continu = dossier_temporaire("reprise-continu");
+    ecrire_etat(&continu, 2022, &decoupage, &etat_initial(), &cle);
+    for annee in 2022..2025 {
+        avancer_une_annee(&continu, annee, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    }
+    // Calcul coupé : 1 an, puis une dalle de l'année suivante perdue (coupure en cours d'écriture), puis reprise.
+    let coupe = dossier_temporaire("reprise-coupe");
+    ecrire_etat(&coupe, 2022, &decoupage, &etat_initial(), &cle);
+    avancer_une_annee(&coupe, 2022, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    avancer_une_annee(&coupe, 2023, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    let perdue = simulate::catalogue::dossier_de_dalle(&coupe, 2024, &decoupage.dalles()[1]);
+    std::fs::remove_file(perdue.join(".done")).unwrap();
+    avancer_une_annee(&coupe, 2023, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    avancer_une_annee(&coupe, 2024, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    assert_eq!(lire_etat(&coupe, 2025, &decoupage, &cle), lire_etat(&continu, 2025, &decoupage, &cle));
+    // Une autre clé (paramètres changés) : l'état n'est pas relu.
+    let autre = cle_de_reprise("p changé", "v", "e", 16);
+    assert!(lire_dalle(&coupe, 2025, &decoupage.dalles()[0], &autre).is_err());
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
