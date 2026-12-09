@@ -1,6 +1,6 @@
 ## Bandeau d'écran (plan T6, T8, §6 ; ADR 0007 choix 9 ; spec §10) : « provisoire » dès que le bloc l'est, « semis non
 ## simulés » quand le recrutement n'est pas par cohortes (seedlings_simulated faux), modèles génériques comptés et dits,
-## stade de l'arbre dit, sol à 25 m dit.
+## stade de l'arbre dit, sol à la maille du bloc dit, sans maille par défaut.
 extends "res://tests/support.gd"
 
 const S := "res://scripts/banner.gd"
@@ -43,9 +43,19 @@ func test_le_modele_generique_est_compte_et_dit() -> void:
 	assert_true(t.contains("1"), "le nombre d'arbres génériques (1) est donné")
 
 
-func test_le_stade_est_celui_de_l_arbre_et_le_sol_est_a_25_m() -> void:
+func test_le_stade_est_celui_de_l_arbre_et_le_sol_dit_sa_maille() -> void:
 	var b := read_json(zone_path() + "/massif/2022/t_700000_6500000.json")
 	var idx := read_json(zone_path() + "/massif/index.json")
 	var t := _textes(b, idx)
 	assert_string_contains(t, "stade de l'arbre")
-	assert_string_contains(t, "25 m")
+	assert_string_contains(t, "grille de %d m" % int(b["ground"]["resolution_m"]))
+
+
+func test_un_bloc_sans_resolution_ne_recoit_pas_une_maille_par_defaut() -> void:
+	var b := read_json(zone_path() + "/massif/2022/t_700000_6500000.json")
+	var idx := read_json(zone_path() + "/massif/index.json")
+	b["ground"].erase("resolution_m")
+	var t := _textes(b, idx)
+	assert_string_contains(t, "maille inconnue")
+	assert_false(t.contains("grille de 25 m"), "aucun 25 m inventé")
+	assert_false(t.contains("grille de 20 m"), "aucun 20 m inventé")

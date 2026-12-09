@@ -55,6 +55,13 @@ sylvostation), et `config.yml` la fixe (`grid.resolution_m: 20`).
 - **Reprise.** Couchey et Marsannay se recalculent de `prepare` à `assets` (plan §5.1) ; les résultats à
   25 m sont gardés pour comparaison.
 
+## Règle du masque forestier (étape 6)
+
+Une cellule de 20 m est forestière si la forêt en couvre **au moins la moitié** (`min_share` = 0,5),
+comme dans sylvostation, et non plus si son centre tombe dans un polygone forestier. Le code est
+`forest_by_share()` (`R/commun.R`), utilisé par `prepare_grid` et par l'assembleur de zone. Le rapport
+de `prepare_grid` dit la règle et compte les cellules que la règle du centre aurait jugées autrement.
+
 ## Réversibilité
 
 Le pas est un paramètre de `config.yml` lu partout (c'est l'objet du plan) : revenir à 25 m est un

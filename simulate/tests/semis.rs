@@ -1107,3 +1107,18 @@ fn en_ifn_direct_meme_avec_du_pin_sylvestre_aucune_ligne_de_gaudio() {
     assert!(sortes.iter().any(|k| k == "semis_non_simules"), "run ifn_direct : {sortes:?}");
     assert!(!sortes.iter().any(|k| k == "limite_survie_semis_gaudio"), "{sortes:?}");
 }
+
+// --- Grille de 20 m (ADR 0009) ---
+
+#[test]
+fn a_20_m_le_k_est_juge_en_metres_et_ceil_1_25_k25_est_admis() {
+    // a = 30 m, b = 1 : d99 = 199,2 m. À 25 m il fallait K = 8 ; à 20 m, ⌈1,25 × 8⌉ = 10 (200 m).
+    let erreur = dispersion::verifier_portee("62", 30.0, 1.0, 20.0, 9).unwrap_err();
+    assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
+    for mot in ["d99 = 199.2 m", "kernel_truncation_cells = 9", "au moins 10 cellules", "de 20 m"] {
+        assert!(erreur.message.contains(mot), "« {mot} » absent de : {}", erreur.message);
+    }
+    dispersion::verifier_portee("62", 30.0, 1.0, 20.0, 10).unwrap();
+    // K × 20 < d99 est refusé même quand K × 25 l'aurait été.
+    assert!(dispersion::verifier_portee("62", 30.0, 1.0, 20.0, 8).is_err());
+}
