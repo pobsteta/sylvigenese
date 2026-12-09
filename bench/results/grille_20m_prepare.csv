@@ -1,3 +1,4 @@
 zone,etape,grille_m,cellules,duree_s,rss_max_ko,cellules_forestieres_sans_plafond,cellules_jugees_autrement_par_la_moitie,note
 couchey,prepare,20,88084,955.8,6360136,30841,132,"h_pot.tif d'entree = ancien raster de 26,6 m a couverture partielle (19825 sans plafond a 25 m) ; a refaire en 20 m (mission h_pot de Couchey proposee a Pascal)"
 marsannay,prepare,20,55722,1030.4,5838972,272,214,"h_pot.tif d'entree = raster de 25 m (201x178, origine 845975) reechantillonne, non le h_pot de 20 m de sylvostation ; 272 cellules eparses (5 au bord)"
+marsannay_h_pot_20m,prepare,20,55722,1206.8,5836304,0,214,"h_pot.tif d entree = bande h_pot de variables.tif de marsannay-typopeuplement-2026-12-08-20m.zip (mission 209, typopeuplement n. 17) : maille 20 m vers 20 m, 28554 cellules sans valeur, toutes hors foret ; 0 cellule de foret sans plafond (272 avec le h_pot de 25 m)"
