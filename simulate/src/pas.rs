@@ -1292,6 +1292,8 @@ pub struct Regeneration {
     pub noyaux: Vec<Noyau>,
     pub plan: PlanDispersion,
     pub seuil_zero: f64,
+    /// Découpage en dalles de la convolution des graines (catalogue, étape 7) ; `None` : un seul tenant.
+    pub decoupage: Option<crate::catalogue::Decoupage>,
 }
 
 impl Regeneration {
@@ -1337,7 +1339,40 @@ impl Regeneration {
             noyaux,
             plan,
             seuil_zero: reglages.seuil_zero,
+            decoupage: None,
         })
+    }
+
+    /// Passe la convolution des graines au calcul par dalles de côté `cote` (bande d'échange de K cellules). Code 2 si le
+    /// côté est nul. Les arrivées ne changent qu'aux arrondis de la FFT près (tolérance de `catalogue::TOLERANCE_FFT`).
+    pub fn par_dalles(mut self, cote: usize) -> Result<Regeneration, Erreur> {
+        self.decoupage = Some(crate::catalogue::Decoupage::nouveau(
+            self.plan.largeur,
+            self.plan.hauteur,
+            cote,
+            self.plan.demi_largeur,
+        )?);
+        Ok(self)
+    }
+
+    /// Les graines arrivées sur chaque cellule : convolution du champ de l'essence candidate `rang_candidat`, puis règle
+    /// |Q|. D'un seul tenant, ou dalle par dalle avec le maximum de toute la grille. Rend aussi le nombre de valeurs mises
+    /// à zéro (diagnostic : il compte le bruit de FFT, il dépend donc du découpage).
+    pub fn arrivees(&self, champ: &[f64], rang_candidat: usize, quoi: &str) -> Result<(Vec<f64>, u64), Erreur> {
+        match &self.decoupage {
+            None => {
+                let mut arrivees = self.plan.convoluer(champ, &self.spectres[rang_candidat])?;
+                let mises = dispersion::mettre_a_zero(&mut arrivees, self.seuil_zero, quoi)?;
+                Ok((arrivees, mises))
+            }
+            Some(decoupage) => {
+                let (mut arrivees, maxima) =
+                    crate::catalogue::convoluer_par_dalles(champ, decoupage, &self.noyaux[rang_candidat])?;
+                let maximum = crate::catalogue::maximum_absolu(&maxima);
+                let mises = dispersion::mettre_a_zero_au_maximum(&mut arrivees, self.seuil_zero, maximum, quoi)?;
+                Ok((arrivees, mises))
+            }
+        }
     }
 
     /// (termes provisoires, essences) : une essence compte pour un jeu, provisoire si l'un de ses
@@ -1685,12 +1720,10 @@ pub fn pas_annuel_cohortes(
             }
         }
         if a_disperser {
-            arrivees = regeneration
-                .plan
-                .convoluer(&graines, &regeneration.spectres[rang_candidat])?;
             let quoi = format!("graines de l'essence {}, année {annee}", modele.espece);
-            debut.comptes.valeurs_mises_a_zero +=
-                dispersion::mettre_a_zero(&mut arrivees, regeneration.seuil_zero, &quoi)?;
+            let (recues, mises) = regeneration.arrivees(&graines, rang_candidat, &quoi)?;
+            arrivees = recues;
+            debut.comptes.valeurs_mises_a_zero += mises;
         }
 
         // 5b. Installation, survie, croissance ; 5c. passage.

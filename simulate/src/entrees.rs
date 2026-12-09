@@ -1114,6 +1114,8 @@ pub struct Entrees {
     /// Niveau SER : réglages, cellules forestières et essences de `cohorts_init` (`None` au massif,
     /// où `arbres` porte l'état ; au niveau SER, `arbres` est vide).
     pub ser: Option<EntreesSer>,
+    /// Côté des dalles de la convolution des graines (`simulate.regeneration.tiling_cells`) ; `None` : un seul tenant.
+    pub tuiles_cote: Option<usize>,
 }
 
 impl Entrees {
@@ -1179,6 +1181,12 @@ impl Entrees {
 
         let referentiel = Referentiel::lire(chemin_especes)?;
         let parametres = lire_parametres(&dossier_zone.join("params"))?;
+        let tuiles_cote = config
+            .simulate
+            .as_ref()
+            .and_then(|reglages| reglages.regeneration.as_ref())
+            .and_then(|bloc| bloc.tiling_cells)
+            .map(|cote| cote as usize);
         let regeneration = match recrutement {
             ModeRecrutement::IfnDirect => Vec::new(),
             ModeRecrutement::Cohortes(_) => {
@@ -1226,6 +1234,7 @@ impl Entrees {
             recrutement,
             regeneration,
             ser,
+            tuiles_cote,
         })
     }
 }

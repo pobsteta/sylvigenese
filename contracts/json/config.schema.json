@@ -187,6 +187,11 @@
               "type": "number",
               "exclusiveMinimum": 0,
               "exclusiveMaximum": 1
+            },
+            "tiling_cells": {
+              "description": "optionnel (étape 7, ADR 0006 avenant du 09/12/2026) : côté, en cellules, des dalles de la convolution des graines ; absent, la convolution se fait d'un seul tenant. Réglage de calcul : il ne change les résultats qu'aux arrondis de la FFT près (1e-11 du maximum) ; les valeurs de la règle |Q| mises à zéro sont comptées au maximum de toute la grille.",
+              "type": "integer",
+              "minimum": 1
             }
           }
         },

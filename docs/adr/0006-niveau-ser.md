@@ -237,3 +237,17 @@ ADR 0006 de nemetonplateforme (calcul par catalogue de dalles).
   avec un message clair.
 - **Limite mémoire des sessions.** Les essais de cette étape sont faits sous une limite de mémoire de session (14 Go) ;
   tout besoin supérieur sera dit ici et dans la PR, non contourné.
+
+### Complément du 09/12/2026 : ce que le calcul par dalles garantit à l'octet, et ce qu'il ne garantit pas (étape 7b)
+
+- **Exception à « entiers à l'octet près » : `valeurs_mises_a_zero` n'est pas invariant.** Ce compte de `run.json` compte le bruit
+  de la FFT (±1e-17) dans les cellules où la valeur exacte est nulle ; ce bruit change avec la taille du tableau de la FFT, donc
+  avec le découpage (92 contre 90 dans l'essai de `simulate/tests/catalogue.rs`). Ce qui est invariant, et prouvé : le **motif**
+  des zéros de la règle |Q|, l'occupation et l'état entier ; les réels, à 1e-11 du maximum. `valeurs_mises_a_zero` est donc un
+  diagnostic, exclu de la preuve d'invariance.
+- **Le maximum de |Q| est celui de toute la grille.** `mettre_a_zero` met à zéro les valeurs sous `seuil × max|Q|` : avec un
+  maximum propre à chaque dalle, le seuil serait différent. Le maximum de la grille (maximum des maxima des dalles, qui ne dépend
+  pas de l'ordre) doit être connu avant de mettre à zéro, donc **une passe de convolution de plus par année et par essence
+  candidate** (ou les champs reçus gardés sur disque entre les deux passes). À C20, c'est le prix de la reproductibilité.
+- **Limite mémoire des sessions de travail** : les essais de cette étape tournent sous 14 Go ; aucun test n'en a eu besoin de plus.
+  Un test ou un calcul qui en demanderait davantage serait dit ici et dans la PR, non contourné.

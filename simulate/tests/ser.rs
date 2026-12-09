@@ -636,3 +636,50 @@ fn au_niveau_ser_le_pin_sylvestre_donne_une_ligne_de_gaudio_a_t0_et_sans_pin_auc
         std::fs::remove_dir_all(&dossier).unwrap();
     }
 }
+
+/// Étape 7 (mission 210) : la convolution des graines par dalles (`simulate.regeneration.tiling_cells`) donne les mêmes
+/// cohortes et les mêmes cellules qu'un seul tenant : entiers et noms identiques, réels à l'arrondi de la FFT près
+/// (tiges en f32 : 1e-6 relatif ; semis : 1e-9 du maximum). Dalles de 3 et de 5 sur une grille de 8 × 6 (K = 3), 5 ans.
+#[test]
+fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
+    let mut sorties = Vec::new();
+    for cote in [None, Some(3_usize), Some(5)] {
+        let dossier = dossier_neuf(&format!("ser-dalles-{}", cote.unwrap_or(0)));
+        std::fs::create_dir_all(&dossier).unwrap();
+        let mut entrees = zone_ser(5, 1, &dossier);
+        entrees.tuiles_cote = cote;
+        let sim = dossier.join("sim");
+        simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+        let mut annees = Vec::new();
+        for annee in T0..=T0 + 5 {
+            let coh = lire_parquet(&sim.join("cohorts").join(format!("year={annee}")).join("part-00000.parquet"));
+            let cel = lire_parquet(&sim.join("cells").join(format!("year={annee}")).join("part-00000.parquet"));
+            annees.push((
+                entiers(&coh, "cell_id"),
+                chaines(&coh, "species"),
+                entiers(&coh, "d_class"),
+                tiges_f32(&coh),
+                entiers(&cel, "cell_id"),
+                nombres(&cel, "seedlings_ha"),
+            ));
+        }
+        let _ = std::fs::remove_dir_all(&dossier);
+        sorties.push(annees);
+    }
+    let reference = &sorties[0];
+    for (rang, autre) in sorties.iter().enumerate().skip(1) {
+        for (a, b) in reference.iter().zip(autre.iter()) {
+            assert_eq!((&a.0, &a.1, &a.2), (&b.0, &b.1, &b.2), "essai {rang} : cellules, essences, classes");
+            assert_eq!(a.4, b.4, "essai {rang} : cellules de sim/cells");
+            for (x, y) in a.3.iter().zip(b.3.iter()) {
+                assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "essai {rang} : tiges {x} contre {y}");
+            }
+            let maximum = a.5.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+            assert!(maximum > 0.0, "épreuve sans semis");
+            for (x, y) in a.5.iter().zip(b.5.iter()) {
+                let (x, y) = (x.unwrap(), y.unwrap());
+                assert!((x - y).abs() <= 1e-9 * maximum, "essai {rang} : semis {x} contre {y}");
+            }
+        }
+    }
+}

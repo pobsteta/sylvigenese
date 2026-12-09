@@ -72,6 +72,8 @@ pub struct ReglagesSer {
 pub struct BlocRegeneration {
     pub kernel_truncation_cells: Option<u32>,
     pub zero_threshold: Option<f64>,
+    /// Côté, en cellules, des dalles de la convolution des graines (catalogue, étape 7) ; absent : un seul tenant.
+    pub tiling_cells: Option<u32>,
 }
 
 /// Le mode de recrutement (décision de Pascal Q4 du 26/11/2026).

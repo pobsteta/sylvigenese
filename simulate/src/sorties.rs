@@ -525,13 +525,19 @@ pub fn simuler_et_ecrire(
     let modeles = preparer_modeles(entrees)?;
     let regeneration = match &entrees.recrutement {
         ModeRecrutement::IfnDirect => None,
-        ModeRecrutement::Cohortes(reglages) => Some(Regeneration::preparer(
-            &modeles,
-            &entrees.regeneration,
-            &entrees.referentiel,
-            reglages,
-            &cellules.geometrie,
-        )?),
+        ModeRecrutement::Cohortes(reglages) => {
+            let regeneration = Regeneration::preparer(
+                &modeles,
+                &entrees.regeneration,
+                &entrees.referentiel,
+                reglages,
+                &cellules.geometrie,
+            )?;
+            Some(match entrees.tuiles_cote {
+                Some(cote) => regeneration.par_dalles(cote)?,
+                None => regeneration,
+            })
+        }
     };
 
     // Avant toute écriture : la mémoire.

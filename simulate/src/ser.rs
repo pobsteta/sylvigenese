@@ -399,13 +399,16 @@ impl<'a> Moteur<'a> {
         )?;
         let classes = Classes::nouvelles(donnees.reglages.largeur_classe_cm, donnees.reglages.classes);
         let modeles = preparer_modeles_ser(entrees, &donnees.essences)?;
-        let regeneration = Regeneration::preparer(
+        let mut regeneration = Regeneration::preparer(
             &modeles,
             &entrees.regeneration,
             &entrees.referentiel,
             &reglages_regeneration,
             &geometrie,
         )?;
+        if let Some(cote) = entrees.tuiles_cote {
+            regeneration = regeneration.par_dalles(cote)?;
+        }
         let k = classes.nombre();
         let mut houppiers_m2 = Vec::with_capacity(modeles.essences.len() * k);
         for modele in &modeles.essences {
@@ -1092,14 +1095,10 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
             }
         }
         let arrivees = if a_disperser {
-            let mut arrivees = moteur
-                .regeneration
-                .plan
-                .convoluer(&champ, &moteur.regeneration.spectres[rang_candidat])?;
-            drop(champ);
             let quoi = format!("graines de l'essence {}, année {annee}", modele.espece);
-            bilan.comptes.valeurs_mises_a_zero +=
-                dispersion::mettre_a_zero(&mut arrivees, moteur.regeneration.seuil_zero, &quoi)?;
+            let (arrivees, mises) = moteur.regeneration.arrivees(&champ, rang_candidat, &quoi)?;
+            drop(champ);
+            bilan.comptes.valeurs_mises_a_zero += mises;
             Some(arrivees)
         } else {
             drop(champ);
