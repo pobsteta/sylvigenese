@@ -43,8 +43,8 @@ func test_un_bloc_se_lit_avec_ses_arbres_son_sol_et_ses_cellules() -> void:
 	var r: Dictionary = Z.read_block(zone_path() + BLOC)
 	assert_true(r.get("ok", false), str(r))
 	assert_eq(r["data"]["trees"].size(), 4)
-	assert_eq(r["data"]["cells"].size(), 400)
-	assert_eq(r["data"]["ground"]["z"].size(), 400)
+	assert_eq(r["data"]["cells"].size(), 625)
+	assert_eq(r["data"]["ground"]["z"].size(), 625)
 
 
 func test_une_cle_manquante_est_une_erreur_qui_la_nomme() -> void:

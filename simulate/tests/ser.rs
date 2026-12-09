@@ -170,7 +170,7 @@ fn les_annees_ecrites_sont_t0_le_pas_et_la_derniere() {
 
 #[test]
 fn le_bloc_ser_de_config_yml_est_exige_au_niveau_ser_sans_valeur_par_defaut() {
-    let base = "schema_version: 1\nzone: z\ncrs: \"EPSG:2154\"\ngrid:\n  resolution_m: 25\nmanagement: aucune\n\
+    let base = "schema_version: 1\nzone: z\ncrs: \"EPSG:2154\"\ngrid:\n  resolution_m: 20\nmanagement: aucune\n\
                 simulate:\n  level: ser\n  seed: 1\n  t0: 2022\n  years: 3\n";
     let sans = simulate::config::depuis_texte(base).unwrap();
     let erreur = sans.reglages_ser().unwrap_err();
@@ -196,8 +196,8 @@ fn masque(largeur: usize, hauteur: usize, valeurs: Vec<f32>) -> Raster {
         hauteur,
         origine_x: X0,
         origine_y: Y0,
-        pixel_x: 25.0,
-        pixel_y: 25.0,
+        pixel_x: 20.0,
+        pixel_y: 20.0,
         nodata: 65535.0,
         bandes: vec![valeurs],
     }
@@ -399,7 +399,7 @@ fn zone_ser_avec_pin(years: u32, pas_ecriture: u32, dossier: &Path, pin: bool) -
     entrees.reglages.niveau = NiveauSimulation::Ser;
     entrees.arbres = simulate::etat::EtatArbres::vide();
     entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
-        demi_largeur_noyau: 2,
+        demi_largeur_noyau: 3,
         seuil_zero: 1e-9,
     });
     entrees.regeneration = lignes_regeneration();
@@ -570,7 +570,7 @@ fn le_niveau_ser_refuse_un_k_qui_ne_couvre_pas_d99_avant_toute_ecriture() {
     }
     let erreur = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &dossier.join("sim")).unwrap_err();
     assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
-    for mot in ["03", "d99 = 199.2 m", "kernel_truncation_cells = 2"] {
+    for mot in ["03", "d99 = 199.2 m", "kernel_truncation_cells = 3"] {
         assert!(erreur.message.contains(mot), "« {mot} » absent de : {}", erreur.message);
     }
     assert!(!dossier.join("sim").exists(), "rien n'est écrit");
