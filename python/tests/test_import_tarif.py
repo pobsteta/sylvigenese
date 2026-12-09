@@ -605,3 +605,21 @@ def test_motif_vide_refuse_par_import_tarif_lui_meme(borrow_setup, capsys):
     config["import_tarif"] = {"borrow": {"54": {"from": "61", "reason": " "}}}
     with pytest.raises(ModuleError, match="sans reason"):
         import_tarif.read_borrow(config, {"54": "x", "61": "y"})
+
+
+def test_pin_noir_54_emprunte_au_pin_sylvestre_52_comme_a_marsannay(borrow_setup, capsys):
+    """Mission 214 : la déclaration de data/marsannay/config.yml (54 <- 52) donne à l'essence 54 ses coefficients
+    d'étage B (a, b, sans c : 52 n'a que le modèle de l'IFN), source dite, provisoires, une ligne de rapport."""
+    _declare(borrow_setup, {"54": {"from": "52", "reason": "décision de Pascal du 30/11/2026 (Couchey), "
+                                                              "étendue à Marsannay le 09/12/2026 (mission 214)"}})
+    assert import_tarif.main(["--config", str(borrow_setup["config"])]) == 0
+    err = capsys.readouterr().err
+    rows = pq.read_table(borrow_setup["output"]).to_pylist()
+    etage_b = {r["term"]: r["value"] for r in rows if r["species"] == "54" and r["model"] == "etage_b"}
+    assert etage_b == {r["term"]: r["value"] for r in rows if r["species"] == "52" and r["model"] == "etage_b"}
+    assert etage_b == {"a": 0.49, "b": 1.01}
+    sources = {r["source"] for r in rows if r["species"] == "54"}
+    assert sources and all(s.startswith("emprunté à 52 (Pinus sylvestris), décision de Pascal du 30/11/2026")
+                           for s in sources)
+    assert all(r["provisoire"] for r in rows if r["species"] == "54")
+    assert "54 : coefficients empruntés à 52 (Pinus sylvestris) pour allométrie" in err
