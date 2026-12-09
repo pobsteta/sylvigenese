@@ -58,29 +58,31 @@ def test_le_recalcul_discrimine_les_variables_du_modele(grid, params, init):
 
 
 def test_le_statut_de_t0_plus_1_recalcule_avec_ma_fonction_u(chaine, grid, params, init, arbres):
-    """Meurt si u(seed, année, numéro d'arbre, essence, MORT) < p, p = 1 − exp(−exp(η)) (plan M3a §4 et « Aléa »).
+    """Meurt si u(seed, année, identité de position de l'arbre, essence, MORT) < p, p = 1 − exp(−exp(η)) (plan M3a §4 et « Aléa »).
     Ici la fonction u est celle du plan (SplitMix64 chaîné), écrite dans helpers_m3 ; aucune lecture du moteur."""
     p = H.predict_step(grid, params, init)
     a1 = arbres.where(arbres["year"] == T0 + 1).align(init["tree_id"])
     obs_mort = a1["status"] == "dead"
     sp = init["species"]
 
-    def attendu(annee, base, big):
-        return np.array([H.u_chained(SEED, annee, base + i, H.pack_species(sp[i], big), H.SORTES["MORT"]) < p["p_mort"][i]
+    identites = H.identites_initiales(grid, init)
+
+    def attendu(annee, big):
+        return np.array([H.u_chained(SEED, annee, identites[i], H.pack_species(sp[i], big), H.SORTES["MORT"]) < p["p_mort"][i]
                          for i in range(len(sp))])
 
-    exp = attendu(T0 + 1, 0, True)
+    exp = attendu(T0 + 1, True)
     jug = p["ok"]
     faux = int((exp != obs_mort)[jug].sum())
     if faux:
         autres = {}
         for annee in (T0, T0 + 1):
-            for base in (0, 1):
-                for big in (True, False):
-                    autres[f"année={annee}, numéro depuis {base}, essence {'gros' if big else 'petit'}-boutiste"] = \
-                        int((attendu(annee, base, big) != obs_mort)[jug].sum())
+            for big in (True, False):
+                autres[f"année={annee}, essence {'gros' if big else 'petit'}-boutiste"] = \
+                    int((attendu(annee, big) != obs_mort)[jug].sum())
         pytest.fail(f"statut en t0+1 : {faux} arbres sur {int(jug.sum())} ne concordent pas avec la convention déclarée "
-                    f"(année simulée, numéro 0.., essence en gros-boutiste) ; autres conventions, écarts : {autres}")
+                    f"(année simulée, identité de position (cellule, année 0, rang), essence en gros-boutiste) ; "
+                    f"autres conventions, écarts : {autres}")
     assert obs_mort.sum() > 100 and exp[jug].sum() > 100, "test non discriminant : trop peu de morts"
 
 
