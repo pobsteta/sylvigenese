@@ -1272,3 +1272,18 @@ fn la_cellule_de_20_m_fait_0_04_ha_et_le_disque_de_15_m_tient_dans_les_3_x_3() {
     // Sous 15 m, le disque ne tiendrait plus dans les 3 × 3 cellules : refusé.
     assert!(GeometrieGrille::nouvelle(10, 10, 700_000.0, 6_501_000.0, 14.0).is_err());
 }
+
+#[test]
+fn le_diametre_dominant_ne_depend_que_de_la_densite_par_hectare_pas_de_la_maille() {
+    // Même peuplement par hectare : 400 tiges/ha, d130 de 20 à 49 cm par tranches. À 25 m (0,0625 ha) : 25 arbres ;
+    // à 20 m (0,04 ha) : 16 arbres. Les 100 plus gros par hectare donnent le même diamètre dominant.
+    let par_ha = |n: usize, aire: f64| -> Option<f64> {
+        let d: Vec<f64> = (0..n).map(|i| 20.0 + 30.0 * (i as f64) / (n as f64)).collect();
+        hauteur::diametre_dominant(&d, aire)
+    };
+    let a25 = par_ha(25, 0.0625).unwrap();
+    let a20 = par_ha(16, 0.04).unwrap();
+    assert!((a25 - a20).abs() < 1.5, "écart {} cm : seule la discrétisation de 16 contre 25 arbres joue", (a25 - a20).abs());
+    // Un seul arbre dominant (poids 1/aire) : la densité par hectare est celle de la maille.
+    assert_eq!(hauteur::diametre_dominant(&[30.0; 4], 0.04), hauteur::diametre_dominant(&[30.0; 25], 0.25));
+}
