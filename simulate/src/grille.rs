@@ -1,4 +1,4 @@
-//! Grille de simulation à 25 m, définie par `grid.tif` (spec §7 ; ADR 0001).
+//! Grille de simulation à 20 m, définie par `grid.tif` (spec §7 ; ADR 0009, qui remplace l'ADR 0001).
 //!
 //! Étape du BRIEF codée ici : BRIEF §4 (une seule grille de simulation, EPSG:2154) et §6
 //! (placer chaque arbre dans sa cellule).

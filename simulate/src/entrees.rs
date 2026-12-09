@@ -27,7 +27,7 @@
 //!    plus tard, quand les essences candidates sont connues ([`crate::semis::parametres_de`]) ;
 //!    en mode `ifn_direct`, ce fichier n'est pas lu (il peut manquer) ;
 //! 6. `trees_init/*.parquet` : chaque arbre est affecté à sa cellule
-//!    (`ligne = floor((y_max − y) / 25)`, `colonne = floor((x − x_min) / 25)`) ; un arbre hors
+//!    (`ligne = floor((y_max − y) / pas)`, `colonne = floor((x − x_min) / pas)`, où `pas` = `grid.resolution_m` (20 m, ADR 0009)) ; un arbre hors
 //!    grille arrête tout ;
 //! 7. au **niveau SER** (mission 063, ADR 0006), pas de `trees_init` : le bloc `simulate.ser` de
 //!    config.yml, `forest_mask.tif` (les cellules forestières, [`crate::ser::IndexForet`]) et

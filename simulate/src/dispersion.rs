@@ -10,7 +10,7 @@
 //! k(r) ∝ exp(−(r / a)^b), r en mètres **entre centres de cellules**, a = `kernel_scale_m`,
 //! b = `kernel_shape` (b = 1 : exponentielle ; b = 2 : gaussienne). Le noyau est tronqué au
 //! **disque** de rayon K cellules (K = `simulate.regeneration.kernel_truncation_cells`) : une
-//! cellule dont le centre est à plus de K × 25 m du centre de la source ne reçoit rien. Il est
+//! cellule dont le centre est à plus de K × pas (20 m, ADR 0009) du centre de la source ne reçoit rien. Il est
 //! normalisé pour que la somme de ses poids sur le disque soit 1 (à 1e-12 près, testé) : les
 //! graines qui partent d'une source arrivent toutes dans le disque. Aucune valeur n'est écrite
 //! ici : a et b viennent de `params/regeneration.parquet` (sur une zone réelle, déduites des

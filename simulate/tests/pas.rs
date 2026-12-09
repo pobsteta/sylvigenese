@@ -1261,3 +1261,14 @@ fn le_total_de_zone_des_trouees_sans_recrue_est_signale_une_fois_en_derniere_ann
     ajouter_signalements_de_zone(&mut vide, &Comptes::default(), &lancement, 2022, 2122, None);
     assert!(vide.iter().all(|s| s.sorte != SORTE_TOTAL_TROUEES_SANS_RECRUE));
 }
+
+// --- Grille de 20 m (ADR 0009) ---
+
+#[test]
+fn la_cellule_de_20_m_fait_0_04_ha_et_le_disque_de_15_m_tient_dans_les_3_x_3() {
+    let g = GeometrieGrille::nouvelle(10, 10, 700_000.0, 6_501_000.0, 20.0).unwrap();
+    assert!((g.aire_cellule_ha() - 0.04).abs() < 1e-15);
+    assert!(15.0 <= g.pas);
+    // Sous 15 m, le disque ne tiendrait plus dans les 3 × 3 cellules : refusé.
+    assert!(GeometrieGrille::nouvelle(10, 10, 700_000.0, 6_501_000.0, 14.0).is_err());
+}
