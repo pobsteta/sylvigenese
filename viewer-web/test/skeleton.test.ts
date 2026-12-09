@@ -33,7 +33,7 @@ function launch(config: string, validator?: string): number {
 test("lit config.yml du dépôt", () => {
   const config = readConfig(CONFIG);
   assert.equal(config.crs, "EPSG:2154");
-  assert.equal(config.grid.resolution_m, 25);
+  assert.equal(config.grid.resolution_m, 20);
   assert.equal(config.management, "none");
 });
 

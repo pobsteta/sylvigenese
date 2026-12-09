@@ -16,10 +16,10 @@ def chm_blocks(grid):
         a = r.read(1)
         t = r.transform
     out = {}
-    n = int(round(25 / t.a))
+    n = int(round(20 / t.a))
     for (ri, ci) in zip(*np.nonzero(grid.inside_massif())):
-        x0 = grid.cx[ri, ci] - 12.5
-        y1 = grid.cy[ri, ci] + 12.5
+        x0 = grid.cx[ri, ci] - 10.0
+        y1 = grid.cy[ri, ci] + 10.0
         c0 = int(round((x0 - t.c) / t.a))
         r0 = int(round((t.f - y1) / -t.e))
         out[(ri, ci)] = a[r0:r0 + n, c0:c0 + n].ravel()
@@ -37,7 +37,7 @@ def test_h0_est_le_percentile_95_du_mnh_de_la_cellule(grid, chm_blocks):
         v = h0[ri, ci]
         assert np.isfinite(v) and v != nodata, f"h0 invalide en ({ri},{ci}) : valeur par défaut interdite"
         ecarts.append(abs(float(v) - float(np.percentile(px, 95))))
-    assert len(ecarts) >= 1500
+    assert len(ecarts) >= 2300
     assert max(ecarts) <= TOL_M, f"écart maximal au P95 du MNH : {max(ecarts):.3f} m (tolérance {TOL_M})"
 
 
@@ -55,7 +55,7 @@ def test_h0_non_corrige_au_dessus_du_plafond_dans_s03(grid):
 def test_h0_dans_la_trouee_est_nul_ou_absent_et_pas_invente(grid):
     arr, nodata, *_ = H.read_raster(need("h0.tif"))
     # Cœur de la trouée (marge d'une cellule : les houppiers des bords débordent dans le MNH).
-    gap = grid.fully_in((H.GAP[0] + 25, H.GAP[1] - 25, H.GAP[2] + 25, H.GAP[3] - 25))
+    gap = grid.fully_in((H.GAP[0] + 20, H.GAP[1] - 20, H.GAP[2] + 20, H.GAP[3] - 20))
     assert gap.sum() >= 20
     v = arr[0][gap]
     ok = (v == nodata) | ~np.isfinite(v) | (v <= TOL_M)

@@ -42,7 +42,7 @@ def test_rasterio_cog_with_overviews_is_conform(tmp_path, capsys):
 
 TERRA = """
 library(terra)
-r <- rast(nrows=300, ncols=300, xmin=900000, xmax=907500, ymin=6492500, ymax=6500000,
+r <- rast(nrows=300, ncols=300, xmin=900000, xmax=906000, ymin=6494000, ymax=6500000,
           crs="EPSG:2154")
 values(r) <- 1
 writeRaster(r, commandArgs(TRUE)[1], overwrite=TRUE, datatype="FLT4S", NAflag=-9999,

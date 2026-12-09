@@ -70,7 +70,7 @@ fn erreur(sortie: &Output) -> String {
 fn lit_le_config_du_depot() {
     let config = simulate::config::lire(&config_du_depot()).unwrap();
     assert_eq!(config.crs, "EPSG:2154");
-    assert_eq!(config.grid.resolution_m, 25);
+    assert_eq!(config.grid.resolution_m, 20);
     assert_eq!(config.management, "none");
 }
 

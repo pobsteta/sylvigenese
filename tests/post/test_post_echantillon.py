@@ -8,7 +8,7 @@ import pytest
 
 import helpers_post as P
 
-AIRE = 0.0625
+AIRE = 0.04
 # volumes à la calculette (formule du contrat volume_feuillus, tarif synthétique ; voir test_post_oracle.py)
 V_A = 1.8471724842550155   # 09, D 40 cm, H 20 m
 V_I = 3.895028724998727    # 09, D 50 cm, H 26 m

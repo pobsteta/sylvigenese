@@ -376,13 +376,13 @@ test_that("prepare_grid écrit tous les fichiers de la mission, validés par le 
   })
 })
 
-test_that("la grille est de 25 m, EPSG:2154, et couvre le massif de (700000 ; 6500000) à (701000 ; 6501000)", {
+test_that("la grille est de 20 m, EPSG:2154, et couvre le massif de (700000 ; 6500000) à (701000 ; 6501000)", {
   z <- zone_preparee()
   g <- terra::rast(file.path(z, "grid.tif"))
-  expect_equal(terra::res(g), c(25, 25))
+  expect_equal(terra::res(g), c(20, 20))
   expect_equal(c(terra::xmin(g), terra::xmax(g), terra::ymin(g), terra::ymax(g)),
                c(X0, X0 + 1000, Y0, Y0 + 1000))
-  expect_equal(c(terra::ncol(g), terra::nrow(g)), c(40L, 40L))
+  expect_equal(c(terra::ncol(g), terra::nrow(g)), c(50L, 50L))
   expect_equal(terra::crs(g, describe = TRUE)$code, "2154")
 })
 
@@ -415,12 +415,12 @@ test_that("le masque forestier a sa trouée au bon endroit (400-600 ; 100-300 en
   z <- zone_preparee()
   f <- file.path(z, "forest_mask.tif")
   expect_equal(valeur_en(f, X0 + 500, Y0 + 200), 0)      # au centre de la trouée
-  expect_equal(valeur_en(f, X0 + 412.5, Y0 + 112.5), 0)  # cellule de coin de la trouée
-  expect_equal(valeur_en(f, X0 + 387.5, Y0 + 112.5), 1)  # juste à l'ouest
-  expect_equal(valeur_en(f, X0 + 500, Y0 + 312.5), 1)    # juste au nord
+  expect_equal(valeur_en(f, X0 + 410, Y0 + 110), 0)  # cellule de coin de la trouée
+  expect_equal(valeur_en(f, X0 + 390, Y0 + 110), 1)  # juste à l'ouest
+  expect_equal(valeur_en(f, X0 + 500, Y0 + 310), 1)    # juste au nord
   expect_equal(valeur_en(f, X0 + 200, Y0 + 800), 1)      # peuplement S02
   m <- terra::values(terra::rast(f), mat = FALSE)
-  expect_equal(sum(m == 0), 8 * 8)                       # 200 m x 200 m = 64 cellules
+  expect_equal(sum(m == 0), 10 * 10)                     # 200 m x 200 m = 100 cellules de 20 m
 })
 
 test_that("ser.tif : l'alluvion L3 reçoit H10 et garde son origine par alluvium_code, le rapport le dit", {
@@ -439,8 +439,8 @@ test_that("ser.tif : l'alluvion L3 reçoit H10 et garde son origine par alluvium
   expect_equal(valeur_en(file.path(z, "ser.tif"), X0 + 500, Y0 + 900), v_hors)
   s <- terra::values(terra::rast(file.path(z, "ser.tif")), mat = FALSE)
   expect_false(anyNA(s))
-  # 4 rangées de 25 m dans le couloir de 100 m, sur toute la largeur : 4 x 40 cellules
-  expect_equal(sum(s == v_alluvion), 4 * 40)
+  # 5 rangées de 20 m (centres 430 à 510) dans le couloir de 100 m, sur toute la largeur : 5 x 50 cellules
+  expect_equal(sum(s == v_alluvion), 5 * 50)
   rapport <- paste(readLines(file.path(z, "rapport_prepare.html"), encoding = "UTF-8", warn = FALSE),
                    collapse = "\n")
   expect_match(rapport, "alluvions L3 .*SER H10")
@@ -507,7 +507,9 @@ test_that("stand_map.tif : chaque cellule porte son polygone nemeton, hors polyg
   expect_true(is.na(valeur_en(f, X0 + 500, Y0 + 100)))
   expect_true(is.na(valeur_en(f, X0 + 500, Y0 + 400)))
   v <- terra::values(terra::rast(f), mat = FALSE)
-  expect_equal(sum(is.na(v)), 240)          # 12 x 20 cellules hors de tout polygone
+  # 15 x 25 cellules de 20 m hors de tout polygone : 14 colonnes dont le centre est dans 350-650, plus une colonne
+  # dont le centre tombe exactement sur le bord 350 ou 650 du polygone (égalité, la grille de 20 m place un centre à 350 et à 650)
+  expect_equal(sum(is.na(v)), 15 * 25)
   expect_true(all(v[!is.na(v)] %in% cats$value))
   g <- file.path(z, "grid.tif")
   avec_vrai_validateur({
@@ -580,8 +582,8 @@ test_that("stand_map : deux polygones qui se recouvrent, règle déterministe et
   expect_equal(cats$name[cats$value == valeur_en(f, X0 + 100, Y0 + 550)], "S02")
   rapport <- paste(readLines(file.path(z, "rapport_prepare.html"), encoding = "UTF-8", warn = FALSE),
                    collapse = "\n")
-  expect_match(rapport, "nemeton_stands.gpkg : 56 cellule\\(s\\) re.oivent plusieurs polygones")
-  expect_match(rapport, "nemeton_stands.gpkg : S01 et S02 se recouvrent sur 35000,0 m. \\(56 cellule")
+  expect_match(rapport, "nemeton_stands.gpkg : (85|90) cellule\\(s\\) re.oivent plusieurs polygones")
+  expect_match(rapport, "nemeton_stands.gpkg : S01 et S02 se recouvrent sur 35000,0 m. \\((85|90) cellule")
   expect_match(rapport, "valeurs diff.rentes, la plus petite l'emporte")
 })
 
@@ -662,11 +664,11 @@ test_that("h0.tif : percentile 95 du MNH à 50 cm, recalculé ici sur une cellul
   chm <- terra::rast(file.path(z, "inputs", "chm.tif"))
   # centres de cellules : S01 (essence 09), S03 (au-dessus de h_pot), S04, hors polygone nemeton
   for (xy in list(c(175, 250), c(500, 750), c(825, 250), c(500, 400), c(500, 800))) {
-    cx <- X0 + 25 * floor(xy[1] / 25) + 12.5
-    cy <- Y0 + 25 * floor(xy[2] / 25) + 12.5
-    bloc <- terra::crop(chm, terra::ext(cx - 12.5, cx + 12.5, cy - 12.5, cy + 12.5))
+    cx <- X0 + 20 * floor(xy[1] / 20) + 10
+    cy <- Y0 + 20 * floor(xy[2] / 20) + 10
+    bloc <- terra::crop(chm, terra::ext(cx - 10, cx + 10, cy - 10, cy + 10))
     attendu <- unname(stats::quantile(terra::values(bloc, mat = FALSE), 0.95, type = 7))
-    expect_equal(terra::ncell(bloc), 2500L)
+    expect_equal(terra::ncell(bloc), 1600L)   # 40 x 40 pixels de 50 cm dans une cellule de 20 m
     expect_equal(valeur_en(file.path(z, "h0.tif"), cx, cy), attendu, tolerance = 1e-4,
                  info = sprintf("cellule (%g ; %g)", cx, cy))
   }
@@ -969,11 +971,17 @@ test_that("site_potential.tif : une bande par famille, table valeur/nom, plafond
   expect_lte(max(v), max(src) + 1e-4)
 })
 
-test_that("dtm.tif : le MNT de 25 m déjà sur la grille est repris tel quel", {
+test_that("dtm.tif : le MNT d'entrée (25 m, hors grille de 20 m) est rééchantillonné sur la grille, sans valeur hors de son intervalle", {
   z <- zone_preparee()
-  a <- terra::values(terra::rast(file.path(z, "dtm.tif")), mat = FALSE)
-  b <- terra::values(terra::rast(file.path(z, "inputs", "dtm.tif")), mat = FALSE)
-  expect_equal(a, b, tolerance = 1e-4)
+  g <- terra::rast(file.path(z, "grid.tif"))
+  d <- terra::rast(file.path(z, "dtm.tif"))
+  e <- terra::rast(file.path(z, "inputs", "dtm.tif"))
+  expect_equal(terra::res(e), c(25, 25))     # le jeu fictif garde un MNT de 25 m : l'entrée n'est pas à la maille de la grille
+  expect_true(terra::compareGeom(d, g, stopOnError = FALSE))
+  a <- terra::values(d, mat = FALSE); b <- terra::values(e, mat = FALSE)
+  expect_false(anyNA(a))
+  expect_gte(min(a), min(b) - 1e-3)          # interpolation : jamais d'extrapolation au-delà des altitudes d'entrée
+  expect_lte(max(a), max(b) + 1e-3)
 })
 
 # ------------------------------------------------------------------ refus
@@ -1045,4 +1053,58 @@ test_that("sous LC_ALL=C, un é du rapport sort en octets C3 A9, pas en texte <c
   octets <- readBin(sortie, "raw", file.size(sortie))
   expect_true(any(octets[-length(octets)] == as.raw(0xc3) & octets[-1] == as.raw(0xa9)))
   expect_false(grepl("<c3>", rawToChar(octets), fixed = TRUE))
+})
+
+# ------------------------------------------------------------------ grille de 20 m, celle de sylvostation (ADR 0009, mission 210)
+
+# Géométrie de gradients.tif de sylvostation à Marsannay-la-Côte (archive marsannay-sylvostation-C20-2026-12-07, lue au
+# gdalinfo le 08/12/2026) : 301 x 251 pixels de 20 m, coin nord-ouest (845980 ; 6691020), EPSG:2154. Aucune valeur : seule
+# la géométrie sert, le raster est recréé ici (jeu réduit, rien de l'archive n'est versionné).
+gradients_marsannay <- function() {
+  terra::rast(nrows = 251, ncols = 301, xmin = 845980, xmax = 845980 + 301 * 20,
+              ymin = 6691020 - 251 * 20, ymax = 6691020, crs = "EPSG:2154")
+}
+
+# bbox au format de grid_template : c(xmin, ymin, xmax, ymax)
+bbox_de <- function(r) { e <- as.vector(terra::ext(r)); c(e[[1]], e[[3]], e[[2]], e[[4]]) }
+
+test_that("la grille de 20 m coïncide pixel pour pixel avec gradients.tif de sylvostation", {
+  gr <- gradients_marsannay()
+  # emprise métier un peu plus petite que le raster : la grille l'arrondit vers l'extérieur sur des multiples de 20
+  g <- grid_template(c(845985.3, 6686013.7, 851994.2, 6691003.1), 20)
+  expect_true(terra::xmin(g) %% 20 == 0 && terra::ymax(g) %% 20 == 0)
+  expect_equal(terra::res(g), c(20, 20))
+  # 100 points tirés : même centre de cellule dans les deux grilles
+  set.seed(210)
+  pts <- cbind(runif(100, terra::xmin(g) + 1, terra::xmax(g) - 1), runif(100, terra::ymin(g) + 1, terra::ymax(g) - 1))
+  expect_equal(terra::xyFromCell(g, terra::cellFromXY(g, pts)), terra::xyFromCell(gr, terra::cellFromXY(gr, pts)))
+  # la grille de l'emprise du raster : géométrie identique
+  g2 <- grid_template(bbox_de(gr), 20)
+  expect_true(terra::compareGeom(g2, gr, crs = TRUE, ext = TRUE, rowcol = TRUE, res = TRUE, stopOnError = FALSE))
+})
+
+test_that("bords : côté sur un multiple de 20, 1e-7 en dessous, demi-pixel de trop", {
+  g <- grid_template(c(845980, 6690000, 846000, 6691020), 20)
+  expect_equal(c(terra::ncol(g), terra::nrow(g)), c(1L, 51L))
+  g <- grid_template(c(845980, 6690000, 846000 - 1e-7, 6691020 + 1e-7), 20)
+  expect_equal(c(terra::ncol(g), terra::nrow(g)), c(1L, 51L))
+  g <- grid_template(c(845980, 6690000, 846010, 6691020), 20)
+  expect_equal(terra::ncol(g), 2L)
+})
+
+test_that("à 25 m la même emprise ne coïncide pas avec gradients.tif : c'est la raison du changement", {
+  gr <- gradients_marsannay()
+  g25 <- grid_template(bbox_de(gr), 25)
+  expect_false(terra::compareGeom(g25, gr, crs = TRUE, ext = TRUE, rowcol = TRUE, res = TRUE, stopOnError = FALSE))
+  expect_false(845980 %% 25 == 0)
+})
+
+test_that("sur l'archive réelle de Marsannay (si présente), la grille coïncide avec gradients.tif", {
+  zip <- path.expand("~/Téléchargements/marsannay-sylvostation-C20-2026-12-07.zip")
+  skip_if_not(file.exists(zip), "archive de sylvostation absente")
+  d <- tempfile("mars"); dir.create(d)
+  utils::unzip(zip, files = "marsannay-sylvostation-C20-2026-12-07/gradients.tif", exdir = d, junkpaths = TRUE)
+  gr <- terra::rast(file.path(d, "gradients.tif"))
+  g <- grid_template(bbox_de(gr), 20)
+  expect_true(terra::compareGeom(g, gr, crs = TRUE, ext = TRUE, rowcol = TRUE, res = TRUE, stopOnError = FALSE))
 })

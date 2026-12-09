@@ -238,7 +238,9 @@ grille_zone <- function() {
   mask <- file.path(inputs, "forest_mask.gpkg")
   if (!file.exists(mask)) stop("forest_mask.gpkg absent : la grille de la zone n'est pas connue (lancer l'étape forest_mask d'abord)", call. = FALSE)
   cfgf <- file.path(zone_dir, "config.yml")
-  res <- if (file.exists(cfgf)) read_config(cfgf)$grid$resolution_m else 25
+  # Pas de valeur par défaut : sans config.yml la maille n'est pas connue (signaler plutôt que deviner, ADR 0009).
+  if (!file.exists(cfgf)) stop(sprintf("%s absent : la maille de la grille (grid.resolution_m) n'est pas connue", cfgf), call. = FALSE)
+  res <- read_config(cfgf)$grid$resolution_m
   grid_template(sf::st_bbox(sf::st_read(mask, quiet = TRUE)), res)
 }
 if (is.null(opt[["sylvostation-dir"]])) {
@@ -249,7 +251,10 @@ if (is.null(opt[["sylvostation-dir"]])) {
   if (length(absents) > 0L) stop(sprintf("%s : fichier(s) de sylvostation absent(s) : %s", sdir, paste(absents, collapse = ", ")), call. = FALSE)
   tmpl <- grille_zone()
   # emprise : refus nommé avant toute copie
-  for (f in c("gradients.tif", "types.tif")) check_raster_covers_grid(terra::rast(file.path(sdir, f)), tmpl, label = f)
+  for (f in c("gradients.tif", "types.tif")) {
+    check_raster_covers_grid(terra::rast(file.path(sdir, f)), tmpl, label = f)
+    say("   %s", check_raster_same_grid(terra::rast(file.path(sdir, f)), tmpl, label = f)$text)   # refus nommé : pas ou réseau différents
+  }
   say("   emprise : gradients.tif et types.tif couvrent la grille de la zone (%d x %d cellules de %g m)", terra::ncol(tmpl), terra::nrow(tmpl), terra::res(tmpl)[1])
   for (f in names(SYLVOSTATION_FILES)) {
     dst <- file.path(inputs, SYLVOSTATION_FILES[[f]])
@@ -284,6 +289,7 @@ if (is.null(opt[["typopeuplement-variables"]])) {
   tmpl <- grille_zone()
   forest <- rasterize_polygons(sf::st_read(file.path(inputs, "forest_mask.gpkg"), quiet = TRUE), 1, tmpl)
   cov <- grid_coverage_report(b, tmpl, forest)
+  say("   %s", check_raster_same_grid(b, tmpl, label = "h_pot", strict = FALSE)$text)   # dit, non exigé : prepare rééchantillonne
   say("   couverture de h_pot : %s", cov$text)
   out <- file.path(inputs, "h_pot.tif")
   terra::writeRaster(b, out, overwrite = TRUE, datatype = "FLT4S", NAflag = -9999,
@@ -312,7 +318,7 @@ step("zone.yml et config.yml", {
     sprintf("zone: %s", zone),
     "crs: EPSG:2154",
     "grid:",
-    "  resolution_m: 25        # ADR 0001",
+    "  resolution_m: 20        # ADR 0009",
     "management: none",
     "external:",
     sprintf("  tarif_nemeton_dir: %s", tarif_dir),

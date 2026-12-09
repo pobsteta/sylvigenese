@@ -35,7 +35,7 @@ def write_tiff(
     epsg=2154,
     nodata="-9999",
     geokeys=True,
-    pixel=25.0,
+    pixel=20.0,
 ):
     """Écrit un GeoTIFF mono-bande minimal. Chaque option fautive est isolée.
 
@@ -289,7 +289,7 @@ def valid_config():
         "schema_version": 1,
         "zone": "zone_fictive",
         "crs": "EPSG:2154",
-        "grid": {"resolution_m": 25},
+        "grid": {"resolution_m": 20},
         "management": "none",
         "external": {"tarif_nemeton_dir": "/chemin/hors/depot/tarif-nemeton"},
     }

@@ -55,18 +55,18 @@ BINAIRE = ROOT / "simulate" / "target" / "release" / "simulate"
 T0 = G.T0_DEFAUT
 K_CLASSES = G.CLASSES_DEFAUT
 LARGEUR_CLASSE = 5.0
-TRONCATURE = 3
-# Massif : K = 1 cellule (25 m) ; kernel_scale_m = 3,7 m (forme 1) donne d99 = 24,6 m, couvert (mission 080 : simulate
+TRONCATURE = 4   # 3 cellules de 25 m (73 m couverts) -> 4 de 20 m : ⌈1,25 K⌉, ADR 0009
+# Massif : K = 1 cellule (20 m) ; kernel_scale_m = 3,0 m (forme 1) donne d99 = 19,9 m (3,7 m et 24,6 m à 25 m ; réglage d’essai, ADR 0009), couvert (mission 080 : simulate
 # refuse un K qui ne couvre pas d99). À cette échelle, une cellule voisine ne reçoit plus que 1e-3 du poids de la
 # source (0,43 à 30 m) : la fécondité d'essai est multipliée par 300 pour que le flux de graines entre cellules voisines
 # reste de l'ordre d'avant (réglage d'essai, sans valeur écologique). Écrasables par `regeneration` de zone_massif.
-ECHELLE_NOYAU_MASSIF = 3.7
+ECHELLE_NOYAU_MASSIF = 3.0
 FECONDITE_MASSIF = 300_000.0
 SEUIL_ZERO = 1e-9
 EPS32 = 2.0 ** -24
 AIRE_CELLULE_HA = H3.AIRE_CELLULE_HA
 SEUIL_SEMIS = 1e-6
-SOURCE_EST, SOURCE_NORD = 700_012.5, 6_500_987.5     # point connu (plan m5a, mission D ; EPSG:2154)
+SOURCE_EST, SOURCE_NORD = 700_010.0, 6_500_990.0     # point connu (plan m5a, mission D ; EPSG:2154)
 
 queue = H3.queue
 offline_env = H3.offline_env
@@ -281,7 +281,7 @@ def cellule_du_point(grid, x: float, y: float) -> tuple[int, int]:
 
 def origine_pour(row: int, col: int) -> tuple[float, float]:
     """Origine (coin nord-ouest) d'une grille où le point connu est le centre de la cellule (row, col)."""
-    return SOURCE_EST - 12.5 - 25.0 * col, SOURCE_NORD + 12.5 + 25.0 * row
+    return SOURCE_EST - 10.0 - 20.0 * col, SOURCE_NORD + 10.0 + 20.0 * row
 
 
 def sha_tree(base: Path) -> dict:

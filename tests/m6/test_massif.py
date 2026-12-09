@@ -120,7 +120,7 @@ def test_l_altitude_du_pied_est_celle_du_mnt_de_la_grille(zdir):
     for b in bl.values():
         for a in b["trees"][::37]:           # un arbre sur 37 : 380 arbres, tout le massif
             x, y = b["origin"]["x"] + a["x"], b["origin"]["y"] + a["y"]
-            if not (H.X0 + 12.5 <= x <= H.X0 + 1000 - 12.5 and H.Y0 - 1000 + 12.5 <= y <= H.Y0 - 12.5):
+            if not (H.X0 + 10.0 <= x <= H.X0 + 1000 - 10.0 and H.Y0 - 1000 + 10.0 <= y <= H.Y0 - 10.0):
                 continue
             z = b["origin"]["z"] + a["z"]
             assert abs(z - M.dtm_bilinear(zdir, x, y)) <= TOL_Z, f"{a['tree_id']} : z = {z:.2f}, MNT {M.dtm_bilinear(zdir, x, y):.2f}"
@@ -134,16 +134,16 @@ def test_le_sol_du_bloc_suit_le_mnt_ligne_0_au_nord(zdir):
     _, bl = blocs
     for (an, bid), b in bl.items():
         g = b["ground"]
-        assert g["resolution_m"] == 25 and len(g["z"]) == g["nx"] * g["ny"] and g["nx"] == g["ny"]
+        assert g["resolution_m"] == 20 and len(g["z"]) == g["nx"] * g["ny"] and g["nx"] == g["ny"]
         n = g["nx"]
-        assert n in (20, 21), f"{bid} : {n} nœuds sur 500 m à 25 m"
-        decal = 12.5 if n == 20 else 0.0
+        assert n in (25, 26), f"{bid} : {n} nœuds sur 500 m à 20 m"
+        decal = 10.0 if n == 25 else 0.0
         x0 = int(re.match(r"t_(\d+)_(\d+)", bid).group(1))
         y0 = int(re.match(r"t_(\d+)_(\d+)", bid).group(2))
         z = np.array(g["z"], float).reshape(g["ny"], g["nx"])
         for (r, c) in ((3, 3), (6, 14), (10, 8), (16, 5), (16, 16)):      # nœuds intérieurs, jamais au bord de la zone
-            x = x0 + decal + 25.0 * c
-            y = y0 + 500.0 - decal - 25.0 * r      # ligne 0 au nord
+            x = x0 + decal + 20.0 * c
+            y = y0 + 500.0 - decal - 20.0 * r      # ligne 0 au nord
             attendu = M.dtm_bilinear(zdir, x, y)
             assert abs(b["origin"]["z"] + z[r, c] - attendu) <= TOL_Z or abs(z[r, c] - attendu) <= TOL_Z, \
                 f"{bid} nœud ({r}, {c}) : {z[r, c]}, MNT {attendu}"
@@ -154,7 +154,7 @@ def test_les_cellules_portent_le_couvert_du_biome_sans_valeur_par_defaut(zdir):
     _, bl = blocs
     cellules = 0
     for b in bl.values():
-        assert len(b["cells"]) == 400, f"{len(b['cells'])} cellules de 25 m dans un bloc de 500 m"
+        assert len(b["cells"]) == 625, f"{len(b['cells'])} cellules de 20 m dans un bloc de 500 m"
         for c in b["cells"]:
             cellules += 1
             if c["biome"] is None:
@@ -166,7 +166,7 @@ def test_les_cellules_portent_le_couvert_du_biome_sans_valeur_par_defaut(zdir):
             assert c["herb_cover"] == pytest.approx(d["strates"]["herbacee"]["couvert"])
             assert c["shrub_cover"] == pytest.approx(d["strates"]["arbustive"]["couvert"])
             assert c["biome_provisoire"] is bool(d["provisoire"])
-    assert cellules == 1600
+    assert cellules == 2500
 
 
 def test_trees_init_sans_semis_simules_et_sans_cle_seedlings(zdir):

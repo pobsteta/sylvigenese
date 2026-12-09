@@ -1,112 +1,112 @@
 {
  "annees": {
   "2022": {
-   "g_total_m2_ha": 146266.75148137796,
+   "g_total_m2_ha": 228537.37005102256,
    "lignes": 14080,
-   "lignes_cellules": 1536,
+   "lignes_cellules": 2474,
    "morts": 0,
    "recrues": 0,
-   "somme_d130": 1246918.0525162932,
-   "somme_h": 395373.0680220851,
+   "somme_d130": 1246889.8771779425,
+   "somme_h": 395369.74612425256,
    "somme_x": 9863135737.5,
    "somme_y": 91526900015.0,
-   "stems_total_ha": 225280.0,
+   "stems_total_ha": 352000.0,
    "vivants": 14080
   },
   "2023": {
-   "g_total_m2_ha": 145499.64130232,
-   "lignes": 17676,
-   "lignes_cellules": 2058,
-   "morts": 197,
-   "recrues": 3596,
-   "somme_d130": 1261122.5872726543,
-   "somme_h": 428477.7629366819,
-   "somme_x": 12244104321.773752,
-   "somme_y": 113621814964.41304,
-   "stems_total_ha": 279664.0,
-   "vivants": 17479
+   "g_total_m2_ha": 227320.02169581002,
+   "lignes": 17737,
+   "lignes_cellules": 2979,
+   "morts": 200,
+   "recrues": 3657,
+   "somme_d130": 1261377.0585747038,
+   "somme_h": 429070.244811712,
+   "somme_x": 12284740988.014198,
+   "somme_y": 113998854679.79164,
+   "stems_total_ha": 438425.0,
+   "vivants": 17537
   },
   "2032": {
-   "g_total_m2_ha": 140995.04822291693,
-   "lignes": 46533,
-   "lignes_cellules": 4646,
-   "morts": 579,
-   "recrues": 34211,
-   "somme_d130": 1485711.7810596507,
-   "somme_h": 720631.7345870433,
-   "somme_x": 32190656085.414696,
-   "somme_y": 298721194608.0059,
-   "stems_total_ha": 735264.0,
-   "vivants": 45954
+   "g_total_m2_ha": 220431.47006023803,
+   "lignes": 47145,
+   "lignes_cellules": 6074,
+   "morts": 611,
+   "recrues": 34827,
+   "somme_d130": 1492132.4364880973,
+   "somme_h": 727278.7374557193,
+   "somme_x": 32596952177.702538,
+   "somme_y": 302491543613.0698,
+   "stems_total_ha": 1163350.0,
+   "vivants": 46534
   },
   "2072": {
-   "g_total_m2_ha": 214773.19939347886,
-   "lignes": 153115,
-   "lignes_cellules": 7067,
-   "morts": 1843,
-   "recrues": 146100,
-   "somme_d130": 4024726.4978235327,
-   "somme_h": 2042620.532081364,
-   "somme_x": 105965377511.64258,
-   "somme_y": 983334051356.8627,
-   "stems_total_ha": 2420352.0,
-   "vivants": 151272
+   "g_total_m2_ha": 338717.67595862166,
+   "lignes": 156478,
+   "lignes_cellules": 10042,
+   "morts": 1862,
+   "recrues": 149480,
+   "somme_d130": 4091336.9634249536,
+   "somme_h": 2087147.5452463282,
+   "somme_x": 108307665060.81848,
+   "somme_y": 1005071880252.4678,
+   "stems_total_ha": 3865400.0,
+   "vivants": 154616
   },
   "2122": {
-   "g_total_m2_ha": 563873.0163537528,
-   "lignes": 407224,
-   "lignes_cellules": 7502,
-   "morts": 4787,
-   "recrues": 403596,
-   "somme_d130": 11274824.245412577,
-   "somme_h": 5587653.949661828,
-   "somme_x": 281904736857.29785,
-   "somme_y": 2616045804426.4346,
-   "stems_total_ha": 6438992.0,
-   "vivants": 402437
+   "g_total_m2_ha": 892550.9657241115,
+   "lignes": 406163,
+   "lignes_cellules": 11193,
+   "morts": 4726,
+   "recrues": 402559,
+   "somme_d130": 11365420.021124631,
+   "somme_h": 5582326.752967589,
+   "somme_x": 281203442635.22656,
+   "somme_y": 2609543673615.567,
+   "stems_total_ha": 10035925.0,
+   "vivants": 401437
   }
  },
  "run": {
-  "cells_at_height_ceiling": 72536,
-  "deaths": 211938,
+  "cells_at_height_ceiling": 114007,
+  "deaths": 214219,
   "domain_outputs": {
    "ba_plot": {
-    "above": 34755948,
-    "below": 730
+    "above": 35608800,
+    "below": 2974
    },
    "ba_species": {
-    "above": 180841,
+    "above": 288905,
     "below": 0
    },
    "bal": {
-    "above": 32888631,
+    "above": 33325739,
     "below": 0
    },
    "coarse_bioclim_700m": {
-    "above": 15583885,
-    "below": 14355317
+    "above": 15808404,
+    "below": 14577962
    },
    "coarse_hydric_700m": {
-    "above": 7137367,
-    "below": 11750835
+    "above": 7357137,
+    "below": 12016507
    },
    "d130": {
-    "above": 1243486,
-    "below": 640410
+    "above": 1241198,
+    "below": 643849
    },
    "rel_d": {
-    "above": 718,
-    "below": 6266218
+    "above": 31,
+    "below": 6241653
    },
    "trophic": {
-    "above": 1925375,
-    "below": 1293892
+    "above": 2095607,
+    "below": 1355154
    }
   },
-  "edge_disks": 1106037,
-  "mixed_cells": 148349,
+  "edge_disks": 1121425,
+  "mixed_cells": 227747,
   "provisional_share": 1.0,
-  "recruits": 600295,
+  "recruits": 601576,
   "seed": 42,
   "t0": 2022,
   "years": 100,

@@ -186,6 +186,28 @@ check_raster_covers_grid <- function(r, tmpl, label = "raster", tol = 1e-6) {
   invisible(TRUE)
 }
 
+#' Alignement d'un raster livré sur la grille de la zone (ADR 0009, mission 210) : même pas et même réseau de
+#' pixels (origine décalée d'un multiple entier du pas), pour que la lecture se fasse **sans rééchantillonnage**.
+#' Refus nommé du pas différent et du décalage, jamais de correction silencieuse. Rend list(ok, text) ;
+#' `strict = TRUE` arrête au lieu de rendre ok = FALSE.
+check_raster_same_grid <- function(r, tmpl, label = "raster", tol = 1e-6, strict = TRUE) {
+  rr <- terra::res(r); rg <- terra::res(tmpl)
+  fin <- function(msg) if (strict) stop(msg, call. = FALSE) else list(ok = FALSE, text = msg)
+  if (any(abs(rr - rg) > tol)) {
+    return(fin(sprintf("%s : pixel de %g x %g m, la grille de la zone a %g m ; lecture sans rééchantillonnage impossible (ADR 0009)",
+                       label, rr[1], rr[2], rg[1])))
+  }
+  dx <- (terra::xmin(r) - terra::xmin(tmpl)) / rg[1]
+  dy <- (terra::ymax(r) - terra::ymax(tmpl)) / rg[2]
+  # écart au réseau, en m, entre -pas/2 et pas/2
+  ex <- (dx - round(dx)) * rg[1]; ey <- (dy - round(dy)) * rg[2]
+  if (abs(ex) > tol || abs(ey) > tol) {
+    return(fin(sprintf("%s : pixels décalés de %g m (x) et %g m (y) par rapport à la grille de la zone ; lecture sans rééchantillonnage impossible (ADR 0009)",
+                       label, ex, ey)))
+  }
+  list(ok = TRUE, text = sprintf("%s : mêmes pixels que la grille de la zone (%g m)", label, rg[1]))
+}
+
 #' Couverture d'une grille par un raster (h_pot, mission 103) : marges manquantes par côté (m, 0 si couvert), part des cellules de
 #' forêt (`forest` : raster de la grille, 1 en forêt) dont le centre tombe dans l'emprise du raster, et part de celles où il porte
 #' une valeur. Refus nommé SEULEMENT si le raster ne recouvre aucune cellule de la grille. Rend list(margins, share_extent,

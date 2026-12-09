@@ -27,7 +27,7 @@ from sylvigenese.common import ModuleError
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_TARIF = ROOT / "tests" / "fixtures" / "zone_fictive" / "params" / "tarif.parquet"
 GROUPS = post.read_species_groups(ROOT / "contracts" / "species.csv")
-X0, Y0, RES = 700_000.0, 6_501_000.0, 25.0      # coin nord-ouest de la mini-grille, EPSG:2154
+X0, Y0, RES = 700_000.0, 6_501_000.0, 20.0      # coin nord-ouest de la mini-grille, EPSG:2154
 AREA = RES * RES / 10_000.0
 
 

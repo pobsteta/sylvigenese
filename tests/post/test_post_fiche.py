@@ -168,8 +168,8 @@ def test_fiches_de_l_echantillon_conformes_et_egales_au_summary(ech_fiches, ech_
 def test_fiche_du_point_connu(ech_fiches):
     c = H.sheet_cells(ech_fiches)[0]
     for e in c["years"]:
-        assert proche(e["volume_m3_ha"], 1.8471724842550155 / 0.0625), e["volume_m3_ha"]   # 29,55476 m³/ha
-        assert proche(e["carbon_t_ha"], 1.8471724842550155 * 0.09 / 0.0625)
+        assert proche(e["volume_m3_ha"], 1.8471724842550155 / 0.04), e["volume_m3_ha"]   # 29,55476 m³/ha
+        assert proche(e["carbon_t_ha"], 1.8471724842550155 * 0.09 / 0.04)
         assert e["volume_partiel"] is True and e["basal_area_not_computed_share"] > 0     # la recrue de 7,5 cm
 
 

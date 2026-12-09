@@ -49,9 +49,21 @@ def test_massif_cohorts_memes_octets_que_le_binaire_scalaire_de_093():
     assert any(k.startswith("cells/") for k in ref["empreintes"])
 
 
-def test_la_reference_vient_du_binaire_scalaire_de_093():
-    """La référence dit d'où elle vient, et les SHA-256 de cells/ et trees/ sont ceux du CSV de la mission 093."""
+HISTORIQUE = Path(__file__).parent / "reference" / "fft_scalaire_massif_25m_historique.json"
+
+
+def test_la_reference_a_20_m_dit_d_ou_elle_vient():
+    """Avenant du 09/12/2026 à l'ADR 0006 (grille de 20 m, ADR 0009) : la référence courante est refigée à 20 m et le dit ;
+    l'ancienne, à 25 m, est gardée à côté comme historique."""
     ref = json.loads(REFERENCE.read_text(encoding="utf-8"))
+    assert ref["origine"]["mission"] == 210 and ref["origine"]["grille_m"] == 20
+    assert HISTORIQUE.is_file() and "historique" in ref["origine"]["texte"]
+    assert set(json.loads(HISTORIQUE.read_text(encoding="utf-8"))["empreintes"]) == set(ref["empreintes"])
+
+
+def test_la_reference_historique_vient_du_binaire_scalaire_de_093():
+    """La référence historique (25 m) dit d'où elle vient, et les SHA-256 de cells/ et trees/ sont ceux du CSV de la mission 093."""
+    ref = json.loads(HISTORIQUE.read_text(encoding="utf-8"))
     assert ref["origine"]["binaire_sha256_16"] == "f701c8e5347366a8"
     csv = Path(__file__).parents[2] / "bench" / "results" / "m5_fft_identite.csv"
     lignes = [ligne.split(",") for ligne in csv.read_text(encoding="utf-8").splitlines()[1:]]

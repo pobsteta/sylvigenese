@@ -81,7 +81,7 @@
         "extent",
         "alignment"
       ],
-      "pixel_size_m": 25
+      "pixel_size_m": 20
     },
     "entree": {
       "description": "Entrées externes (inputs/) : en-tête lisible, EPSG:2154, nodata déclaré, ni BigTIFF ni compression hors profil ; LZW admis en plus, car terra et GDAL l'écrivent par défaut (ADR 0002, précisions du 24/11/2026). Tuilage, entrelacement et type ne sont pas imposés : prepare relit ces fichiers avec terra puis écrit des fichiers au profil grille.",

@@ -31,7 +31,7 @@ ORACLE (une seule déclaration des conventions ; ce qui n'est pas dans un contra
   - Essence sans tarif : aucune ligne de volume (volume_feuillus ni profil_tige_resineux) à son code espar. Pas
     d'emprunt : ni par le groupe, ni par tarif_nemeton_code de species.csv (02 et 03 y partagent Quercus_spec).
   - Surface d'une cellule = grid.resolution_m² de config.yml (T5), lue ici dans config.yml.
-  - Cellule d'un arbre : cell_id = ligne × 40 + colonne de grid.tif, ligne 0 au nord (helpers_m4.cell_of).
+  - Cellule d'un arbre : cell_id = ligne × 50 + colonne de grid.tif, ligne 0 au nord (helpers_m4.cell_of).
   - Arbre-année : une ligne de sim/trees (vivant à la fin de l'année, ou mort dans l'année, écrit une fois).
   - Type de végétation d'une cellule : vegetation_map.tif et .csv (état initial) ; surface forestière d'un type =
     nombre de cellules du type × surface d'une cellule (contrat summary_zone). Un arbre d'une cellule SANS type (le
@@ -73,7 +73,7 @@ T0 = 2022
 YEARS = 5                 # horizon court (durée de la CI) : 2022 à 2027
 STEP = 10                 # assets.year_step du dépôt : années retenues 2022 et 2027
 TOL = 1e-9                # recalcul exact (relatif)
-POINT_CONNU = (700_012.5, 6_500_987.5)    # EPSG:2154, x est puis y nord : cellule 0 (plan, échantillon terrain n° 1)
+POINT_CONNU = (700_010.0, 6_500_990.0)    # EPSG:2154, x est puis y nord : cellule 0 (plan, échantillon terrain n° 1)
 REASONS = ("dbh_below", "dbh_above", "h_below", "h_above", "hd_below", "hd_above")
 POST_OUTPUTS = ("sim/summary.parquet", "sim/summary_zone.parquet", "sim/post.json")
 VOLUME_MODELS = ("volume_feuillus", "profil_tige_resineux")

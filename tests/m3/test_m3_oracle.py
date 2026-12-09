@@ -110,11 +110,11 @@ def test_la_concurrence_compte_14_9_et_pas_15_1():
 
 def test_la_cellule_d_un_point_suit_la_formule(tmp_path):
     g = H.Grid.__new__(H.Grid)
-    g.x0, g.y0, g.res, g.ncols, g.nrows = 700000.0, 6501000.0, 25.0, 40, 40
-    assert int(g.cell_id(700012.5, 6500987.5)) == 0
-    assert int(g.cell_id(700987.5, 6500987.5)) == 39
-    assert int(g.cell_id(700012.5, 6500012.5)) == 1560
-    assert int(g.cell_id(700987.5, 6500012.5)) == 1599
+    g.x0, g.y0, g.res, g.ncols, g.nrows = 700000.0, 6501000.0, 20.0, 50, 50
+    assert int(g.cell_id(700010.0, 6500990.0)) == 0
+    assert int(g.cell_id(700990.0, 6500990.0)) == 49
+    assert int(g.cell_id(700010.0, 6500010.0)) == 2450
+    assert int(g.cell_id(700990.0, 6500010.0)) == 2499
 
 
 def test_ma_fonction_u_redonne_la_table_de_reference_publiee_par_la_mission_035():

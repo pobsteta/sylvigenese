@@ -276,7 +276,7 @@ CASES = {
     "inputs.ifn_placette": (ifn_placette, r"emprise"),
     "inputs.ifn_arbre": (ifn_arbre, r"ESPAR"),
     "inputs.ifn_flore": (ifn_flore, r"CD_REF"),
-    "prepare.grid": (raster("grid.tif", {"pixel": 20.0}, dtype="uint16"), r"maille"),
+    "prepare.grid": (raster("grid.tif", {"pixel": 25.0}, dtype="uint16"), r"maille"),
     "prepare.dtm": (aligned("dtm.tif"), r"aligné"),
     "prepare.forest_mask": (raster("fm.tif", {"dtype": "float32"}, dtype="uint16"),
                             r"Float32"),

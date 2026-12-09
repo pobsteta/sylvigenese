@@ -22,7 +22,7 @@ import helpers_post as P
 from conftest import build_ech, exige
 
 H = P.H
-AIRE = 0.0625
+AIRE = 0.04
 ANNEES = P.MINI_YEARS
 SAPIN = ("61", 40.0, 20.0)       # essence, d130 cm, h m : H/D = 50, dans le domaine [30 ; 200] du tarif synthétique
 TARIF_VERSIONNE = P.Tarif(H.ZONE / "params" / "tarif.parquet")

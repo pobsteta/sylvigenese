@@ -58,7 +58,7 @@ GAMMA = 0x9E3779B97F4A7C15
 AIRE_DISQUE = math.pi * 15.0 ** 2   # m2 : décision du 25/11/2026, 706,858 du plan en est l'arrondi
 AIRE_DISQUE_EXACTE = math.pi * 15.0 ** 2
 RAYON = 15.0
-AIRE_CELLULE_HA = 0.0625       # plan M3a §5 : 25 m x 25 m
+AIRE_CELLULE_HA = 0.04       # plan M3a §5 : 25 m x 25 m
 D130_RECRUE = 7.48             # plan M3a §5 (cm) : « 7,48 », arrondi de 23,5 / π = 7,4803 (seuil IFN C13 = 0,235 m)
 TOL_D130_RECRUE = 5e-3         # le plan donne 7,48 à deux décimales : 7,48 et 7,4803 sont admis, 7,5 ne l'est pas
 SEUIL_TIGE = 7.5               # contrat sim.cells : « tiges de 7,5 cm et plus »

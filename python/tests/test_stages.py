@@ -19,7 +19,7 @@ def zone(tmp_path):
     rows, cols = np.mgrid[0:20, 0:20]
     array = (20.0 + rows + 0.5 * cols).astype("float32")
     profile = {"driver": "GTiff", "height": 20, "width": 20, "count": 1, "dtype": "float32", "crs": "EPSG:2154",
-               "transform": rasterio.transform.from_origin(700_000, 6_501_000, 25, 25)}
+               "transform": rasterio.transform.from_origin(700_000, 6_501_000, 20, 20)}
     with rasterio.open(tmp_path / "site_potential.tif", "w", **profile) as dst:
         dst.write(array, 1)
     return tmp_path
@@ -65,13 +65,13 @@ def test_plafond_lu_a_la_cellule_de_l_arbre(zone):
     with rasterio.open(zone / "site_potential.tif") as src:
         array = src.read(1)
     assert float(array[3, 6]) == 26.0 and float(array[3, 7]) == 26.5     # valeurs synthétiques du fixture
-    x, y = 700_000 + 6 * 25 + 24.9, 6_501_000 - 3 * 25 - 0.1
+    x, y = 700_000 + 6 * 20 + 19.9, 6_501_000 - 3 * 20 - 0.1
     assert stages.ceiling_at(zone, [x], [y]).tolist() == [pytest.approx(float(array[3, 6]))]
     # un autre point de la même cellule, l'autre bord : même plafond
-    assert stages.ceiling_at(zone, [700_000 + 6 * 25 + 0.1], [6_501_000 - 3 * 25 - 24.9]).tolist() \
+    assert stages.ceiling_at(zone, [700_000 + 6 * 20 + 0.1], [6_501_000 - 3 * 20 - 19.9]).tolist() \
         == [pytest.approx(float(array[3, 6]))]
     # la colonne voisine (7) a sa propre valeur
-    assert stages.ceiling_at(zone, [700_000 + 7 * 25 + 1.0], [6_501_000 - 3 * 25 - 1.0]).tolist() \
+    assert stages.ceiling_at(zone, [700_000 + 7 * 20 + 1.0], [6_501_000 - 3 * 20 - 1.0]).tolist() \
         == [pytest.approx(float(array[3, 7]))]
 
 

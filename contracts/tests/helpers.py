@@ -24,7 +24,7 @@ ORIGIN = (900000.0, 6500000.0)
 
 # --------------------------------------------------------------------------- GeoTIFF
 
-def tif(path, *, dtype="float32", bands=1, size=300, pixel=25.0, origin=ORIGIN,
+def tif(path, *, dtype="float32", bands=1, size=300, pixel=20.0, origin=ORIGIN,
         crs="EPSG:2154", nodata=-9999, tiled=True, block=256, compress="deflate",
         interleave="band", bigtiff=False, driver="GTiff"):
     path = Path(path)
@@ -353,7 +353,7 @@ def post_run_json():
 
 def config():
     return {"schema_version": 1, "zone": "zone_fictive", "crs": "EPSG:2154",
-            "grid": {"resolution_m": 25}, "management": "none",
+            "grid": {"resolution_m": 20}, "management": "none",
             "external": {"tarif_nemeton_dir": "/hors/depot/tarif-nemeton"},
             "simulate": {"level": "massif", "seed": 42, "t0": 2025, "years": 100,
                          "threads": 4}}

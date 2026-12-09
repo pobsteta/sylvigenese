@@ -160,10 +160,10 @@ def test_une_valeur_hors_des_noeuds_est_bornee_et_comptee(zone_unitaire):
 
 def test_les_coins_de_la_grille_tombent_dans_les_bonnes_cellules(zone_unitaire):
     """Piège de la Somalie : x (est) et y (nord) pas échangés, ligne comptée depuis le nord. L'arbre en
-    (700 012,5 ; 6 500 987,5) est dans cell_id 0 ; les trois autres coins valent 39, 1560 et 1599."""
+    (700 010 ; 6 500 990) est dans cell_id 0 ; les trois autres coins valent 49, 2450 et 2499."""
     zu = zone_unitaire
-    attendus = {0: (700_012.5, 6_500_987.5), 39: (700_987.5, 6_500_987.5),
-                1560: (700_012.5, 6_500_012.5), 1599: (700_987.5, 6_500_012.5)}
+    attendus = {0: (700_010.0, 6_500_990.0), 49: (700_990.0, 6_500_990.0),
+                2450: (700_010.0, 6_500_010.0), 2499: (700_990.0, 6_500_010.0)}
     coins = {c["cell_id"]: c for c in zu["meta"]["coins"]}
     assert set(coins) == set(attendus)
     for cid, (x, y) in attendus.items():

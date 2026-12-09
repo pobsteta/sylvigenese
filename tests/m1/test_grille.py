@@ -1,4 +1,4 @@
-"""Grille de 25 m, alignement des rasters (spec §7, §9 ; BRIEF §4)."""
+"""Grille de 20 m, alignement des rasters (spec §7, §9 ; BRIEF §4)."""
 import numpy as np
 import pytest
 
@@ -11,13 +11,13 @@ GRID_ALIGNED = ["dtm.tif", "forest_mask.tif", "ser.tif", "h0.tif", "chm_date.tif
 
 
 def test_grille_a_25_m_en_2154(grid):
-    assert grid.res == (25.0, 25.0), f"maille {grid.res}, attendu (25.0, 25.0) (ADR 0001)"
+    assert grid.res == (20.0, 20.0), f"maille {grid.res}, attendu (20.0, 20.0) (ADR 0001)"
     assert grid.crs is not None and grid.crs.to_epsg() == 2154
 
 
 def test_grille_ancree_sur_des_multiples_de_25_m_et_couvre_le_massif(grid):
     b = grid.bounds
-    assert b.left % 25 == 0 and b.top % 25 == 0, f"coin nord-ouest ({b.left}, {b.top}) non aligné"
+    assert b.left % 20 == 0 and b.top % 20 == 0, f"coin nord-ouest ({b.left}, {b.top}) non aligné"
     assert b.left <= H.X0 and b.bottom <= H.Y0
     assert b.right >= H.X0 + H.SIDE and b.top >= H.Y0 + H.SIDE
 
@@ -55,11 +55,15 @@ def test_mnt_rapporte_sans_deformation_sur_la_grille(grid):
     with rasterio.open(H.INPUTS / "dtm.tif") as r:
         src = r.read(1)
         t = r.transform
-    cols = np.rint((grid.cx - t.c) / t.a - 0.5).astype(int)
-    rows = np.rint((grid.cy - t.f) / t.e - 0.5).astype(int)
+    # ADR 0009 : l'entrée de 25 m n'est plus sur la maille de 20 m ; prepare l'interpole. Aucune déformation : pas de valeur hors
+    # de l'intervalle des altitudes d'entrée, et la valeur au centre d'une cellule reste proche de la source.
+    cols = np.floor((grid.cx - t.c) / t.a).astype(int)
+    rows = np.floor((grid.cy - t.f) / t.e).astype(int)
     ok = (rows >= 0) & (rows < src.shape[0]) & (cols >= 0) & (cols < src.shape[1])
-    assert ok.sum() >= 1500
-    assert np.allclose(out[0][ok], src[rows[ok], cols[ok]], atol=1e-3)
+    assert ok.sum() >= 2300
+    vals = out[0][ok]
+    assert vals.min() >= src.min() - 1e-3 and vals.max() <= src.max() + 1e-3
+    assert np.abs(vals - src[rows[ok], cols[ok]]).max() < 5.0   # relief du jeu fictif : quelques mètres sur 25 m au plus
 
 
 def test_station_gradients_restent_dans_l_intervalle_des_entrees(grid):

@@ -2,7 +2,7 @@
 """Générateur de SER fictive (mission 061, plan docs/plans/m5a.md, mission C et choix T9).
 
 Pour toute taille N, il écrit sous un dossier de zone des sorties de `prepare` SYNTHÉTIQUES, conformes aux
-contrats (contracts/catalog.yml), sur une grille de N × N cellules de 25 m en EPSG:2154 :
+contrats (contracts/catalog.yml), sur une grille de N × N cellules de 20 m en EPSG:2154 :
 
     zone.yml                    fictive: true (contrat zone_marker) ; la raison nomme les deux SER
     grid.tif                    grille (UInt16, 1 partout)
@@ -48,7 +48,7 @@ from rasterio.transform import from_origin
 ROOT = Path(__file__).resolve().parents[2]
 ALLOMETRY_SRC = ROOT / "tests" / "fixtures" / "zone_fictive" / "params" / "allometry.parquet"
 
-RES = 25.0
+RES = 20.0
 X0_DEFAUT, Y0_DEFAUT = 700_000.0, 6_501_000.0     # coin nord-ouest : (700 012,5 ; 6 500 987,5) est le centre de cell_id 0
 T0_DEFAUT = 2022
 ESSENCES_DEFAUT = ("03", "61")                    # contracts/species.csv : 03 feuillu, 61 résineux
@@ -79,7 +79,7 @@ DYNAMIQUE_DEFAUT = {
 ECART_RESINEUX = 0.3                              # intercept du recrutement des résineux = celui des feuillus + 0,3
 
 # Termes de params/regeneration (liste fermée du contrat), unités du contrat ; valeurs synthétiques d'essai.
-# kernel_scale_m = 11 m (forme 1) : d99 = 73,0 m, couvert par K = 3 cellules de 25 m (TRONCATURE de helpers_m5) ;
+# kernel_scale_m = 11 m (forme 1) : d99 = 73,0 m, couvert par K = 4 cellules de 20 m (3 à 25 m, ⌈1,25 K⌉, ADR 0009) (TRONCATURE de helpers_m5) ;
 # simulate refuse un K qui ne couvre pas d99 (mission 080, décision de Pascal du 27/11/2026).
 REGENERATION_DEFAUT = {
     "kernel_scale_m": (11.0, "m"),

@@ -1,7 +1,7 @@
 # Tests de biomes : types de végétation, carte et rapport (mission 020, R/biomes.R).
 # Coordonnées : EPSG:2154, x vers l'est, y vers le nord, en mètres ; les cellules d'un raster se
 # comptent depuis le coin nord-ouest : cell_id = ligne * largeur + colonne, depuis 0.
-# Tout est synthétique : la zone d'essai est une grille de 6 colonnes sur 4 lignes, de 25 m.
+# Tout est synthétique : la zone d'essai est une grille de 6 colonnes sur 4 lignes, de 20 m.
 
 racine_bio <- Sys.getenv("SYLVIGENESE_ROOT", unset = normalizePath("../../.."))
 BX0 <- 700000   # x ouest
@@ -26,8 +26,8 @@ catalogue_essai <- function(biomes = list(c("type_sec", "mature"), c("type_frais
 
 # Raster de la grille d'essai (6 x 4) rempli ligne par ligne depuis le coin nord-ouest.
 raster_essai <- function(valeurs) {
-  r <- terra::rast(xmin = BX0, xmax = BX0 + 150, ymin = BY1 - 100, ymax = BY1,
-                   resolution = 25, crs = "EPSG:2154")
+  r <- terra::rast(xmin = BX0, xmax = BX0 + 120, ymin = BY1 - 80, ymax = BY1,
+                   resolution = 20, crs = "EPSG:2154")
   terra::values(r) <- valeurs
   r
 }
@@ -56,7 +56,7 @@ zone_essai <- function() {
   write_grid_raster(raster_essai(rep(30, 24)), file.path(z, "site_potential.tif"), "FLT4S",
                     names = "h_pot_m")
   write_categories(1L, "h_pot_m", file.path(z, "site_potential.csv"))
-  # polygones nemeton : S01 = colonnes 0 à 2 (x 0-75), S02 = colonnes 3 et 4 (x 75-125), colonne 5 hors polygone
+  # polygones nemeton : S01 = colonnes 0 à 2 (x 0-60), S02 = colonnes 3 et 4 (x 60-100), colonne 5 hors polygone
   uint(rep(c(1L, 1L, 1L, 2L, 2L, NA), 4), "stand_map.tif")
   write_categories(1:2, c("S01", "S02"), file.path(z, "stand_map.csv"))
   write_parquet_tbl(data.frame(stand_id = c("S01", "S02"), species = c("09", "61"),
@@ -145,7 +145,7 @@ test_that("biomes_run : orphelines comptées et listées par cell_id, trouée no
   # cell_id attendus : (1,1) -> 7 ; (2,4) -> 16 ; (3,0) -> 18 ; la trouée (0,5) -> 5 est exclue
   expect_equal(which(is.na(v)) - 1L, c(5L, 7L, 16L, 18L))
   # un point du terrain tombe au bon endroit : le centre de (ligne 2, colonne 4), x puis y
-  xy <- matrix(c(BX0 + 4.5 * 25, BY1 - 2.5 * 25), ncol = 2)
+  xy <- matrix(c(BX0 + 4.5 * 20, BY1 - 2.5 * 20), ncol = 2)
   expect_equal(terra::cellFromXY(veg, xy) - 1, 16)
   expect_true(is.na(terra::extract(veg, xy)[1, 1]))
   rapport <- lire_rapport(z)
@@ -255,7 +255,7 @@ test_that("biomes_stands : le polygone de chaque cellule vient de stand_map, ess
   expect_equal(st$table$species, c("09", "61"))                 # zéro de tête gardé
   expect_equal(st$rank, rep(c(1L, 1L, 1L, 2L, 2L, NA), 4))
   # le centre de (ligne 0, colonne 3) est dans S02 : x vers l'est d'abord, y vers le nord
-  cell <- terra::cellFromXY(grid, cbind(BX0 + 3.5 * 25, BY1 - 0.5 * 25))
+  cell <- terra::cellFromXY(grid, cbind(BX0 + 3.5 * 20, BY1 - 0.5 * 20))
   expect_equal(st$table$stand_id[st$rank[cell]], "S02")
 })
 
@@ -266,7 +266,7 @@ test_that("cellules forestières hors polygone : cell_id, x et y des centres (x 
   out <- outside_polygon_cells(grid, forest, biomes_stands(z, grid)$rank)
   expect_equal(out$cell_id, c(11, 17, 23))
   # cell_id 11 = ligne 1, colonne 5 : centre à 5,5 mailles de l'ouest et 1,5 maille du nord
-  expect_equal(c(out$x[1], out$y[1]), c(BX0 + 5.5 * 25, BY1 - 1.5 * 25))
+  expect_equal(c(out$x[1], out$y[1]), c(BX0 + 5.5 * 20, BY1 - 1.5 * 20))
   expect_equal(terra::cellFromXY(grid, cbind(out$x, out$y)) - 1, out$cell_id)
 })
 
@@ -281,7 +281,7 @@ test_that("au-delà du seuil, les cell_id hors polygone vont dans un CSV joint, 
   tab <- utils::read.csv(csv)
   expect_equal(names(tab), c("cell_id", "x", "y"))
   expect_equal(tab$cell_id, c(11, 17, 23))
-  expect_equal(c(tab$x[1], tab$y[1]), c(BX0 + 5.5 * 25, BY1 - 1.5 * 25))
+  expect_equal(c(tab$x[1], tab$y[1]), c(BX0 + 5.5 * 20, BY1 - 1.5 * 20))
   rapport <- lire_rapport(z)
   attendu(rapport, "des 2 premières des 3 cellules signalées : 11, 17 ;")
   attendu(rapport, "rapport_biomes_hors_polygone.csv", fixed = TRUE)
@@ -399,12 +399,12 @@ test_that("run_biomes : le jeu fictif ne laisse aucune cellule forestière sans 
   expect_equal(sp, 0L)
   expect_equal(s, 0L)
   attendu(lire_rapport(zone), "0 cellule forestière sans type de végétation", fixed = TRUE)
-  # 176 cellules forestières hors polygone nemeton : 50 dans le rapport, toutes dans le CSV joint
-  attendu(lire_rapport(zone), "des 50 premières des 176 cellules signalées")
+  # 275 cellules forestières hors polygone nemeton : 50 dans le rapport, toutes dans le CSV joint
+  attendu(lire_rapport(zone), "des 50 premières des 275 cellules signalées")
   tab <- utils::read.csv(file.path(zone, "rapport_biomes_hors_polygone.csv"))
-  expect_equal(nrow(tab), 176L)
-  expect_equal(tab$cell_id[1], 814)   # ligne 20, colonne 14 : x 700362,5 ; y 6500487,5 (forêt sans polygone)
-  expect_equal(c(tab$x[1], tab$y[1]), c(700362.5, 6500487.5))
+  expect_equal(nrow(tab), 275L)
+  expect_equal(tab$cell_id[1], 1268)  # ligne 25, colonne 18 : x 700370 ; y 6500490 (forêt sans polygone) ; 176 × 1,5625 = 275 cellules de 20 m
+  expect_equal(c(tab$x[1], tab$y[1]), c(700370, 6500490))
 })
 
 test_that("biomes se charge avec config, validateur, commun, modules et biomes seuls : run_biomes rend 0", {

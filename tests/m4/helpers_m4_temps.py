@@ -41,14 +41,14 @@ YEARS = 15              # horizon court (CI, plan §6 point 3) : 2037 n'est pas 
 STEP = 10               # config.yml du dépôt (assets.year_step)
 STEP_FIN = 5            # second réglage, pour le test discriminant du pas et des années périmées
 TILE = 500.0
-AIRE_CELLULE_HA = 0.0625
+AIRE_CELLULE_HA = 0.04
 TOL_REL = 1e-9          # « recalcul arithmétique exact » (contrat cell_sheet v2)
 MENTION_ECO = "non validée écologiquement"
 MENTION_VC = "volume et carbone non calculés"
 CHARGE = "m4_charge"
 CHARGE_VIVANTS = {2022: 100_013, 2023: 100_000}     # T8 : exactement 100 000 la dernière année
 CHARGE_MORTS = {2022: 0, 2023: 13}
-POINT_CONNU = (700_012.5, 6_500_987.5)             # fiche 047 : tuile t_700000_6500500, cellule 0
+POINT_CONNU = (700_010.0, 6_500_990.0)             # fiche 047 : tuile t_700000_6500500, cellule 0
 
 
 def retained_years(t0: int, years: int, step: int) -> list[int]:

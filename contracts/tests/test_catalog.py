@@ -62,11 +62,11 @@ def test_geotiff_profile_matches_its_schema():
 
 
 def test_grid_size_is_the_same_in_config_and_profile():
-    """25 m (ADR 0001) est écrit à deux endroits : ils doivent dire la même chose."""
+    """20 m (ADR 0009) est écrit à deux endroits : ils doivent dire la même chose."""
     config = json.loads((CONTRACTS / "json" / "config.schema.json").read_text(encoding="utf-8"))
     profile = json.loads((CONTRACTS / "geotiff_profile.json").read_text(encoding="utf-8"))
     resolution = config["properties"]["grid"]["properties"]["resolution_m"]["const"]
-    assert resolution == profile["variants"]["grille"]["pixel_size_m"] == 25
+    assert resolution == profile["variants"]["grille"]["pixel_size_m"] == 20
 
 
 def test_catalog_points_to_existing_schemas():

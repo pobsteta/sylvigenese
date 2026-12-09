@@ -22,8 +22,8 @@ import test_m3_non_regression as NR      # empreinte() et _egal() de M3a, import
 REF_M3 = H.ROOT / "tests" / "m3" / "reference"
 # Relevés le 26/11/2026 avant toute mission de M5a : la référence de M3a ne bouge pas en M5a (T5, Q4).
 SHA_REFERENCE_M3 = {
-    "nominal.json": "0df7a4d1abdf47dc1929b154c25349eb29fcf6fedf996266140fad1fba2e2b5b",
-    "entrees/MANIFEST.json": "9ff2e8956ac699f9ddce28540f11a27153cc5b35d2d006719354d1d86f974ea1",
+    "nominal.json": "b142cd24c821fce92c496767dac28cc9fe67d5f9399cd5d45353697f7d4fe90f",
+    "entrees/MANIFEST.json": "130935b350d46f56aff3f7ea4badedc3b9ccd3b7a9b6221d0f768623ed4388d6",
     "u_table.csv": "e00db38e93fe8f530573d5a4c11bbcd467a4f06c8a89622c87a92a93d596d384",
 }
 MENTIONS_COHORTS = {"gibier", "sous_bois", "fructification"}
@@ -41,7 +41,7 @@ def test_la_reference_de_m3a_est_inchangee(rel):
     p = REF_M3 / rel
     assert p.is_file(), f"{p} absent"
     assert hashlib.sha256(p.read_bytes()).hexdigest() == SHA_REFERENCE_M3[rel], \
-        f"{rel} a changé : en M5a, la référence de M3a ne se regèle pas (mode ifn_direct, décision Q4)"
+        f"{rel} a changé : la référence de M3a n a été refigée qu une fois, à 20 m (ADR 0009, mission 210) ; hors de cette décision elle ne se regèle pas"
 
 
 def test_ifn_direct_redonne_l_empreinte_de_m3a(massif_ifn_direct):
