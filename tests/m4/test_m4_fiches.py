@@ -64,12 +64,16 @@ def test_h0_de_chaque_cellule_est_renseigne_et_positif(cells, oracle):
         assert h0 != oracle.h0_nd and h0 > 0, f"cellule {cid} : h0 = {h0}"
 
 
-def test_composition_codes_au_referentiel_et_parts_sommant_a_un(cells):
+def test_composition_codes_au_referentiel_et_parts_sommant_a_un(cells, oracle):
     groupe = H.species_group()
     for cid, c in cells.items():
         for y in c["years"]:
             comp = y["composition"]
-            assert comp, f"cellule {cid} : composition vide pour une cellule forestière"
+            if not comp:
+                # À 20 m (ADR 0009), une cellule forestière peut ne contenir aucun arbre détecté (4 arbres par cellule en
+                # moyenne) : sa composition est vide, dite telle quelle, jamais inventée. Elle n'est licite que sans arbre.
+                assert not oracle.species_in_cell(cid), f"cellule {cid} : composition vide malgré des arbres"
+                continue
             codes = [e["species"] for e in comp]
             assert len(codes) == len(set(codes)), f"cellule {cid} : essence en double dans la composition"
             assert set(codes) <= set(groupe), f"cellule {cid} : essences hors contracts/species.csv : {set(codes) - set(groupe)}"
@@ -82,7 +86,11 @@ def test_composition_contient_l_essence_du_polygone_et_celles_des_arbres(cells, 
     for cid, c in cells.items():
         codes = {e["species"] for e in c["years"][0]["composition"]}
         stand = oracle.cell_values(cid)["stand"]
-        if stand is not None:
+        # Un centre de cellule exactement sur la limite de deux polygones (x = 350 ou 650 m, colonnes 17 et 32 à 20 m) est
+        # tranché par la règle de prepare ; ses arbres peuvent être de l'autre polygone : pas d'exigence sur l'essence du polygone.
+        centre_x = oracle.cell_center_x(cid) - H.X0 if hasattr(oracle, "cell_center_x") else H.X0 + (cid % H.NCOLS + 0.5) * H.RES - H.X0
+        sur_limite = centre_x in (350.0, 650.0)
+        if stand is not None and not sur_limite and codes:
             assert oracle.stand_species[stand] in codes, f"cellule {cid} ({stand}) : essence {oracle.stand_species[stand]} absente de {codes}"
         assert oracle.species_in_cell(cid) <= codes, f"cellule {cid} : arbres d'essences {oracle.species_in_cell(cid) - codes} absentes de la composition"
 

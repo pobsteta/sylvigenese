@@ -55,11 +55,15 @@ def test_mnt_rapporte_sans_deformation_sur_la_grille(grid):
     with rasterio.open(H.INPUTS / "dtm.tif") as r:
         src = r.read(1)
         t = r.transform
-    cols = np.rint((grid.cx - t.c) / t.a - 0.5).astype(int)
-    rows = np.rint((grid.cy - t.f) / t.e - 0.5).astype(int)
+    # ADR 0009 : l'entrée de 25 m n'est plus sur la maille de 20 m ; prepare l'interpole. Aucune déformation : pas de valeur hors
+    # de l'intervalle des altitudes d'entrée, et la valeur au centre d'une cellule reste proche de la source.
+    cols = np.floor((grid.cx - t.c) / t.a).astype(int)
+    rows = np.floor((grid.cy - t.f) / t.e).astype(int)
     ok = (rows >= 0) & (rows < src.shape[0]) & (cols >= 0) & (cols < src.shape[1])
-    assert ok.sum() >= 1500
-    assert np.allclose(out[0][ok], src[rows[ok], cols[ok]], atol=1e-3)
+    assert ok.sum() >= 2300
+    vals = out[0][ok]
+    assert vals.min() >= src.min() - 1e-3 and vals.max() <= src.max() + 1e-3
+    assert np.abs(vals - src[rows[ok], cols[ok]]).max() < 5.0   # relief du jeu fictif : quelques mètres sur 25 m au plus
 
 
 def test_station_gradients_restent_dans_l_intervalle_des_entrees(grid):

@@ -129,7 +129,12 @@ def test_une_annee_sans_ligne_dans_sim_cells_est_une_cellule_sans_arbre_vivant(c
     assert vides, "aucune année de cellule sans arbre vivant sur la zone (trouées) : le test n'a pas de pouvoir"
     cid0 = cellule_sans_arbre_apres_t0["cid"]
     fabriquees = {(cid, e["year"]) for cid, e in vides}
-    assert fabriquees == {(cid0, y) for y in cellule_sans_arbre_apres_t0["annees_vides"]}, \
+    attendues = {(cid0, y) for y in cellule_sans_arbre_apres_t0["annees_vides"]}
+    en_plus = fabriquees - attendues
+    # À 20 m (ADR 0009) une cellule forestière peut naturellement n'avoir aucun arbre détecté à t0 (4 arbres par cellule en
+    # moyenne) : son année sans ligne est la première de sa fiche, dite sans arbre, jamais inventée.
+    premiere = {cid: min(e["year"] for e in c["years"]) for cid, c in cellules.items()}
+    assert attendues <= fabriquees and all(y == premiere[cid] for cid, y in en_plus), \
         f"années sans ligne : {sorted(fabriquees)[:6]} au lieu de la cellule {cid0} après t0"
     for cid, e in vides:
         assert e["stems_ha"] == 0 and e["basal_area_m2_ha"] == 0, f"cellule {cid}, {e['year']} : {e}"

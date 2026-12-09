@@ -219,7 +219,7 @@ def test_fiches_de_cellule(zone):
             cell_sheets[cell["cell_id"]] = cell
     assert len(cell_sheets) == SUMMARY["cells"]["cells"] == 2400
     # cellule 6 (ligne 0, colonne 6) : x de 700 150 à 700 175, y de 6 500 975 à 6 501 000
-    inside = [a for a in trees if 700150 <= a["x"] < 700175 and 6500975 < a["y"] <= 6501000]
+    inside = [a for a in trees if 700120 <= a["x"] < 700140 and 6500980 < a["y"] <= 6501000]
     cell = cell_sheets[6]
     assert (cell["x"], cell["y"]) == (700130.0, 6500990.0)
     year_entry = cell["years"][0]
