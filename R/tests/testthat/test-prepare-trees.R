@@ -63,8 +63,9 @@ test_that("la détection ne dépend pas du stockage de terra : en mémoire ou é
                        h = c(20, 17.3, 24.1), r = c(4, 3.5, 4.5))
   chm <- mnh_synthetique(arbres)
   en_memoire <- detect_trees(chm)
-  ancien <- terra::terraOptions(todisk = TRUE)
-  on.exit(terra::terraOptions(todisk = FALSE), add = TRUE)
+  todisk_avant <- terra::terraOptions(print = FALSE)$todisk
+  terra::terraOptions(todisk = TRUE)
+  on.exit(terra::terraOptions(todisk = todisk_avant), add = TRUE)
   sur_disque <- detect_trees(chm)
   expect_equal(nrow(en_memoire), 3L)
   expect_equal(sur_disque, en_memoire, tolerance = 1e-6)  # h : float32 sur disque
