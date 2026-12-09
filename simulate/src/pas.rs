@@ -61,11 +61,11 @@
 use rayon::prelude::*;
 
 use crate::accroissement::{self, SortiesParSens};
-use crate::alea::packer_essence;
+use crate::alea::{identite, packer_essence};
 use crate::concurrence::{self, Concurrence, GeometrieGrille, IndexParCellule};
 use crate::controles::{self, Comptes, Positivite, Signalement};
 use crate::erreurs::Erreur;
-use crate::etat::{premiers_numeros, ArbreNouveau, EtatArbres};
+use crate::etat::{ArbreNouveau, EtatArbres};
 use crate::hauteur::{self, AllometrieCw, AllometrieHcb, AvanceeHdom, Courbe, ReferenceKorf};
 use crate::mortalite;
 use crate::parametres::{
@@ -988,7 +988,7 @@ fn compter_recrues(
 }
 
 /// Les recrues d'une cellule, numérotées à partir de `premier`.
-#[allow(clippy::too_many_arguments)]
+/// Les recrues d'une cellule, identifiées par (cellule, année, rang dans la cellule), sans compteur global.
 fn creer_recrues(
     cellules: &Cellules,
     resume: &ResumeCellule,
@@ -996,7 +996,6 @@ fn creer_recrues(
     modeles: &Modeles,
     cellule: usize,
     nombres: &[(usize, u64)],
-    premier: u64,
     graine: u64,
     annee: i32,
 ) -> Result<(Vec<(u64, usize, ArbreNouveau)>, SortiesParSens, u64), Erreur> {
@@ -1024,7 +1023,7 @@ fn creer_recrues(
         )
         .map_err(|e| avec_contexte(e, annee, &entite))?;
         for _ in 0..*n {
-            let numero = premier + rang_dans_cellule;
+            let numero = identite(cellule as u64, annee, rang_dans_cellule);
             let (x, y) =
                 recrutement::position(graine, annee, numero, modele.packee, x_ouest, y_nord, cote);
             recrues.push((
@@ -1164,7 +1163,6 @@ fn debut_du_pas(
 /// communes aux deux modes.
 #[allow(clippy::too_many_arguments)]
 fn fin_du_pas(
-    etat: &EtatArbres,
     cellules: &Cellules,
     modeles: &Modeles,
     graine: u64,
@@ -1182,7 +1180,6 @@ fn fin_du_pas(
         signalements_arbres,
         ..
     } = debut;
-    let (premiers, _) = premiers_numeros(etat.prochain_numero(), &totaux)?;
     let recrues: Vec<Result<(Vec<(u64, usize, ArbreNouveau)>, SortiesParSens, u64), Erreur>> = (0
         ..resumes.len())
         .into_par_iter()
@@ -1197,7 +1194,6 @@ fn fin_du_pas(
                 modeles,
                 cellule,
                 &nombres_par_cellule[cellule],
-                premiers[cellule],
                 graine,
                 annee,
             )
@@ -1280,7 +1276,7 @@ pub fn pas_annuel(
         totaux.push(total);
         nombres_par_cellule.push(liste);
     }
-    fin_du_pas(etat, cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)
+    fin_du_pas(cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)
 }
 
 // ------------------------------------------------------------------------------------------
@@ -1788,6 +1784,6 @@ pub fn pas_annuel_cohortes(
         totaux.push(total);
         nombres_par_cellule.push(liste);
     }
-    let resultat = fin_du_pas(etat, cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)?;
+    let resultat = fin_du_pas(cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)?;
     Ok((resultat, semis_fin))
 }

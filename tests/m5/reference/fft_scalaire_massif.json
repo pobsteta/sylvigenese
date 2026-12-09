@@ -1,20 +1,20 @@
 {
  "empreintes": {
   "cells/year=2022/part-00000.parquet": "ac51977140f8301b7416308964c4bf2dbe3fd09ccc9a034dd8149fc7165208c1",
-  "cells/year=2023/part-00000.parquet": "3b800227ff799a87691280b44ce98364c9237d08b84a53ed48d9adf6578d5f30",
-  "cells/year=2024/part-00000.parquet": "10998f3cfa4aeadcd65a0b22162dd2e7e709e9c0ed96f7ee2886f63cc69bcc87",
-  "cells/year=2025/part-00000.parquet": "660fc6407bf7cdeb4e5751288e9a22fc658bc976b17060044615338b12f6f090",
+  "cells/year=2023/part-00000.parquet": "ac8c97563b73bc677a7f0bbd1ab959861a75cfef0e3b76de33df46716313f54e",
+  "cells/year=2024/part-00000.parquet": "17e2e21b4ca53f35bafde94a9144bea60962ab4a20da03bf9d000545e694b21a",
+  "cells/year=2025/part-00000.parquet": "36516242c4ffe26432cb06e446b45ce03e0ef7c3654931269c6868a52de6266a",
   "flags.parquet": "90ed1f386be5e31eefe6573750d85153b3c5f34e41cf4b04dd9448f26ee3e380",
-  "run.json": "{\"buffer_cells\": 204, \"cells_at_height_ceiling\": 3153, \"deaths\": 1560, \"domain_outputs\": {\"ba_plot\": {\"above\": 208737, \"below\": 121}, \"ba_species\": {\"above\": 0, \"below\": 0}, \"bal\": {\"above\": 179522, \"below\": 0}, \"coarse_bioclim_700m\": {\"above\": 102198, \"below\": 91792}, \"coarse_hydric_700m\": {\"above\": 39669, \"below\": 69601}, \"d130\": {\"above\": 58197, \"below\": 57026}, \"rel_d\": {\"above\": 8, \"below\": 105025}, \"trophic\": {\"above\": 13929, \"below\": 6417}}, \"edge_disks\": 7062, \"gaps_recolonised\": 0, \"level\": \"massif\", \"mixed_cells\": 4966, \"not_simulated\": [\"sous_bois\", \"gibier\", \"fructification\"], \"provisional_share\": 1.0, \"recruitment\": \"cohorts\", \"recruits\": 69852, \"schema_version\": 1, \"seed\": 42, \"seedling_stock_limited\": 207, \"t0\": 2022, \"trees_dh_set_to_zero\": 0, \"years\": 3, \"zeroed_values\": 15585}",
-  "trees/year=2022/part-00000.parquet": "da0f963e8b15ce89643f017bcabf90c0454ceb7f4deac72f3e3e726b8a53b300",
-  "trees/year=2023/part-00000.parquet": "d08155f133a682e2e0eaeae28d15b68b8e460b93efa0156660e0481e99712896",
-  "trees/year=2024/part-00000.parquet": "e75e742d64c48f516e76924b9b5df41334610ce535c5a2e0d3279cc6d7bc2a06",
-  "trees/year=2025/part-00000.parquet": "cca9434647575d0af933cc7e958a862a02e2028b5833b4cabdbac30b96665ab9"
+  "run.json": "{\"buffer_cells\": 204, \"cells_at_height_ceiling\": 3153, \"deaths\": 1517, \"domain_outputs\": {\"ba_plot\": {\"above\": 208896, \"below\": 171}, \"ba_species\": {\"above\": 0, \"below\": 0}, \"bal\": {\"above\": 179587, \"below\": 0}, \"coarse_bioclim_700m\": {\"above\": 102131, \"below\": 91895}, \"coarse_hydric_700m\": {\"above\": 39679, \"below\": 69587}, \"d130\": {\"above\": 58177, \"below\": 57029}, \"rel_d\": {\"above\": 7, \"below\": 105028}, \"trophic\": {\"above\": 13915, \"below\": 6420}}, \"edge_disks\": 7064, \"gaps_recolonised\": 0, \"level\": \"massif\", \"mixed_cells\": 4966, \"not_simulated\": [\"sous_bois\", \"gibier\", \"fructification\"], \"provisional_share\": 1.0, \"recruitment\": \"cohorts\", \"recruits\": 69857, \"schema_version\": 1, \"seed\": 42, \"seedling_stock_limited\": 202, \"t0\": 2022, \"trees_dh_set_to_zero\": 0, \"years\": 3, \"zeroed_values\": 15587}",
+  "trees/year=2022/part-00000.parquet": "22881e0f38dd5cb838da35223c1dc95849c7957be438d03b5c89d5508d659058",
+  "trees/year=2023/part-00000.parquet": "97504731cbe69436b1213468e287e5aba141174e98173201754a7550b0d4e371",
+  "trees/year=2024/part-00000.parquet": "46a07538c580a559884842efa3f22476f2f3514c4bd0048f22c09a0859492ea2",
+  "trees/year=2025/part-00000.parquet": "3a196afdee122f06560ce6c64f1981d1a7920bcf63f7a6f6e17057fe5a2d8e74"
  },
  "origine": {
-  "binaire_sha256_16": "ca89a10ab8641000",
+  "binaire_sha256_16": "ae0bf218f2ebc51d",
   "grille_m": 20,
   "mission": 210,
-  "texte": "Référence refigée à 20 m par l'avenant du 09/12/2026 à l'ADR 0006 (grille de 20 m, ADR 0009) : même chemin scalaire de la FFT (rustfft et realfft sans options par défaut), massif fictif en cohorts à 20 m, 3 ans, graine 42, 1 fil, K = 1 ; zone nommée m5_fft_chemin_fige ; mêmes ignorés que la référence historique. L'ancienne référence à 25 m (binaire f701c8e5347366a8, mission 093) est gardée dans fft_scalaire_massif_25m_historique.json ; la preuve de lignée de bench/results/m5_fft_identite.csv porte sur elle."
+  "texte": "Référence refigée à l'étape 7 (mission 210, avenant du 09/12/2026 à l'ADR 0006) : l'identité d'un arbre vient de sa position (cellule, année de naissance, rang) et non d'un compteur global, donc les tirages de mortalité et les positions des recrues changent ; même chemin scalaire de la FFT, massif fictif en cohorts à 20 m, 3 ans, graine 42, 1 fil, K = 1 ; zone m5_fft_chemin_fige. L'ancienne référence à 20 m (compteur) est gardée dans fft_scalaire_massif_20m_compteur_historique.json, celle à 25 m (binaire f701c8e5347366a8, mission 093) dans fft_scalaire_massif_25m_historique.json ; la preuve de lignée de bench/results/m5_fft_identite.csv porte sur la seconde."
  }
 }

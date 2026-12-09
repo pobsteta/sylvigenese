@@ -217,3 +217,23 @@ La même décision (orchestrateur, par délégation de Pascal, 09/12/2026) couvr
 résumé par année et essence de la zone d'essai de 8 × 6 cellules, passée de 25 m à 20 m. Seul le jeu d'entrée change (maille,
 positions des 600 arbres) ; le moteur n'est pas modifié. L'ancienne référence est gardée dans
 `resume_zone_essai_25m_historique.csv`. Réversibilité : remettre l'historique en référence courante et `PAS = 25.0`.
+
+## Avenant du 09/12/2026 : identités de position et échange de bordures pour C20 (étape 7, mission 210)
+
+Plan : `docs/plans/c20-catalogue-de-dalles.md` (validé par l'orchestrateur, par délégation de Pascal). Règle de référence :
+ADR 0006 de nemetonplateforme (calcul par catalogue de dalles).
+
+- **Identités dérivées de la position.** L'identité d'un arbre n'est plus un compteur global mais
+  `identite(cellule, année de naissance, rang)` (`alea::identite`, mélange SplitMix). Arbres initiaux : année 0, rang dans la
+  cellule après tri par (cellule, `tree_id`) ; recrues : année du pas, rang dans la cellule. Un découpage en dalles redonne donc
+  les mêmes identités, donc les mêmes tirages. Les cohortes du niveau SER tiraient déjà par cellule : inchangées.
+- **Effet sur les résultats.** Seul le niveau massif (arbres) change : tirages de mortalité et positions des recrues.
+  `resume_zone_essai.csv` est refigé (`SIMULATE_FIGER_REFERENCE=1`) ; l'ancienne référence à 20 m (compteur) est gardée dans
+  `resume_zone_essai_20m_compteur_historique.csv` (SHA-256 dans `resume_zone_essai.origine.json`, vérifié par
+  `tests/m5/test_resume_zone_essai_lignee.py`). Réversibilité : remettre l'historique en référence et l'ancien compteur.
+- **Échange de bordures par disque (décision de l'orchestrateur, par délégation de Pascal).** Deux années d'état à la fois
+  sur disque (t et t+1, environ 42 Go) ; l'état de t−1 est supprimé dès que t+1 est complet et marqué `.done` ; les années
+  retenues pour les sorties (`cells/`, `trees/` du cœur) sont conservées. Avant de lancer, au moins 60 Go libres, sinon arrêt
+  avec un message clair.
+- **Limite mémoire des sessions.** Les essais de cette étape sont faits sous une limite de mémoire de session (14 Go) ;
+  tout besoin supérieur sera dit ici et dans la PR, non contourné.

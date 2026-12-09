@@ -7,11 +7,14 @@
 //! - Une colonne par grandeur (`Vec<f64>` pour x, y, d130, h) : le pas annuel lit l'état figé
 //!   au 1er janvier et écrit ses mises à jour dans des colonnes séparées (mission 037).
 //! - Ordre des axes : `x` = est, `y` = nord, en mètres, **EPSG:2154** (Lambert-93).
-//! - **Numéro stable** : les arbres initiaux sont triés par `tree_id` (ordre des octets) et
-//!   numérotés 0, 1, 2… ; les recrues d'une année reçoivent les numéros suivants par une somme
-//!   de préfixes séquentielle sur les comptes par cellule ([`premiers_numeros`]), en ordre fixe.
-//!   Le numéro sert d'`entité` à l'aléa ([`crate::alea`]) : il ne dépend jamais du nombre de fils.
-//!   Un numéro n'est jamais réattribué, même après le retrait des morts.
+//! - **Identité dérivée de la position** (ADR 0006 de nemetonplateforme, mission 210 étape 7) :
+//!   la colonne `numero` porte l'identité de l'arbre, [`crate::alea::identite`] de (cellule,
+//!   année de naissance, rang dans la cellule). Les arbres initiaux sont triés par (cellule,
+//!   `tree_id` en ordre des octets) et reçoivent leur rang dans la cellule ; les recrues d'une
+//!   année reçoivent leur rang dans la cellule, dans l'ordre fixe des essences. Plus de compteur
+//!   global : l'identité, donc l'aléa ([`crate::alea`]), ne dépend ni du nombre de fils ni du
+//!   découpage en dalles. L'ordre de l'état (initiaux, puis recrues de chaque année par cellule
+//!   croissante) est le même pour toute sous-grille : il est canonique.
 //! - Toute réservation passe par `try_reserve_exact` : un manque de mémoire donne le code 4,
 //!   jamais un arrêt brutal du noyau (spec §6).
 //!
@@ -20,7 +23,7 @@
 
 use std::collections::HashSet;
 
-use crate::alea::packer_essence;
+use crate::alea::{identite, packer_essence, ANNEE_INITIALE};
 use crate::erreurs::Erreur;
 use crate::memoire;
 
@@ -62,34 +65,41 @@ pub struct EtatArbres {
     pub d130: Vec<f64>,
     pub h: Vec<f64>,
     pub vivant: Vec<bool>,
-    /// Le numéro que recevra le prochain arbre ajouté.
-    prochain: u64,
 }
 
 impl EtatArbres {
-    /// Un état vide ; le premier arbre ajouté aura le numéro 0.
+    /// Un état vide.
     pub fn vide() -> EtatArbres {
         EtatArbres::default()
     }
 
-    /// Construit l'état initial : tri par `tree_id`, numéros 0 … n − 1, tous vivants.
+    /// Construit l'état initial : tri par (cellule, `tree_id`), identité (cellule, [`ANNEE_INITIALE`], rang dans
+    /// la cellule), tous vivants.
     ///
     /// Code 2 si un `tree_id` est vide ou en double, ou si un code d'essence est hors motif ;
     /// code 4 si la mémoire manque.
     pub fn depuis_initiaux(mut arbres: Vec<ArbreNouveau>) -> Result<EtatArbres, Erreur> {
-        arbres.sort_by(|a, b| a.tree_id.as_bytes().cmp(b.tree_id.as_bytes()));
-        for paire in arbres.windows(2) {
-            if paire[0].tree_id == paire[1].tree_id {
+        arbres.sort_by(|a, b| {
+            a.cellule.cmp(&b.cellule).then_with(|| a.tree_id.as_bytes().cmp(b.tree_id.as_bytes()))
+        });
+        let mut ids: HashSet<&str> = HashSet::new();
+        for arbre in &arbres {
+            if !ids.insert(arbre.tree_id.as_str()) {
                 return Err(Erreur::entree_refusee(format!(
                     "tree_id « {} » en double dans l'état initial",
-                    paire[0].tree_id
+                    arbre.tree_id
                 )));
             }
         }
+        drop(ids);
         let mut etat = EtatArbres::vide();
         etat.reserver(arbres.len())?;
+        let mut rang: u64 = 0;
+        let mut derniere: Option<u64> = None;
         for arbre in arbres {
-            let numero = etat.prochain;
+            rang = if derniere == Some(arbre.cellule) { rang + 1 } else { 0 };
+            derniere = Some(arbre.cellule);
+            let numero = identite(arbre.cellule, ANNEE_INITIALE, rang);
             etat.ajouter(numero, arbre)?;
         }
         Ok(etat)
@@ -103,11 +113,6 @@ impl EtatArbres {
     /// Vrai si l'état n'a aucun arbre.
     pub fn is_empty(&self) -> bool {
         self.numero.is_empty()
-    }
-
-    /// Le numéro que recevra le prochain arbre ajouté.
-    pub fn prochain_numero(&self) -> u64 {
-        self.prochain
     }
 
     /// Réserve la place de `supplementaires` arbres dans chaque colonne. Code 4 si elle manque.
@@ -146,18 +151,11 @@ impl EtatArbres {
         Ok(())
     }
 
-    /// Ajoute un arbre vivant sous le numéro `numero`, qui doit être le prochain numéro
-    /// (les recrues s'ajoutent en ordre fixe, après [`premiers_numeros`]).
+    /// Ajoute un arbre vivant sous l'identité `numero` ([`crate::alea::identite`]). Les recrues
+    /// s'ajoutent en ordre fixe : par cellule croissante.
     ///
-    /// Code 1 si le numéro n'est pas le prochain ; code 2 si le `tree_id` est vide ou si
-    /// l'essence est hors motif ; code 4 si la mémoire manque.
+    /// Code 2 si le `tree_id` est vide ou si l'essence est hors motif ; code 4 si la mémoire manque.
     pub fn ajouter(&mut self, numero: u64, arbre: ArbreNouveau) -> Result<(), Erreur> {
-        if numero != self.prochain {
-            return Err(Erreur::interne(format!(
-                "numéro d'arbre {numero} ajouté alors que le prochain est {}",
-                self.prochain
-            )));
-        }
         if arbre.tree_id.is_empty() {
             return Err(Erreur::entree_refusee("tree_id vide".to_string()));
         }
@@ -177,14 +175,10 @@ impl EtatArbres {
         self.d130.push(arbre.d130);
         self.h.push(arbre.h);
         self.vivant.push(true);
-        self.prochain = numero
-            .checked_add(1)
-            .ok_or_else(|| Erreur::interne("numéros d'arbre épuisés (2^64)".to_string()))?;
         Ok(())
     }
 
-    /// Retire les arbres morts en gardant l'ordre (donc les numéros) des vivants.
-    /// Le prochain numéro ne change pas : un numéro n'est jamais réattribué.
+    /// Retire les arbres morts en gardant l'ordre (donc les identités) des vivants.
     pub fn retirer_morts(&mut self) {
         let mut garde = 0;
         for rang in 0..self.len() {
@@ -238,16 +232,12 @@ impl EtatArbres {
                 )));
             }
         }
+        let mut identites: HashSet<u64> = HashSet::with_capacity(n);
         for rang in 0..n {
-            if rang > 0 && self.numero[rang] <= self.numero[rang - 1] {
+            if !identites.insert(self.numero[rang]) {
                 return Err(Erreur::interne(format!(
-                    "numéros d'arbre non croissants au rang {rang}"
-                )));
-            }
-            if self.numero[rang] >= self.prochain {
-                return Err(Erreur::interne(format!(
-                    "numéro d'arbre {} au-delà du prochain ({})",
-                    self.numero[rang], self.prochain
+                    "identité d'arbre {} en double au rang {rang}",
+                    self.numero[rang]
                 )));
             }
         }
@@ -293,21 +283,3 @@ impl EtatArbres {
     }
 }
 
-/// Premiers numéros des recrues de chaque cellule : somme de préfixes séquentielle, dans
-/// l'ordre des cellules donné. `comptes[c]` recrues pour la c-ième cellule ; la cellule c reçoit
-/// les numéros `premiers[c]` … `premiers[c] + comptes[c] − 1`. Rend aussi le prochain numéro
-/// après toutes les recrues. Code 1 si les numéros dépassent 2^64.
-pub fn premiers_numeros(prochain: u64, comptes: &[u64]) -> Result<(Vec<u64>, u64), Erreur> {
-    let mut premiers: Vec<u64> = Vec::new();
-    premiers
-        .try_reserve_exact(comptes.len())
-        .map_err(|_| memoire::erreur_allocation(comptes.len(), "numéros des recrues"))?;
-    let mut suivant = prochain;
-    for compte in comptes {
-        premiers.push(suivant);
-        suivant = suivant.checked_add(*compte).ok_or_else(|| {
-            Erreur::interne("numéros d'arbre épuisés (2^64) pendant le recrutement".to_string())
-        })?;
-    }
-    Ok((premiers, suivant))
-}

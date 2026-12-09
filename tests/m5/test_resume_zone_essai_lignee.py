@@ -35,3 +35,13 @@ def test_les_deux_references_ont_les_memes_annees_et_essences():
     entete, cles = _cles(REF / "resume_zone_essai.csv")
     entete_h, cles_h = _cles(REF / "resume_zone_essai_25m_historique.csv")
     assert entete == entete_h and cles == cles_h
+
+
+def test_l_historique_a_20_m_a_compteur_est_intact_et_distinct_de_la_reference_courante():
+    o = _origine()
+    historique = REF / o["historique_20m_compteur"]
+    assert hashlib.sha256(historique.read_bytes()).hexdigest() == o["historique_20m_compteur_sha256"]
+    assert historique.read_bytes() != (REF / "resume_zone_essai.csv").read_bytes()
+    entete, cles = _cles(REF / "resume_zone_essai.csv")
+    entete_h, cles_h = _cles(historique)
+    assert entete == entete_h and cles == cles_h
