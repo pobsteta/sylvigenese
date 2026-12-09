@@ -54,6 +54,23 @@ test_that("un arbre isolé est détecté à sa place, x vers l'est et y vers le 
   expect_equal(terra::cellFromRowCol(chm, d$row, d$col), terra::cellFromXY(chm, cbind(d$x, d$y)))
 })
 
+test_that("la détection ne dépend pas du stockage de terra : en mémoire ou écrite sur disque (mission 213)", {
+  # Sur un grand MNH (Couchey, 364 millions de cellules) terra écrit les rasters intermédiaires
+  # sur disque, en float32 ; le test d'égalité du maximum local ne retrouvait plus aucun sommet
+  # (0 arbre au lieu de ~1 000 par extrait de 250 m). todisk = TRUE reproduit ce régime sur un
+  # petit MNH simulé.
+  arbres <- data.frame(x = c(700010.25, 700025.75, 700015.25), y = c(6500027.75, 6500012.25, 6500008.75),
+                       h = c(20, 17.3, 24.1), r = c(4, 3.5, 4.5))
+  chm <- mnh_synthetique(arbres)
+  en_memoire <- detect_trees(chm)
+  todisk_avant <- terra::terraOptions(print = FALSE)$todisk
+  terra::terraOptions(todisk = TRUE)
+  on.exit(terra::terraOptions(todisk = todisk_avant), add = TRUE)
+  sur_disque <- detect_trees(chm)
+  expect_equal(nrow(en_memoire), 3L)
+  expect_equal(sur_disque, en_memoire, tolerance = 1e-6)  # h : float32 sur disque
+})
+
 test_that("deux arbres éloignés donnent deux sommets, deux arbres collés un seul", {
   loin <- mnh_synthetique(data.frame(x = c(700010.25, 700030.25), y = c(6500020.25, 6500020.25),
                                      h = c(20, 22), r = 4))
