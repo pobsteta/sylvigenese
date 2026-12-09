@@ -14,99 +14,99 @@
    "vivants": 14080
   },
   "2023": {
-   "g_total_m2_ha": 227320.02169581002,
+   "g_total_m2_ha": 227180.29285840006,
    "lignes": 17737,
    "lignes_cellules": 2979,
-   "morts": 200,
+   "morts": 207,
    "recrues": 3657,
-   "somme_d130": 1261377.0585747038,
-   "somme_h": 429070.244811712,
-   "somme_x": 12284740988.014198,
-   "somme_y": 113998854679.79164,
-   "stems_total_ha": 438425.0,
-   "vivants": 17537
+   "somme_d130": 1260563.545473288,
+   "somme_h": 428847.2438781318,
+   "somme_x": 12279845043.227654,
+   "somme_y": 113953351409.0454,
+   "stems_total_ha": 438250.0,
+   "vivants": 17530
   },
   "2032": {
-   "g_total_m2_ha": 220431.47006023803,
-   "lignes": 47145,
-   "lignes_cellules": 6074,
-   "morts": 611,
-   "recrues": 34827,
-   "somme_d130": 1492132.4364880973,
-   "somme_h": 727278.7374557193,
-   "somme_x": 32596952177.702538,
-   "somme_y": 302491543613.0698,
-   "stems_total_ha": 1163350.0,
-   "vivants": 46534
+   "g_total_m2_ha": 220558.11558419286,
+   "lignes": 47227,
+   "lignes_cellules": 6106,
+   "morts": 618,
+   "recrues": 34874,
+   "somme_d130": 1494094.855974178,
+   "somme_h": 727948.0986999474,
+   "somme_x": 32649506970.94999,
+   "somme_y": 302979051718.1492,
+   "stems_total_ha": 1165225.0,
+   "vivants": 46609
   },
   "2072": {
-   "g_total_m2_ha": 338717.67595862166,
-   "lignes": 156478,
-   "lignes_cellules": 10042,
-   "morts": 1862,
-   "recrues": 149480,
-   "somme_d130": 4091336.9634249536,
-   "somme_h": 2087147.5452463282,
-   "somme_x": 108307665060.81848,
-   "somme_y": 1005071880252.4678,
-   "stems_total_ha": 3865400.0,
-   "vivants": 154616
+   "g_total_m2_ha": 338379.6733168614,
+   "lignes": 156439,
+   "lignes_cellules": 10069,
+   "morts": 1927,
+   "recrues": 149518,
+   "somme_d130": 4085961.801152462,
+   "somme_h": 2085941.89348489,
+   "somme_x": 108234839176.16586,
+   "somme_y": 1004395959358.3738,
+   "stems_total_ha": 3862800.0,
+   "vivants": 154512
   },
   "2122": {
-   "g_total_m2_ha": 892550.9657241115,
-   "lignes": 406163,
-   "lignes_cellules": 11193,
-   "morts": 4726,
-   "recrues": 402559,
-   "somme_d130": 11365420.021124631,
-   "somme_h": 5582326.752967589,
-   "somme_x": 281203442635.22656,
-   "somme_y": 2609543673615.567,
-   "stems_total_ha": 10035925.0,
-   "vivants": 401437
+   "g_total_m2_ha": 892894.5864120309,
+   "lignes": 406208,
+   "lignes_cellules": 11182,
+   "morts": 4677,
+   "recrues": 402597,
+   "somme_d130": 11360580.701594146,
+   "somme_h": 5591086.209877336,
+   "somme_x": 281269176473.7422,
+   "somme_y": 2610155510516.7773,
+   "stems_total_ha": 10038275.0,
+   "vivants": 401531
   }
  },
  "run": {
-  "cells_at_height_ceiling": 114007,
-  "deaths": 214219,
+  "cells_at_height_ceiling": 114187,
+  "deaths": 214875,
   "domain_outputs": {
    "ba_plot": {
-    "above": 35608800,
-    "below": 2974
+    "above": 35593109,
+    "below": 3399
    },
    "ba_species": {
-    "above": 288905,
+    "above": 288778,
     "below": 0
    },
    "bal": {
-    "above": 33325739,
+    "above": 33305250,
     "below": 0
    },
    "coarse_bioclim_700m": {
-    "above": 15808404,
-    "below": 14577962
+    "above": 15786906,
+    "below": 14573664
    },
    "coarse_hydric_700m": {
-    "above": 7357137,
-    "below": 12016507
+    "above": 7369073,
+    "below": 12005952
    },
    "d130": {
-    "above": 1241198,
-    "below": 643849
+    "above": 1240507,
+    "below": 644473
    },
    "rel_d": {
-    "above": 31,
-    "below": 6241653
+    "above": 30,
+    "below": 6235571
    },
    "trophic": {
-    "above": 2095607,
-    "below": 1355154
+    "above": 2098457,
+    "below": 1358440
    }
   },
-  "edge_disks": 1121425,
-  "mixed_cells": 227747,
+  "edge_disks": 1118412,
+  "mixed_cells": 227828,
   "provisional_share": 1.0,
-  "recruits": 601576,
+  "recruits": 602326,
   "seed": 42,
   "t0": 2022,
   "years": 100,

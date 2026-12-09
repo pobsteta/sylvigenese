@@ -1,0 +1,33 @@
+{
+ "_provenance": "Refigée à 20 m le 09/12/2026 (mission 210, ADR 0009 ; avenant à l'ADR 0006) : l'ancienne référence à 25 m est gardée dans cohorts_comparaison_directe_25m_historique.json. Ancienne provenance : Relevé du 27/11/2026 (mission 084c) : SHA-256 des Parquet de sim/ (sauf flags) rendus par le moteur de la mission 084c (ombre des semis à la forme de TreeMig, comparaison directe de la lumière exp(−k × couvert projeté) au seuil par klighs : part = 1 si l < seuil, 0 sinon, × stress_mortality ; plus de classes de lumière), sur les fixtures de tests/m5 (SER : 32 × 32, 5 ans, une année sur 2 ; massif : 8 ans, K = 1). Il remplace le relevé de la mission 084b (cohorts_ombre_en_classes_084b.json) ; l'état d'avant 084b est cohorts_avant_ombre_treemig.json. SER : identique aux deux anciens (aucune cellule de la SER fictive n'a assez de couvert pour tomber sous le seuil de lumière) ; massif : 16 fichiers sur 18 changent par rapport à 084b et par rapport à l'état d'avant 084b (les deux inchangés : trees 2022 et 2023, avant toute recrue). Régénéré UNE fois le 28/11/2026 (mission 094, avenant du 28/11/2026 à l'ADR 0006) : la FFT prend le chemin scalaire sur toutes les machines. Seuls changent les fichiers cells/ des années écrites après t0 (colonnes de semis ; SER : 2024, 2026, 2027 ; massif : 2023 à 2030) ; cohorts/, trees/ et cells/ de t0 sont inchangés. Écart numérique : bench/results/M5.md §8.1.",
+ "massif_cohorts": {
+  "cells/year=2022/part-00000.parquet": "ac51977140f8301b7416308964c4bf2dbe3fd09ccc9a034dd8149fc7165208c1",
+  "cells/year=2023/part-00000.parquet": "3b800227ff799a87691280b44ce98364c9237d08b84a53ed48d9adf6578d5f30",
+  "cells/year=2024/part-00000.parquet": "10998f3cfa4aeadcd65a0b22162dd2e7e709e9c0ed96f7ee2886f63cc69bcc87",
+  "cells/year=2025/part-00000.parquet": "660fc6407bf7cdeb4e5751288e9a22fc658bc976b17060044615338b12f6f090",
+  "cells/year=2026/part-00000.parquet": "ddb3adfa652eabc0da9c0ff3db908d78c96041bc09e4bc4f2657680d00455327",
+  "cells/year=2027/part-00000.parquet": "6d9e92e4156b0ebd28a5c79cd9bf73d32a00b0af7ada5d3876ee932f67b8c9e0",
+  "cells/year=2028/part-00000.parquet": "ccd62da4804186bb3a01bfd77458d8e70ec966542bb19ae5f2438f34217305d8",
+  "cells/year=2029/part-00000.parquet": "4e4c58982de21180b87f00f434ba8dd170ca22d46d4d16fd642fd20e1cc49a23",
+  "cells/year=2030/part-00000.parquet": "fbac66c769093e1c8cebca6eb1f04a70932a6a26fe1406c29695f600be23780b",
+  "trees/year=2022/part-00000.parquet": "da0f963e8b15ce89643f017bcabf90c0454ceb7f4deac72f3e3e726b8a53b300",
+  "trees/year=2023/part-00000.parquet": "d08155f133a682e2e0eaeae28d15b68b8e460b93efa0156660e0481e99712896",
+  "trees/year=2024/part-00000.parquet": "e75e742d64c48f516e76924b9b5df41334610ce535c5a2e0d3279cc6d7bc2a06",
+  "trees/year=2025/part-00000.parquet": "cca9434647575d0af933cc7e958a862a02e2028b5833b4cabdbac30b96665ab9",
+  "trees/year=2026/part-00000.parquet": "3708d1027ab0d9d6afac27ae4991f3868ef8f75c8b6528565ce67ab62df9e309",
+  "trees/year=2027/part-00000.parquet": "b28350768f46d6896c2c910b08c8fecd5562702f0372453b717afe98f20d53ae",
+  "trees/year=2028/part-00000.parquet": "0fe31191cec6a26b3cc14726c4d7dd16af4f5c0fb100724578cffcf48d7e3278",
+  "trees/year=2029/part-00000.parquet": "1bb487553df998fa9cb12b3958a50bd9f550ce1583c0b3d7e7fed6df30815df2",
+  "trees/year=2030/part-00000.parquet": "78b20742691eb35c8cc48f73fbc07891ca009b2e6132dd22a3f1cc3a601f9b56"
+ },
+ "ser_nominale": {
+  "cells/year=2022/part-00000.parquet": "4daba04afd50fd263b8d4a383ff678211f906f0fabf21c905cd8583486c8ef36",
+  "cells/year=2024/part-00000.parquet": "a44555eb8858fb5aee26c6624fa56d71ecfe666c3a45a8f1be8a06d9d26c2dde",
+  "cells/year=2026/part-00000.parquet": "6151c64bcacfafe77874f738b82bda0958eb8372893852544de335ba690d3491",
+  "cells/year=2027/part-00000.parquet": "10b883b52c8c0f225f306864cb0204c2ac6349d780297759b6c2648264990f07",
+  "cohorts/year=2022/part-00000.parquet": "0ac7fb8b3fb1c68e73424f9a6a0f48a3a1f60b08cf9111aa4ae60ff9bfe94355",
+  "cohorts/year=2024/part-00000.parquet": "738ddf90b948e84d4628c74389e216dd41cd4ea87674d286b9efdb7e9b0d8cd5",
+  "cohorts/year=2026/part-00000.parquet": "19dd41d7845fff3e9c7fa7bb4bbf1279eca2d6db7e9ede6320ca97304996dbba",
+  "cohorts/year=2027/part-00000.parquet": "c1b4257a01e4eb64ae912702b050eb2cb4f794704411b59f70ab46dc3be6ad21"
+ }
+}
