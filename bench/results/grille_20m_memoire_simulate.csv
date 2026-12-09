@@ -1,0 +1,2 @@
+zone,niveau,grille_m,annees,memory_estimate_bytes,memory_estimate_max_bytes,memory_peak_rss_bytes,ecart_estimation_max_contre_residente_pct,duree_s,note
+zone_fictive,massif,20,100,5479860,147612438,430878720,-65.7,164.8,"jeu fictif trop petit : la memoire residente est dominee par le socle du processus (pool de fils, Parquet) ; critere < 10 % non atteint ni mesurable a cette taille ; Couchey et Marsannay n'ont pas pu passer trees (voir journal)"
