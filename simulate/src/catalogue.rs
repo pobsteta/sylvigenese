@@ -2,6 +2,19 @@
 //! (mission 210, étape 7 ; plan `docs/plans/c20-catalogue-de-dalles.md` ; avenant du 09/12/2026 à
 //! l'ADR 0006 ; règle : ADR 0006 de nemetonplateforme, catégorie « itératif »).
 //!
+//! # État de ce module (étape 7b, relecture du 09/12/2026) : PAS ENCORE BRANCHÉ SUR LA SIMULATION COMPLÈTE
+//!
+//! - **Branché** : la convolution des graines par dalles ([`convoluer_par_dalles`]), appelée par `Regeneration::arrivees`
+//!   quand `simulate.regeneration.tiling_cells` est donné. **À ce stade cette clé ne réduit pas la mémoire** : l'état
+//!   complet (tiges, semis, h_dom) et les champs de graines d'une essence restent en mémoire pour toute la grille ; seule
+//!   la taille du tableau de FFT est bornée à la fenêtre d'une dalle.
+//! - **Non branché** : l'ordonnanceur hors mémoire ([`avancer_une_annee`], [`ecrire_dalle`], [`lire_dalle`]) n'est exercé que
+//!   par `tests/catalogue.rs`, sur une dynamique à un réel par cellule. `simuler_et_ecrire` et `pas_annuel` ne l'appellent
+//!   pas : il faudrait un moteur par dalle (couches et index forestier rognés) et des sorties écrites par dalle.
+//! - **Pas codé** : l'appel de [`verifier_disque`] au lancement ; la clé de config `simulate.tiling.memory_ceiling_gb` (le
+//!   plafond de mémoire est un argument de [`cote_de_dalle`]) ; la conservation des années retenues pour les sorties
+//!   (`cells/`, `trees/` du cœur) quand l'état de t−1 est supprimé ; l'index `sim/catalogue.json` ; la mesure de C20.
+//!
 //! Étape du BRIEF codée ici : BRIEF §7, point 1, « arrivée des graines », pour une grille trop grande
 //! pour tenir en mémoire (C20 à 20 m : 74,95 M de cellules).
 //!
@@ -18,7 +31,10 @@
 //!
 //! Les comptes d'entrées de la convolution sont identiques. Les réels reçus ne diffèrent d'un seul
 //! tenant que par l'arrondi de la FFT (tailles de tableau différentes) : tolérance relative de
-//! [`TOLERANCE_FFT`] du maximum du champ, voir `tests/catalogue.rs`. La règle |Q| (`mettre_a_zero`)
+//! [`TOLERANCE_FFT`] = 1e-11 du maximum du champ, pour le champ de graines lui-même (`tests/catalogue.rs`). Les sorties
+//! du moteur passent ensuite par des tiges en f32 et des semis cumulés sur plusieurs années : le test de bout en bout
+//! (`tests/ser.rs`) est plus lâche, 1e-6 relatif pour les tiges f32 (un demi-ulp de f32 vaut 6e-8) et 1e-9 du maximum
+//! pour les semis (f64, cumul de 5 années). La règle |Q| (`mettre_a_zero`)
 //! prend le maximum de **toute la grille** : [`maximum_absolu`] est le maximum des maxima des dalles
 //! (un maximum ne dépend pas de l'ordre), à calculer avant de mettre à zéro.
 //!
@@ -239,7 +255,7 @@ pub fn cote_de_dalle(
     }
     if meilleur == 0 {
         return Err(Erreur::memoire_insuffisante(format!(
-            "catalogue : une dalle de {MULTIPLE_DE_DALLE} × {MULTIPLE_DE_DALLE} cellules ({} octets) × {fils} fils dépasse le plafond de {plafond_octets} octets (simulate.tiling.memory_ceiling_gb)",
+            "catalogue : une dalle de {MULTIPLE_DE_DALLE} × {MULTIPLE_DE_DALLE} cellules ({} octets) × {fils} fils dépasse le plafond de {plafond_octets} octets (plafond de mémoire de l'appelant : la clé de config `simulate.tiling.memory_ceiling_gb` n'existe pas encore, voir l'en-tête du module)",
             octets_de_dalle(MULTIPLE_DE_DALLE, demi_largeur, part_forestiere)
         )));
     }
@@ -274,8 +290,32 @@ fn chemin_du_marqueur(dossier_de_dalle: &Path) -> std::path::PathBuf {
 /// Écrit le marqueur `.done` (la clé de reprise) : à faire en dernier, une fois toutes les sorties de la dalle écrites.
 pub fn marquer_fait(dossier_de_dalle: &Path, cle: &str) -> Result<(), Erreur> {
     fs::create_dir_all(dossier_de_dalle)
-        .and_then(|_| fs::write(chemin_du_marqueur(dossier_de_dalle), cle))
+        .map_err(|e| Erreur::interne(format!("catalogue : {} : {e}", dossier_de_dalle.display())))?;
+    ecrire_atomique(&chemin_du_marqueur(dossier_de_dalle), cle.as_bytes())
         .map_err(|e| Erreur::interne(format!("catalogue : marqueur .done de {} : {e}", dossier_de_dalle.display())))
+}
+
+/// Écrit un fichier sans jamais laisser d'état à moitié écrit sous son nom : écriture dans `<nom>.tmp`, puis renommage
+/// (atomique sur un même système de fichiers). Une coupure laisse au pire un `.tmp`, que la reprise réécrit.
+fn ecrire_atomique(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
+    let mut temporaire = chemin.as_os_str().to_owned();
+    temporaire.push(".tmp");
+    let temporaire = std::path::PathBuf::from(temporaire);
+    fs::write(&temporaire, octets)?;
+    fs::rename(&temporaire, chemin)
+}
+
+/// Retire le marqueur `.done` d'une dalle (absent : rien à faire). À appeler **avant** de réécrire un état : une dalle
+/// en cours de réécriture ne doit jamais passer pour finie.
+fn retirer_le_marqueur(dossier_de_dalle: &Path) -> Result<(), Erreur> {
+    match fs::remove_file(chemin_du_marqueur(dossier_de_dalle)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(Erreur::interne(format!(
+            "catalogue : retrait du marqueur .done de {} : {e}",
+            dossier_de_dalle.display()
+        ))),
+    }
 }
 
 /// Vrai si la dalle est finie **avec cette clé** : pas de marqueur, ou une autre clé, c'est à recalculer.
@@ -344,7 +384,8 @@ pub fn ecrire_dalle(racine: &Path, annee: i32, dalle: &Dalle, valeurs: &[f64], c
     }
     let dossier = dossier_de_dalle(racine, annee, dalle);
     fs::create_dir_all(&dossier).map_err(|e| Erreur::interne(format!("catalogue : {} : {e}", dossier.display())))?;
-    fs::write(dossier.join("etat.bin"), octets_de(valeurs))
+    retirer_le_marqueur(&dossier)?;
+    ecrire_atomique(&dossier.join("etat.bin"), &octets_de(valeurs))
         .map_err(|e| Erreur::interne(format!("catalogue : état de {} : {e}", dossier.display())))?;
     marquer_fait(&dossier, cle)
 }
@@ -404,8 +445,11 @@ pub fn champ_de_la_fenetre<F: Fn(f64) -> f64>(
 /// 2. Maximum de la grille = maximum des maxima ; règle |Q| ; puis état de `annee + 1` = `mise_a_jour(état, arrivée)`,
 ///    écrit dalle par dalle avec son marqueur `.done`.
 ///
-/// Les dalles de `annee + 1` déjà finies avec la clé sont sautées (reprise). L'état de `annee − 1` est supprimé quand
-/// `annee + 1` est complète. Seules une dalle et ses voisines sont en mémoire à la fois.
+/// Reprise : si **toutes** les dalles de `annee + 1` sont finies avec la clé, l'année est sautée. Sinon elle est refaite en
+/// entier (les arrivées de toutes les dalles sont recalculées : le maximum de |Q| est celui de la grille) ; chaque état
+/// de `annee + 1` est alors réécrit **après retrait de son `.done`**, par un fichier temporaire renommé : une coupure
+/// ne laisse jamais une dalle à moitié écrite passer pour finie. L'état de `annee − 1` est supprimé quand `annee + 1` est
+/// complète. Seules une dalle et ses voisines sont en mémoire à la fois.
 #[allow(clippy::too_many_arguments)]
 pub fn avancer_une_annee<F, G>(
     racine: &Path,
@@ -459,7 +503,7 @@ where
         }
         let dossier = dossier_de_dalle(racine, annee + 1, dalle);
         fs::create_dir_all(&dossier).map_err(|e| Erreur::interne(format!("catalogue : {} : {e}", dossier.display())))?;
-        fs::write(dossier.join("arrivees.bin"), octets_de(&coeur))
+        ecrire_atomique(&dossier.join("arrivees.bin"), &octets_de(&coeur))
             .map_err(|e| Erreur::interne(format!("catalogue : arrivées de {} : {e}", dossier.display())))?;
         maxima.push(maximum);
     }

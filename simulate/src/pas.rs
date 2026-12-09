@@ -987,8 +987,9 @@ fn compter_recrues(
     Ok((nombres, sorties))
 }
 
-/// Les recrues d'une cellule, numérotées à partir de `premier`.
-/// Les recrues d'une cellule, identifiées par (cellule, année, rang dans la cellule), sans compteur global.
+/// Les recrues d'une cellule, identifiées par (cellule, année, rang dans la cellule) : l'identité (`alea::identite`)
+/// ne dépend que de la position, jamais d'un compteur global ni de l'ordre de calcul.
+#[allow(clippy::too_many_arguments)]
 fn creer_recrues(
     cellules: &Cellules,
     resume: &ResumeCellule,

@@ -189,7 +189,7 @@
               "exclusiveMaximum": 1
             },
             "tiling_cells": {
-              "description": "optionnel (étape 7, ADR 0006 avenant du 09/12/2026) : côté, en cellules, des dalles de la convolution des graines ; absent, la convolution se fait d'un seul tenant. Réglage de calcul : il ne change les résultats qu'aux arrondis de la FFT près (1e-11 du maximum) ; les valeurs de la règle |Q| mises à zéro sont comptées au maximum de toute la grille.",
+              "description": "optionnel (étape 7, ADR 0006 avenant du 09/12/2026) : côté, en cellules, des dalles de la convolution des graines ; absent, la convolution se fait d'un seul tenant. **À ce stade la clé ne réduit PAS la mémoire** : l'état complet reste en mémoire, seul le tableau de FFT est borné à la fenêtre d'une dalle ; l'ordonnanceur hors mémoire n'est pas branché sur la simulation (étape 7b à finir). Ignorée, avec un message, en mode ifn_direct. Réglage de calcul : il ne change les résultats qu'aux arrondis de la FFT près (1e-11 du maximum pour le champ de graines, voir docs/spec.md) ; la règle |Q| prend le maximum de toute la grille.",
               "type": "integer",
               "minimum": 1
             }

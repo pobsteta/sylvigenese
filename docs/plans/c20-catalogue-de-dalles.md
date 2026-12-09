@@ -1,6 +1,16 @@
 # Plan de l'étape 7 (mission 210) : C20 à 20 m par catalogue de dalles
 
-Statut : **proposition du `dev`**, à valider par l'orchestrateur (délégation de Pascal). Aucun code dans cette PR.
+Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pascal) ; **étape 7 en cours, PR #38**.
+- **7a identités de position : faite** (références refigées sous avenant, historiques gardés).
+- **7b catalogue : à moitié faite.** Faits et testés : découpage, convolution des graines par dalles (branchée sur les deux
+  niveaux par `simulate.regeneration.tiling_cells`, qui **ne réduit pas encore la mémoire**), taille de dalle déduite d'un
+  plafond, refus sous 60 Go (fonction), clé de reprise et `.done`, ordonnanceur de deux années sur disque (testé seul).
+  **Non branché sur la simulation** : `pas_annuel` par dalle, état complet par dalle, sorties par dalle, `sim/catalogue.json`,
+  conservation des années de sortie, clé `simulate.tiling.memory_ceiling_gb`. À finir avant de lancer C20.
+- **7c mesure : non faite.**
+- Écarts au plan d'origine, voir l'avenant de l'ADR 0006 : `valeurs_mises_a_zero` n'est pas invariant ; une passe de
+  convolution de plus par année (maximum de |Q| de la grille) ; tolérances 1e-11 / 1e-9 / 1e-6 selon le niveau.
+(Texte d'origine : proposition du `dev`, aucun code dans la PR du plan.)
 Règle suivie : ADR 0006 de nemetonplateforme (calcul par catalogue de dalles, acceptée par Pascal le 08/12/2026),
 catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du dépôt, (E) estimé ici, (H) hypothèse.
 

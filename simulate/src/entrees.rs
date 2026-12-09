@@ -1187,6 +1187,17 @@ impl Entrees {
             .and_then(|reglages| reglages.regeneration.as_ref())
             .and_then(|bloc| bloc.tiling_cells)
             .map(|cote| cote as usize);
+        // La convolution des graines n'existe qu'en mode `cohorts` : en `ifn_direct`, la clé n'a pas d'objet. On le dit.
+        let tuiles_cote = match (tuiles_cote, &recrutement) {
+            (Some(cote), ModeRecrutement::IfnDirect) => {
+                eprintln!(
+                    "[simulate] simulate.regeneration.tiling_cells = {cote} ignoré : le mode ifn_direct ne disperse pas de graines \
+                     (la clé ne sert qu'en mode cohorts)"
+                );
+                None
+            }
+            (cote, _) => cote,
+        };
         let regeneration = match recrutement {
             ModeRecrutement::IfnDirect => Vec::new(),
             ModeRecrutement::Cohortes(_) => {

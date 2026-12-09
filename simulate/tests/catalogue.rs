@@ -362,3 +362,39 @@ fn une_reprise_apres_coupure_donne_le_meme_etat_et_une_autre_cle_est_refusee() {
     let _ = std::fs::remove_dir_all(&continu);
     let _ = std::fs::remove_dir_all(&coupe);
 }
+
+#[test]
+fn une_coupure_pendant_la_reecriture_d_une_dalle_ne_la_laisse_pas_passer_pour_finie_et_la_reprise_ne_bloque_pas() {
+    let noyau = noyau();
+    let decoupage = Decoupage::nouveau(LARGEUR, HAUTEUR, 16, K).unwrap();
+    let champ = |x: f64| x.min(4.0);
+    let mise_a_jour = |x: f64, a: f64| x * 0.9 + a;
+    let cle = cle_de_reprise("p", "v", "e", 16);
+    let continu = dossier_temporaire("coupure-continu");
+    ecrire_etat(&continu, 2022, &decoupage, &etat_initial(), &cle);
+    for annee in 2022..2024 {
+        avancer_une_annee(&continu, annee, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    }
+    let coupe = dossier_temporaire("coupure-coupe");
+    ecrire_etat(&coupe, 2022, &decoupage, &etat_initial(), &cle);
+    avancer_une_annee(&coupe, 2022, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    // 2023 est écrite et complète. On force la réécriture de 2024 : une dalle de 2024 est finie, mais l'écriture de son
+    // fichier temporaire échouera (un dossier tient la place du `.tmp`), comme une coupure en plein milieu.
+    avancer_une_annee(&coupe, 2023, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    let dalles = decoupage.dalles();
+    let victime = simulate::catalogue::dossier_de_dalle(&coupe, 2024, &dalles[1]);
+    std::fs::remove_file(simulate::catalogue::dossier_de_dalle(&coupe, 2024, &dalles[0]).join(".done")).unwrap();
+    std::fs::create_dir_all(victime.join("etat.bin.tmp")).unwrap();
+    let erreur = avancer_une_annee(&coupe, 2023, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour);
+    assert!(erreur.is_err(), "l'écriture bloquée doit échouer");
+    // La dalle dont la réécriture a été coupée n'est PAS finie (son .done a été retiré avant d'écrire).
+    assert!(!est_fait(&victime, &cle), "une dalle en cours de réécriture ne doit pas passer pour finie");
+    // La coupure laisse aussi un état tronqué et un temporaire à moitié écrit ; la reprise les remplace.
+    std::fs::remove_dir_all(victime.join("etat.bin.tmp")).unwrap();
+    std::fs::write(victime.join("etat.bin"), [1u8, 2, 3]).unwrap();
+    std::fs::write(victime.join("arrivees.bin.tmp"), [9u8; 5]).unwrap();
+    avancer_une_annee(&coupe, 2023, &decoupage, &noyau, SEUIL, &cle, &champ, &mise_a_jour).unwrap();
+    assert_eq!(lire_etat(&coupe, 2024, &decoupage, &cle), lire_etat(&continu, 2024, &decoupage, &cle));
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}

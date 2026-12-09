@@ -223,7 +223,18 @@
 - **Gestion** : `management: none`.
 - **Aléa** : `u(seed, year, entity, species, draw_kind)`, sur le principe du générateur à
   compteur du banc (`bench/SPEC.md` §2). Sorties identiques au bit près quel que soit le
-  nombre de fils.
+  nombre de fils. L'identité d'un arbre (`entity`) dérive de sa position, `identite(cellule, année de naissance, rang)`,
+  et non d'un compteur global (étape 7, mission 210) : un découpage en dalles redonne les mêmes tirages.
+- **Calcul par dalles (preuve d'invariance, règle 10 de l'ADR 0006 de la plateforme ; étape 7 de la mission 210).**
+  Le calcul par catalogue de dalles est comparé au calcul d'un seul tenant, avec deux découpages qui ne divisent pas la grille.
+  Tolérances chiffrées : résultats entiers ou catégoriels (motif des zéros de la règle |Q|, occupation, noms, classes,
+  cellules) **à l'octet près** ; champ de graines reçu (FFT) à **1e-11 du maximum du champ** (`catalogue::TOLERANCE_FFT` ;
+  l'arrondi de la FFT croît en ε·log₂ N, soit environ 1,4e-15 pour N ≤ 5 000 : trois ordres de marge) ; sorties du moteur
+  après plusieurs années, plus lâches parce qu'elles passent par le f32 et cumulent : tiges (f32) à **1e-6 relatif**
+  (demi-ulp de f32 : 6e-8), semis (f64, 5 ans) à **1e-9 du maximum**. Exception : le compte `valeurs_mises_a_zero` de
+  `run.json` n'est **pas invariant** (il compte le bruit de la FFT là où la valeur exacte est nulle) ; c'est un diagnostic,
+  hors de la preuve. Le maximum de |Q| de la règle ci-dessous est celui de toute la grille (une passe de convolution de plus
+  par année).
 - **Contrôles** :
   - une valeur telle que |Q| < 1e-9 × max(Q), due à l'arrondi de la FFT, est mise à zéro et
     comptée dans `run.json` ;
