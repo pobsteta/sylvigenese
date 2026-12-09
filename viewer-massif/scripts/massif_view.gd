@@ -1,7 +1,7 @@
 ## Scène du massif (BRIEF §10 ; plan T6, T8, T13, T14) : terrain des blocs, arbres en MultiMesh, herbe et semis autour de la
-## caméra. Un MultiMeshInstance3D par (bloc, case de 25 m, modèle, niveau de détail) : la plage de visibilité d'un MultiMesh
+## caméra. Un MultiMeshInstance3D par (bloc, case de 20 m, modèle, niveau de détail) : la plage de visibilité d'un MultiMesh
 ## vaut pour toute l'instance (distance au centre de ses instances), un MultiMesh par bloc entier donnerait un niveau de
-## détail unique à 500 m de large ; la case de 25 m (maille du sol) garde la distance juste à une demi-case près.
+## détail unique à 500 m de large ; la case de la maille du sol (20 m) garde la distance juste à une demi-case près.
 ## Repère : monde de Godot = repère T6 centré sur l'origine du bloc du point demandé ; chaque bloc voisin est décalé de la
 ## différence de ses origines. Aucune valeur écologique ici : tout vient de `massif/`, des .glb et du bloc `viewer` de config.yml.
 extends Node3D

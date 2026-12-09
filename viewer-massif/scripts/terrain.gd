@@ -1,4 +1,4 @@
-## Terrain d'un bloc (plan T6) : la MNT de la grille de 25 m (`ground.z`, altitudes NGF-IGN69 aux centres de cellule, ligne 0 au
+## Terrain d'un bloc (plan T6) : la MNT de la grille de simulation (20 m, ADR 0009 ; `ground.resolution_m`) (`ground.z`, altitudes NGF-IGN69 aux centres de cellule, ligne 0 au
 ## nord), PAS le LiDAR à 1 m : le sol est lisse (dit à l'écran). Les hauteurs rendues sont relatives à l'origine du bloc.
 extends RefCounted
 

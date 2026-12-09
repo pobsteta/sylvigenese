@@ -2,8 +2,8 @@
 //! recrutement,controles,pas}.rs), sur des états construits en mémoire.
 //!
 //! Coordonnées : x = est, y = nord, en m, EPSG:2154. La grille d'essai a son coin nord-ouest en
-//! (700 000 ; 6 501 000), des cellules de 25 m, `cell_id` = ligne × largeur + colonne, la ligne 0
-//! au nord : le point (700 012,5 ; 6 500 987,5) est le centre de la cellule 0.
+//! (700 000 ; 6 501 000), des cellules de 20 m (ADR 0009), `cell_id` = ligne × largeur + colonne, la ligne 0
+//! au nord : le point (700 010 ; 6 500 990) est le centre de la cellule 0.
 //!
 //! Les paramètres d'essai sont des nombres d'essai (source « essai »), choisis pour que le
 //! résultat se calcule à la main ; ils ne valent rien d'écologique. Les valeurs de référence
@@ -97,7 +97,7 @@ fn lignes_mortalite() -> Vec<LigneParametre> {
     )]
 }
 
-/// Recrutement : 40 tiges/ha/an, soit λ = 1,6 par cellule (40 tiges/ha × 0,04 ha) de 25 m et par essence.
+/// Recrutement : 40 tiges/ha/an, soit λ = 1,6 par cellule (40 tiges/ha × 0,04 ha) de 20 m et par essence.
 fn lignes_recrutement() -> Vec<LigneParametre> {
     vec![toutes(
         "recruitment_gam",
@@ -928,7 +928,7 @@ fn un_pas_fait_a_la_main_croissance_hauteur_et_recrues() {
 #[test]
 fn aucune_recrue_dans_une_trouee_a_hdom_nulle_comptee_et_signalee() {
     // Décision de Pascal du 25/11/2026 : pas de recrue dans une cellule tant que sa hauteur
-    // dominante est nulle. Trois cellules en ligne (EPSG:2154, x = est, y = nord, 25 m) :
+    // dominante est nulle. Trois cellules en ligne (EPSG:2154, x = est, y = nord, 20 m) :
     // 0 a un arbre et H_dom = 10 m ; 1 est vide à H_dom = 10 m ; 2 est vide à H_dom = 0 (trouée).
     let jeux = Jeux::essai();
     let modeles = modeles(&jeux, &["03"], None);
@@ -1278,15 +1278,30 @@ fn la_cellule_de_20_m_fait_0_04_ha_et_le_disque_de_15_m_tient_dans_les_3_x_3() {
 
 #[test]
 fn le_diametre_dominant_ne_depend_que_de_la_densite_par_hectare_pas_de_la_maille() {
-    // Même peuplement par hectare : 400 tiges/ha, d130 de 20 à 49 cm par tranches. À 25 m (0,0625 ha) : 25 arbres ;
-    // à 20 m (0,04 ha) : 16 arbres. Les 100 plus gros par hectare donnent le même diamètre dominant.
-    let par_ha = |n: usize, aire: f64| -> Option<f64> {
-        let d: Vec<f64> = (0..n).map(|i| 20.0 + 30.0 * (i as f64) / (n as f64)).collect();
-        hauteur::diametre_dominant(&d, aire)
+    // Cas exact : quatre classes de 100 tiges/ha (d130 = 30, 40, 50, 60 cm). À 20 m (0,04 ha) : 4 arbres par classe ;
+    // à 40 m (0,16 ha) : 16 par classe. Les 100 plus gros par hectare sont la même classe : même diamètre dominant, au bit près.
+    let classes = |par_classe: usize| -> Vec<f64> {
+        [30.0, 40.0, 50.0, 60.0].iter().flat_map(|d| std::iter::repeat(*d).take(par_classe)).collect()
     };
-    let a25 = par_ha(25, 0.0625).unwrap();
-    let a20 = par_ha(16, 0.04).unwrap();
-    assert!((a25 - a20).abs() < 1.5, "écart {} cm : seule la discrétisation de 16 contre 25 arbres joue", (a25 - a20).abs());
-    // Un seul arbre dominant (poids 1/aire) : la densité par hectare est celle de la maille.
-    assert_eq!(hauteur::diametre_dominant(&[30.0; 4], 0.04), hauteur::diametre_dominant(&[30.0; 25], 0.25));
+    assert_eq!(hauteur::diametre_dominant(&classes(4), 0.04), hauteur::diametre_dominant(&classes(16), 0.16));
+    // Cas 25 m contre 20 m : 400 tiges/ha, d130 de 20 à 49 cm en tranches régulières ; 25 arbres à 0,0625 ha, 16 à 0,04 ha.
+    // Les nombres d'arbres ne sont pas multiples l'un de l'autre : seule la discrétisation de la loi de d130 diffère. L'écart
+    // calculé est de 0,32 cm sur un diamètre dominant de 45 cm (moins de 1 %) ; la borne de 0,5 cm le resserre d'un facteur 3
+    // par rapport à 1,5 cm, et garde 0,18 cm de marge sur la valeur calculée.
+    let par_ha = |n: usize, aire: f64| -> f64 {
+        let d: Vec<f64> = (0..n).map(|i| 20.0 + 30.0 * (i as f64) / (n as f64)).collect();
+        hauteur::diametre_dominant(&d, aire).unwrap()
+    };
+    let (a25, a20) = (par_ha(25, 0.0625), par_ha(16, 0.04));
+    assert!((a25 - a20).abs() < 0.5, "écart {} cm", (a25 - a20).abs());
+}
+
+#[test]
+fn le_recrutement_attendu_par_hectare_ne_depend_pas_de_la_maille() {
+    // λ = exp(η) × aire de la cellule : le même exp(η) (tiges/ha/an) donne 2,5 recrues attendues par cellule de 25 m
+    // et 1,6 par cellule de 20 m, soit 40 tiges/ha/an dans les deux cas.
+    let eta = 40.0_f64.ln();
+    let (l25, l20) = (recrutement::esperance(eta, 0.0625), recrutement::esperance(eta, 0.04));
+    assert!(proche(l25, 2.5, 1e-12) && proche(l20, 1.6, 1e-12));
+    assert!(proche(l25 / 0.0625, l20 / 0.04, 1e-9));
 }

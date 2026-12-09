@@ -36,7 +36,7 @@ voisins, caméra, sol, soleil, textes, herbe, case de 25 m) ; aucune n'est écri
 
 ## Ce qu'on voit
 
-- Repère : x est, y haut, z = -nord (le nord est devant). Terrain : MNT de la grille de 25 m, lisse (pas le LiDAR).
+- Repère : x est, y haut, z = -nord (le nord est devant). Terrain : MNT de la grille de simulation (20 m), lisse (pas le LiDAR).
 - Arbres : un `MultiMeshInstance3D` par bloc, case de 25 m, modèle et niveau de détail (`visibility_range`). Niveaux lus
   dans `MSFT_lod` et `extras.MSFT_screencoverage` du `.glb` (Godot ne lit pas `MSFT_lod`).
 - Herbe et semis autour de la caméra, recentrés au-delà de `viewer.grass.recenter_distance_m`, calculés dans un fil ; densité
@@ -46,7 +46,7 @@ voisins, caméra, sol, soleil, textes, herbe, case de 25 m) ; aucune n'est écri
   d'illustration **sans source**, provisoire) et l'écran le dit (« semis génériques : largeur non connue, rayon = 0,25 x la
   hauteur (illustration, non mesurée, sans source) »). Un semis du générateur garde sa forme (échelle uniforme h / hauteur du modèle). Une essence à semis sans modèle
   `young` n'est pas dessinée : l'index (`notes`) et l'écran le disent.
-- Bandeau : provisoire, semis non simulés, modèles génériques, stade de l'arbre, sol à 25 m.
+- Bandeau : provisoire, semis non simulés, modèles génériques, stade de l'arbre, sol à la maille du bloc (`ground.resolution_m`).
 
 ## Tests
 

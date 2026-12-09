@@ -1,4 +1,4 @@
-# prepare : grille de 25 m et rasters alignés (spec §2, §3, §5, §7, §9 ; mission 017).
+# prepare : grille de 20 m et rasters alignés (spec §2, §3, §5, §7, §9 ; mission 017).
 #
 # Lit les entrées de <zone>/inputs/ et écrit directement sous <zone>/ (BRIEF §4) :
 #   grid.tif              la grille (spec §7) : UInt16, 1 partout ; elle seule définit l'emprise
@@ -17,7 +17,7 @@
 #   rapport_prepare.html  ce que prepare a attribué, comblé ou laissé vide
 #
 # Règles (spec §7) :
-#  - la grille : EPSG:2154, maille de config.yml (25 m, ADR 0001), alignée sur des multiples
+#  - la grille : EPSG:2154, maille de config.yml (20 m, ADR 0009), alignée sur des multiples
 #    de la maille ; emprise = celle du masque forestier, arrondie vers l'extérieur ;
 #  - bilinéaire pour les entrées continues de maille proche ; pour les catégorielles (type de
 #    station), majorité pondérée par la surface couverte, à égalité le pixel du centre, chaque

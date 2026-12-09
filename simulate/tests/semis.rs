@@ -89,8 +89,8 @@ fn ligne_regen(species: Option<&str>, groupe: Option<&str>, term: &str, value: f
 }
 
 /// Les vingt-deux termes du contrat, en `toutes_essences`, valeurs d'essai. kernel_scale_m = 7 m (forme 1) :
-/// d99 = 46,5 m, couvert par K = 2 cellules de 20 m (3 cellules à 20 m couvrent 60 m) (mission 080 : K doit couvrir d99 ; avec 30 m,
-/// d99 = 199 m exigerait K = 8). Le test à K = 1 met 3 m (d99 = 19,9 m).
+/// d99 = 46,5 m, couvert par K = 3 cellules de 20 m, soit 60 m (K = 2 ne ferait que 40 m ; mission 080 : K doit couvrir d99 ;
+/// avec 30 m, d99 = 199 m exigerait K = 10 à 20 m, K = 8 l'aurait fait à 25 m). Le test à K = 1 met 3 m (d99 = 19,9 m, 20 m couverts).
 fn lignes_d_essai() -> Vec<LigneRegeneration> {
     let valeurs = [
         7.0, 1.0, 10.0, 1000.0, 0.5, 0.4, 3.0, 0.5, 0.9, 1.3, 0.184, 9.091, -1.238, 1.0, 9.0, 5.0, 0.1, -0.4, 0.025, 1.0, 1.5, 4.6,
@@ -1115,7 +1115,7 @@ fn en_ifn_direct_meme_avec_du_pin_sylvestre_aucune_ligne_de_gaudio() {
 
 #[test]
 fn a_20_m_le_k_est_juge_en_metres_et_ceil_1_25_k25_est_admis() {
-    // a = 30 m, b = 1 : d99 = 199,2 m. À 25 m il fallait K = 8 ; à 20 m, ⌈1,25 × 8⌉ = 10 (200 m).
+    // a = 30 m, b = 1 : d99 = 199,2 m. Avec 25 m il fallait K = 8 ; avec 20 m, ⌈1,25 × 8⌉ = 10 (200 m).
     let erreur = dispersion::verifier_portee("62", 30.0, 1.0, 20.0, 9).unwrap_err();
     assert_eq!(erreur.code, CodeSortie::EntreeRefusee);
     for mot in ["d99 = 199.2 m", "kernel_truncation_cells = 9", "au moins 10 cellules", "de 20 m"] {

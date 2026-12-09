@@ -145,8 +145,9 @@ rasterize_polygons <- function(polys, values, tmpl) {
 
 # ------------------------------------------------------------------ écriture des grilles
 
-#' Part minimale de la cellule couverte par la forêt pour qu'elle soit forestière : 0,5, comme `forest_mask(min_share = 0.5)` de
-#' sylvostation (provisoire chez elle aussi), pour que les deux projets jugent la même cellule de la même façon (ADR 0009).
+#' Part minimale de la cellule couverte par la forêt pour qu'elle soit forestière : 0,5, comme `min_share = 0.5` de `forest_mask_file()`
+#' de sylvostation (règle : ADR 0007 de sylvostation ; provisoire chez elle aussi), pour que les deux projets jugent la même cellule de
+#' la même façon (ADR 0009). La cellule couverte à exactement 50 % est forestière (seuil inclus).
 FOREST_MIN_SHARE <- 0.5
 
 #' Masque forestier d'une grille : 1 si les polygones `polys` couvrent au moins `min_share` de la cellule, 0 sinon. La part est

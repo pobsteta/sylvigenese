@@ -4,7 +4,7 @@
 //! mémoire, et le niveau SER de bout en bout sur la zone d'essai en mémoire.
 //!
 //! Coordonnées : x = est, y = nord, en m, EPSG:2154 ; `cell_id` = ligne × largeur + colonne,
-//! ligne 0 au nord ; coin nord-ouest de la zone d'essai (700 000 ; 6 501 000), cellules de 25 m.
+//! ligne 0 au nord ; coin nord-ouest de la zone d'essai (700 000 ; 6 501 000), cellules de 20 m (ADR 0009).
 //! Les valeurs des paramètres sont des réglages d'essai, sans sens écologique.
 
 #[path = "non_regression.rs"]
@@ -364,7 +364,7 @@ fn l_estimation_du_niveau_ser_est_la_formule_fermee() {
 // Le niveau SER de bout en bout, sur la zone d'essai en mémoire
 
 fn lignes_regeneration() -> Vec<LigneRegeneration> {
-    // kernel_scale_m = 7 m : d99 = 46,5 m, couvert par K = 2 cellules de 25 m (mission 080).
+    // kernel_scale_m = 7 m : d99 = 46,5 m, couvert par K = 3 cellules de 20 m (mission 080).
     let valeurs = [
         7.0, 1.0, 10.0, 1000.0, 0.5, 0.4, 3.0, 0.5, 0.9, 1.3, 0.184, 9.091, -1.238, 1.0, 9.0, 5.0, 0.1, -0.4, 0.025, 1.0, 1.5, 4.6,
     ];

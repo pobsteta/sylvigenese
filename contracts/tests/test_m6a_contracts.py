@@ -387,7 +387,7 @@ def block_v2():
     block.update(
         schema_version=2, block_id="t_652000_6862000",
         ground={"resolution_m": 20, "nx": 3, "ny": 2, "z": [35.0, 35.5, 36.0, 34.0, 34.5, 35.0]},
-        cells=[{"cell_id": 0, "x": 12.5, "y": 12.5, "biome": "type_frais_futaie_fictive_mature",
+        cells=[{"cell_id": 0, "x": 10.0, "y": 10.0, "biome": "type_frais_futaie_fictive_mature",
                 "biome_provisoire": True, "herb_cover": 0.3, "shrub_cover": 0.15,
                 "seedlings": [{"species": "09", "seedlings_ha": 1200.0, "h_mean_m": 0.4}]},
                {"cell_id": 1, "x": 37.5, "y": 12.5, "biome": None, "biome_provisoire": True,

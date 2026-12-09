@@ -1111,10 +1111,19 @@ test_that("sur l'archive réelle de Marsannay (si présente), la grille coïncid
 
 # ------------------------------------------------------------------ masque forestier : la moitié de la cellule (ADR 0009, étape 6)
 
+test_that("forest_by_share : exactement 50 % de la cellule est forestier (seuil inclus), juste en dessous non", {
+  tmpl <- terra::rast(xmin = 0, xmax = 60, ymin = 0, ymax = 20, resolution = 20, crs = "EPSG:2154")   # 3 cellules de 20 m
+  rect <- function(x1) sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0, 0, x1, 0, x1, 20, 0, 20, 0, 0), ncol = 2, byrow = TRUE)))), crs = 2154)
+  # x 0-50 : la cellule 3 (40-60) est couverte sur 10 m de 20, soit exactement 50 %
+  expect_equal(terra::values(forest_by_share(rect(50), tmpl), mat = FALSE), c(1, 1, 1))
+  # x 0-49,8 : 49 % de la cellule 3, hors forêt
+  expect_equal(terra::values(forest_by_share(rect(49.8), tmpl), mat = FALSE), c(1, 1, 0))
+})
+
 test_that("forest_by_share : forêt si elle couvre au moins la moitié de la cellule, le centre ne décide plus", {
   tmpl <- terra::rast(xmin = 0, xmax = 100, ymin = 0, ymax = 20, resolution = 20, crs = "EPSG:2154")   # 5 cellules de 20 m
-  # polygone de x = 0 à 58 : cellules 1 et 2 couvertes (1,0), cellule 3 couverte à 90 % (x 40-58 = 18 m sur 20) -> NON, c'est la
-  # cellule 3 (x 40-60) ; cellules : 1 = 0-20, 2 = 20-40, 3 = 40-60, 4 = 60-80, 5 = 80-100
+  # cellules : 1 = x 0-20, 2 = 20-40, 3 = 40-60, 4 = 60-80, 5 = 80-100. Polygone de x = 0 à 58 : cellules 1 et 2 couvertes à 100 %,
+  # cellule 3 couverte à 90 % (x 40-58 = 18 m sur 20), cellules 4 et 5 non couvertes.
   poly <- sf::st_sf(geometry = sf::st_sfc(sf::st_polygon(list(matrix(c(0, 0, 58, 0, 58, 20, 0, 20, 0, 0), ncol = 2, byrow = TRUE)))), crs = 2154)
   f <- terra::values(forest_by_share(poly, tmpl), mat = FALSE)
   expect_equal(f, c(1, 1, 1, 0, 0))                    # la cellule 3 : 90 % couverts, forêt
