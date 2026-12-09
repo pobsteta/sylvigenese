@@ -22,7 +22,7 @@ import test_m3_non_regression as NR      # empreinte() et _egal() de M3a, import
 REF_M3 = H.ROOT / "tests" / "m3" / "reference"
 # Relevés le 26/11/2026 avant toute mission de M5a : la référence de M3a ne bouge pas en M5a (T5, Q4).
 SHA_REFERENCE_M3 = {
-    "nominal.json": "b142cd24c821fce92c496767dac28cc9fe67d5f9399cd5d45353697f7d4fe90f",
+    "nominal.json": "e4cc0787785740163ef2baefd3fc3b6ffaa99d38456f3b55c16d6204b444debb",
     "entrees/MANIFEST.json": "130935b350d46f56aff3f7ea4badedc3b9ccd3b7a9b6221d0f768623ed4388d6",
     "u_table.csv": "e00db38e93fe8f530573d5a4c11bbcd467a4f06c8a89622c87a92a93d596d384",
 }
@@ -41,7 +41,7 @@ def test_la_reference_de_m3a_est_inchangee(rel):
     p = REF_M3 / rel
     assert p.is_file(), f"{p} absent"
     assert hashlib.sha256(p.read_bytes()).hexdigest() == SHA_REFERENCE_M3[rel], \
-        f"{rel} a changé : la référence de M3a n a été refigée qu une fois, à 20 m (ADR 0009, mission 210) ; hors de cette décision elle ne se regèle pas"
+        f"{rel} a changé : la référence de M3a n a été refigée que deux fois, à 20 m (ADR 0009) puis à l étape 7 (identités de position, avenant du 09/12/2026 à l ADR 0006) ; ancienne : tests/m3/reference/nominal_20m_compteur_historique.json ; hors de cette décision elle ne se regèle pas"
 
 
 def test_ifn_direct_redonne_l_empreinte_de_m3a(massif_ifn_direct):

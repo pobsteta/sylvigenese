@@ -623,6 +623,24 @@ pub fn mettre_a_zero(champ: &mut [f64], seuil_relatif: f64, quoi: &str) -> Resul
             maximum = valeur.abs();
         }
     }
+    mettre_a_zero_au_maximum(champ, seuil_relatif, maximum, quoi)
+}
+
+/// La règle |Q| avec le maximum de |Q| **imposé** : celui de toute la grille, quand le champ a été calculé dalle par dalle
+/// (catalogue, étape 7). Mêmes erreurs que [`mettre_a_zero`] (les valeurs non finies sont refusées ici aussi).
+pub fn mettre_a_zero_au_maximum(
+    champ: &mut [f64],
+    seuil_relatif: f64,
+    maximum: f64,
+    quoi: &str,
+) -> Result<u64, Erreur> {
+    for (rang, valeur) in champ.iter().enumerate() {
+        if !valeur.is_finite() {
+            return Err(Erreur::controle_echoue(format!(
+                "règle |Q| ({quoi}) : valeur non finie ({valeur}) à la cellule {rang}"
+            )));
+        }
+    }
     let seuil = seuil_relatif * maximum;
     let mut mises_a_zero = 0;
     for (rang, valeur) in champ.iter_mut().enumerate() {

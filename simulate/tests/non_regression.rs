@@ -356,6 +356,7 @@ pub fn zone_d_essai(years: u32) -> Entrees {
         recrutement: simulate::config::ModeRecrutement::IfnDirect,
         regeneration: Vec::new(),
         ser: None,
+        tuiles_cote: None,
     }
 }
 

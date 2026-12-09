@@ -129,6 +129,19 @@ pub fn packer_essence(code: &str) -> Result<u64, Erreur> {
     Ok(valeur)
 }
 
+/// Année de naissance conventionnelle des arbres de l'état initial (aucune année civile ne vaut 0).
+pub const ANNEE_INITIALE: i32 = 0;
+
+/// Identité d'un arbre, dérivée de sa **position** et jamais d'un compteur global (ADR 0006 de
+/// nemetonplateforme, règle 5 ; mission 210, étape 7) : la cellule, l'année de naissance
+/// ([`ANNEE_INITIALE`] pour l'état initial) et le rang dans la cellule cette année-là. Elle sert
+/// d'`entité` à [`u`] : le tirage d'un arbre ne dépend ni de la dalle ni de l'ordre de traitement.
+pub fn identite(cellule: u64, annee_naissance: i32, rang: u64) -> u64 {
+    let mut z = mix(cellule ^ 0x1D17_E5A5_0000_0001);
+    z = mix(z ^ (i64::from(annee_naissance) as u64));
+    mix(z ^ rang)
+}
+
 /// Le nombre aléatoire u dans [0, 1) des clés (graine, année, entité, essence packée, sorte).
 pub fn u(graine: u64, annee: i32, entite: u64, essence: u64, sorte: Sorte) -> f64 {
     let annee_u64 = i64::from(annee) as u64;

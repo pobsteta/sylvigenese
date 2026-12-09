@@ -29,6 +29,7 @@
 //! Règle de lisibilité (CLAUDE.md) : pas de macros maison ni de génériques avancés.
 
 pub mod accroissement;
+pub mod catalogue;
 pub mod alea;
 pub mod concurrence;
 pub mod config;

@@ -217,3 +217,59 @@ La même décision (orchestrateur, par délégation de Pascal, 09/12/2026) couvr
 résumé par année et essence de la zone d'essai de 8 × 6 cellules, passée de 25 m à 20 m. Seul le jeu d'entrée change (maille,
 positions des 600 arbres) ; le moteur n'est pas modifié. L'ancienne référence est gardée dans
 `resume_zone_essai_25m_historique.csv`. Réversibilité : remettre l'historique en référence courante et `PAS = 25.0`.
+
+## Avenant du 09/12/2026 : identités de position et échange de bordures pour C20 (étape 7, mission 210)
+
+Plan : `docs/plans/c20-catalogue-de-dalles.md` (validé par l'orchestrateur, par délégation de Pascal). Règle de référence :
+ADR 0006 de nemetonplateforme (calcul par catalogue de dalles).
+
+- **Identités dérivées de la position.** L'identité d'un arbre n'est plus un compteur global mais
+  `identite(cellule, année de naissance, rang)` (`alea::identite`, mélange SplitMix). Arbres initiaux : année 0, rang dans la
+  cellule après tri par (cellule, `tree_id`) ; recrues : année du pas, rang dans la cellule. Un découpage en dalles redonne donc
+  les mêmes identités, donc les mêmes tirages. Les cohortes du niveau SER tiraient déjà par cellule : inchangées.
+- **Effet sur les résultats.** Seul le niveau massif (arbres) change : tirages de mortalité et positions des recrues. Les
+  références du niveau SER pur (`ser_nominale` de `cohorts_comparaison_directe.json`, `cohorts_avant_ombre_treemig.json`,
+  `cohorts_ombre_en_classes_084b.json`) n'ont pas bougé : c'est la preuve. **Quatre références sont refigées**, chacune avec
+  son ancienne version gardée à côté (historique « 20 m, compteur ») et son empreinte SHA-256 figée par un test :
+  1. `simulate/tests/reference/resume_zone_essai.csv` → `resume_zone_essai_20m_compteur_historique.csv`
+     (`resume_zone_essai.origine.json`, `tests/m5/test_resume_zone_essai_lignee.py`) ;
+  2. `tests/m5/reference/fft_scalaire_massif.json` → `fft_scalaire_massif_20m_compteur_historique.json` ;
+  3. la partie `massif_cohorts` de `tests/m5/reference/cohorts_comparaison_directe.json` (17 fichiers sur 18 changent ;
+     `ser_nominale` inchangée) → `cohorts_comparaison_directe_20m_compteur_historique.json` ;
+  4. `tests/m3/reference/nominal.json` (la référence de M3a, empreinte reportée dans `tests/m5/test_m5_modes.py`) →
+     `nominal_20m_compteur_historique.json`.
+  Les empreintes des trois dernières historiques sont figées par `tests/m5/test_references_etape7_lignee.py`. Décision :
+  refigeage par l'orchestrateur, par délégation de Pascal, le 09/12/2026. Réversibilité : remettre chaque historique en
+  référence et l'ancien compteur d'identités.
+- **Échange de bordures par disque (décision de l'orchestrateur, par délégation de Pascal) : choix d'architecture, en
+  partie seulement codé.** Le choix : deux années d'état à la fois sur disque (t et t+1, environ 42 Go) ; l'état de t−1
+  supprimé dès que t+1 est complet et marqué `.done` ; les années retenues pour les sorties (`cells/`, `trees/` du cœur)
+  conservées ; avant de lancer, au moins 60 Go libres, sinon arrêt avec un message clair. **Ce qui est codé** (étape 7b,
+  `simulate/src/catalogue.rs`, testé par `simulate/tests/catalogue.rs`) : la convolution des graines par dalles, branchée sur
+  les deux niveaux par la clé facultative `simulate.regeneration.tiling_cells` (qui, à ce stade, **ne réduit pas la
+  mémoire**) ; l'ordonnanceur de deux années sur disque avec suppression de t−1 après `.done` de t+1 et reprise, qui n'est
+  exercé que par ses tests, **pas branché sur `simuler_et_ecrire`**. **Ce qui ne l'est pas encore** : l'arrêt sous
+  60 Go libres au lancement (la fonction `verifier_disque` existe, aucun lancement ne l'appelle) ; la conservation des années
+  retenues pour les sorties quand t−1 est supprimé ; l'état complet (tiges, semis, h_dom) par dalle ; l'index
+  `sim/catalogue.json` ; la clé `simulate.tiling.memory_ceiling_gb`. L'étape 7b est à finir avant tout lancement de C20.
+- **Limite mémoire des sessions.** Les essais de cette étape sont faits sous une limite de mémoire de session (14 Go) ;
+  tout besoin supérieur sera dit ici et dans la PR, non contourné.
+
+### Complément du 09/12/2026 : ce que le calcul par dalles garantit à l'octet, et ce qu'il ne garantit pas (étape 7b)
+
+- **Exception à « entiers à l'octet près » : `valeurs_mises_a_zero` n'est pas invariant.** Ce compte de `run.json` compte le bruit
+  de la FFT (±1e-17) dans les cellules où la valeur exacte est nulle ; ce bruit change avec la taille du tableau de la FFT, donc
+  avec le découpage (92 contre 90 dans l'essai de `simulate/tests/catalogue.rs`). Ce qui est invariant, et prouvé : le **motif**
+  des zéros de la règle |Q|, l'occupation et l'état entier ; les réels, à 1e-11 du maximum pour le champ de graines.
+  `valeurs_mises_a_zero` est donc un diagnostic, exclu de la preuve d'invariance. **Décision de l'orchestrateur, par
+  délégation de Pascal, le 2026-12-09, à confirmer par Pascal au bilan.** Les tolérances sont chiffrées dans la spec du
+  moteur (`docs/spec.md`, « Calcul par dalles », règle 10 de l'ADR 0006 de la plateforme). Elles diffèrent selon le niveau :
+  1e-11 du maximum pour le champ de graines (une convolution), mais 1e-6 relatif pour les tiges en f32 et 1e-9 du maximum
+  pour les semis du test de bout en bout (`simulate/tests/ser.rs`), parce que ces sorties passent par le f32 et cumulent
+  cinq années.
+- **Le maximum de |Q| est celui de toute la grille.** `mettre_a_zero` met à zéro les valeurs sous `seuil × max|Q|` : avec un
+  maximum propre à chaque dalle, le seuil serait différent. Le maximum de la grille (maximum des maxima des dalles, qui ne dépend
+  pas de l'ordre) doit être connu avant de mettre à zéro, donc **une passe de convolution de plus par année et par essence
+  candidate** (ou les champs reçus gardés sur disque entre les deux passes). À C20, c'est le prix de la reproductibilité.
+- **Limite mémoire des sessions de travail** : les essais de cette étape tournent sous 14 Go ; aucun test n'en a eu besoin de plus.
+  Un test ou un calcul qui en demanderait davantage serait dit ici et dans la PR, non contourné.

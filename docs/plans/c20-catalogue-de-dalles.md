@@ -1,0 +1,114 @@
+# Plan de l'étape 7 (mission 210) : C20 à 20 m par catalogue de dalles
+
+Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pascal) ; **étape 7 en cours, PR #38**.
+- **7a identités de position : faite** (références refigées sous avenant, historiques gardés).
+- **7b catalogue : à moitié faite.** Faits et testés : découpage, convolution des graines par dalles (branchée sur les deux
+  niveaux par `simulate.regeneration.tiling_cells`, qui **ne réduit pas encore la mémoire**), taille de dalle déduite d'un
+  plafond, refus sous 60 Go (fonction), clé de reprise et `.done`, ordonnanceur de deux années sur disque (testé seul).
+  **Non branché sur la simulation** : `pas_annuel` par dalle, état complet par dalle, sorties par dalle, `sim/catalogue.json`,
+  conservation des années de sortie, clé `simulate.tiling.memory_ceiling_gb`. À finir avant de lancer C20.
+- **7c mesure : non faite.**
+- Écarts au plan d'origine, voir l'avenant de l'ADR 0006 : `valeurs_mises_a_zero` n'est pas invariant ; une passe de
+  convolution de plus par année (maximum de |Q| de la grille) ; tolérances 1e-11 / 1e-9 / 1e-6 selon le niveau.
+(Texte d'origine : proposition du `dev`, aucun code dans la PR du plan.)
+Règle suivie : ADR 0006 de nemetonplateforme (calcul par catalogue de dalles, acceptée par Pascal le 08/12/2026),
+catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du dépôt, (E) estimé ici, (H) hypothèse.
+
+## 1. Le problème (L)
+
+Plan `grille-20m.md` §4.4 : C20 à 20 m compte 74,95 M de cellules, dont 28,59 M forestières ; cas de référence de M5
+(8 essences, 15 classes de diamètre, ΣA = 32) : **33,6 Go** pour **27,9 Go** utilisables ; temps 91 722 s à 4 fils.
+La mémoire de `estimer_ser` (`simulate/src/memoire.rs`) suit le nombre de cellules : par cellule forestière 12 + 4·S·K + 8·ΣA
+= **748 octets** ; par cellule 33 octets (couches) ; passager du pas : 16 + 8·candidates par cellule forestière (80),
+17 par cellule, plus la FFT.
+
+## 2. Ce qui couple les cellules (L)
+
+- Au **niveau SER** (cohortes, C20), un seul couplage spatial : la pluie de graines, convolution par un noyau tronqué au disque
+  de **K cellules** (K ≥ d99 / 20 m ; jusqu'à K = 10 pour 30 m d'échelle, `verifier_portee`). Rien d'autre ne sort de la cellule :
+  lumière, croissance, mortalité, recrutement sont locaux.
+- Au **niveau massif** (arbres), la concurrence a une portée de 15 m (1 cellule de 20 m, 3 × 3 cellules) et la dispersion
+  des cohortes la portée K.
+
+## 3. Tampon contre échange de bordures : chiffres pour C20 (E)
+
+Dalle de 2 048 × 2 048 cellules (multiple de 512, bloc COG), n = 100 pas, K = 10 au pire, 4 dalles en parallèle.
+
+| | Tampon portée × n | Échange de bordures à chaque pas |
+|---|---|---|
+| Largeur du tampon | K × n = **1 000 cellules** par côté (20 km), plus que la dalle | **K = 10 cellules** par côté |
+| Cellules calculées par dalle | (2 048 + 2 000)² = 16,4 M, soit **3,9 fois** le cœur (4,2 M) | (2 048 + 20)² = 4,28 M, soit **1,02 fois** |
+| Mémoire par dalle (≈ 430 octets par cellule, voir §5) | ≈ 7,0 Go ; à 4 dalles **28 Go** : ne tient pas | ≈ 1,84 Go ; à 4 dalles **7,4 Go** |
+| Temps | 91 722 s × 3,9 ≈ **358 000 s (99 h)** à 4 fils | 91 722 s × 1,02 + E/S ≈ **94 000 s à 97 000 s (26 à 27 h)** |
+| Ce qui s'échange | rien (chaque dalle relit l'état initial de ses voisines sur 20 km) | par pas et par côté : champ des graines de la bande de K cellules, 8 octets × candidates (≤ 8) × 2 048 × 10 ≈ 1,3 Mo ; **≈ 5 Mo par dalle et par année** |
+| Disque | état initial seul | l'état de toutes les dalles est relu et réécrit à chaque année : 28,59 M × 748 octets ≈ **21 Go par année**, **2,1 To en lecture et 2,1 To en écriture** sur 100 ans, soit 1 à 2 h à 0,5 à 1 Go/s (H) |
+
+**Choix proposé : l'échange de bordures.** Le tampon de portée × n est exclu par les chiffres : 3,9 fois la mémoire et le temps, et
+un tampon plus large que la dalle. Le prix de l'échange est le disque (état de toutes les dalles à chaque année) et un ordonnancement
+**par année, puis par dalle** : pour l'année t, chaque dalle (1) produit ses graines et écrit les bandes de bord, (2) lit les bandes des
+voisines, convolue, recrute, avance et écrit son état de fin d'année. Cet avenant à l'ADR 0006 du dépôt est à écrire avec le code.
+
+## 4. Identités : un compteur global à remplacer (L)
+
+- `pas.rs:1027` : `numero = premier + rang_dans_cellule`, où `premier` est une somme de préfixes sur **toute la grille**
+  (`etat::premiers_numeros`, `etat.rs` : `prochain`). Le numéro fixe l'ordre de l'état et **le tirage de mortalité**
+  (`pas.rs:722`, `mortalite::meurt(graine, annee, etat.numero[rang], …)`), la **position d'une recrue** (`recrutement::position`).
+- Le `tree_id` d'une recrue (`r<cellule>_<année>_<rang>`) dérive **déjà** de la position. Seul le tirage (et l'ordre de l'état)
+  dépend du compteur.
+- **Remplacement proposé** : l'entité du tirage devient `identité = (cell_id, année de naissance, rang dans la cellule cette
+  année)` condensée en un u64 par `mix` (mêmes briques que `alea.rs`) ; l'ordre de l'état et des sorties devient l'ordre
+  (cell_id, année de naissance, rang). Les arbres initiaux (`trees_init`) gardent une identité dérivée de (cell_id, rang dans la
+  cellule à t0, tri par `tree_id`). `etat.prochain` et `premiers_numeros` disparaissent.
+- Changement de résultat : **oui**, les tirages de mortalité des arbres changent. Les cohortes (niveau SER pur) tirent déjà par
+  cellule (`NbRecrues` par `cellule`) : inchangées.
+
+## 5. Taille des dalles déduite d'un plafond de mémoire (E)
+
+Mémoire d'une dalle de côté T (cœur) avec bande de K : c = (T + 2K)² cellules, f = part forestière locale (≤ 1) :
+`octets ≈ c × (33 + 17 + f × (748 + 80)) + 24 × c` (FFT et tableaux de convolution) ≈ **430 octets par cellule** à f = 0,38
+(C20), jusqu'à 900 à f = 1. Paramètre `simulate.tiling.memory_ceiling_gb` (défaut : 70 % de `MemAvailable`) ; T = plus grand
+multiple de 512 tel que `workers × octets(T) + part fixe ≤ plafond`, avec `workers` = `threads`. Pour C20 : plafond 12 Go, 4 fils
+→ T = 2 048 (7,4 Go) ; **marge : 27,9 − 7,4 − part fixe ≈ 20 Go**. Une dalle sans cellule forestière n'est pas calculée.
+
+## 6. Preuve d'invariance (E)
+
+Petite emprise (jeu fictif 50 × 50 cellules, niveau massif avec cohortes **et** niveau SER) : calcul d'un seul tenant contre catalogue
+à **deux découpages** (dalles de 16 et de 24 cellules, ne divisant pas la grille, K = 3, 5 ans).
+- **Entiers et catégories** (comptes d'arbres, recrues, identités, états `alive`, flags) : identiques à l'octet près.
+- **Réels de la FFT** (champ des graines reçu) : tolérance **relative 1e-11 du maximum** du champ. Justification : l'arrondi de
+  la FFT croît en ε·log₂ N avec ε = 1,1e-16 et N ≤ 5 000 (tableau de dalle), soit ≈ 1,4e-15 ; la borne laisse trois ordres de grandeur.
+- **Risque nommé** : un tirage `u < λ − ⌊λ⌋` peut basculer si λ bouge de 1e-11 ; le test mesure la plus petite distance
+  |u − fraction(λ)| sur le jeu et exige qu'elle dépasse 1e-9 ; sinon la graine d'essai change (jamais la tolérance).
+- Le test est dans `cargo test` (suite `simulate/tests/catalogue.rs`), et la clé de reprise est testée (paramètres ou version changés :
+  la dalle est recalculée).
+
+## 7. Sorties et reprise (L, E)
+
+Une dalle finie écrit ses `cells/` et `trees/` (cœur seul) dans `sim/tuiles/<année>/<ligne>_<colonne>/`, plus un marqueur `.done` qui
+contient la clé de reprise (SHA-256 des paramètres de `config.yml`, de la version du code `Cargo.toml`, de l'empreinte des entrées et
+de la taille de dalle). Un index `sim/catalogue.json` assemble les dalles ; `contracts/validate` lit l'assemblage. Le contrat
+`sim/` (BRIEF §4) ne change pas pour un lecteur qui passe par l'index.
+
+## 8. Références touchées (à refiger sous un avenant, historique gardé)
+
+| Référence | Raison |
+|---|---|
+| `simulate/tests/reference/resume_zone_essai.csv` | tirage de mortalité par identité, niveau massif |
+| `tests/m5/reference/fft_scalaire_massif.json` | massif avec cohortes : recrues devenues arbres, identités |
+| `tests/m5/reference/cohorts_comparaison_directe.json` | idem |
+| `tests/m3/reference/nominal.json` (empreintes de sorties) | si ses sorties passent par des arbres numérotés ; à vérifier |
+| `tests/m4`, `tests/m6` (comptes d'arbres) | à vérifier ; attendus inchangés pour les effectifs, changés pour les identités |
+| `tests/m5/reference/cohorts_avant_ombre_treemig.json`, `cohorts_ombre_en_classes_084b.json` | niveau SER pur : attendues **inchangées** (preuve) |
+
+## 9. Découpage en PR (une par étape, tests d'abord)
+
+1. **7a Identités** : identité par position, ordre de l'état, références refigées (avenant), historique gardé.
+2. **7b Catalogue** : découpage, bandes d'échange, ordonnancement par année, clé de reprise, plafond de mémoire, test d'invariance.
+3. **7c Mesure** : temps et mémoire sur une zone réelle à l'échelle (Marsannay ou Couchey) et extrapolation C20 dans `bench/results/`.
+   Aucune mesure réelle de C20 n'est possible ici (E).
+
+## 10. Questions ouvertes
+
+- Le disque de 2,1 To en lecture/écriture est-il acceptable pour C20 (E, H sur le débit) ? Alternative : garder l'état en mémoire pour
+  les dalles actives et n'écrire qu'aux années retenues (11 années) ; plus rapide, plus complexe.
+- `trees_init` à t0 : l'identité des arbres initiaux par (cell_id, rang) change l'ordre de leurs sorties ; accepté ?

@@ -325,21 +325,24 @@ fn disque_de_15_m_l_arbre_a_14_9_m_compte_celui_a_15_1_m_non() {
     let (etat, geometrie) = etat_disque();
     let index = concurrence::indexer(&etat, &geometrie).unwrap();
     let resultats = concurrence::calculer(&etat, &geometrie, &index);
+    // L'état est trié par (cellule, tree_id) : c (cellule 3), a_centre (4), b (5).
+    const RANG_C: usize = 0;
+    const RANG_A: usize = 1;
     // Un arbre de 30 cm dans le disque de 706,858 m² : π 0,15² × 10 000 / (π 15²) = 1 m²/ha.
     let un = concurrence::surface_terriere_m2(30.0) * 10_000.0 / concurrence::aire_disque_m2();
     assert!(proche(un, 1.0, 1e-12));
     // a_centre (rang 0) : lui-même + b à 14,9 m ; c à 15,1 m ne compte pas.
     assert!(
-        proche(resultats[0].ba_plot, 2.0, 1e-12),
+        proche(resultats[RANG_A].ba_plot, 2.0, 1e-12),
         "{}",
-        resultats[0].ba_plot
+        resultats[RANG_A].ba_plot
     );
     // b a le même diamètre : il n'entre pas dans bal (strictement plus gros seulement).
-    assert_eq!(resultats[0].bal, 0.0);
+    assert_eq!(resultats[RANG_A].bal, 0.0);
     // c (rang 2, 40 cm) est à 30,1 m de b et à 15,1 m de a : seul.
     let quarante =
         concurrence::surface_terriere_m2(40.0) * 10_000.0 / concurrence::aire_disque_m2();
-    assert!(proche(resultats[2].ba_plot, quarante, 1e-12));
+    assert!(proche(resultats[RANG_C].ba_plot, quarante, 1e-12));
     assert!(proche(quarante, 16.0 / 9.0, 1e-12));
 }
 
@@ -354,17 +357,17 @@ fn le_bal_ne_compte_que_les_plus_gros_et_le_voisinage_passe_les_bords_de_cellule
         arbre("gros", "09", &geometrie, x + 10.0, y, 40.0, 25.0),
     ])
     .unwrap();
-    assert_eq!(etat.cellule, vec![5, 4]); // « gros » < « petit » : gros au rang 0
+    assert_eq!(etat.cellule, vec![4, 5]); // tri par cellule : petit (4) au rang 0, gros (5) au rang 1
     let index = concurrence::indexer(&etat, &geometrie).unwrap();
     let resultats = concurrence::calculer(&etat, &geometrie, &index);
     let g20 = concurrence::surface_terriere_m2(20.0) * 10_000.0 / concurrence::aire_disque_m2();
     let g40 = concurrence::surface_terriere_m2(40.0) * 10_000.0 / concurrence::aire_disque_m2();
-    // Rang 1 = petit : voit le gros (cellule voisine) dans ba_plot et dans bal.
-    assert!(proche(resultats[1].ba_plot, g20 + g40, 1e-12));
-    assert!(proche(resultats[1].bal, g40, 1e-12));
-    // Rang 0 = gros : bal nul.
-    assert_eq!(resultats[0].bal, 0.0);
+    // Rang 0 = petit : voit le gros (cellule voisine) dans ba_plot et dans bal.
     assert!(proche(resultats[0].ba_plot, g20 + g40, 1e-12));
+    assert!(proche(resultats[0].bal, g40, 1e-12));
+    // Rang 1 = gros : bal nul.
+    assert_eq!(resultats[1].bal, 0.0);
+    assert!(proche(resultats[1].ba_plot, g20 + g40, 1e-12));
 }
 
 #[test]
@@ -374,7 +377,7 @@ fn un_disque_qui_deborde_de_la_grille_est_compte_au_bord_sans_correction() {
     let resultats = concurrence::calculer(&etat, &geometrie, &index);
     // Grille de 60 m : le centre est à 30 m des bords (pas au bord) ; b à 15,1 m du bord est,
     // c à 14,9 m du bord ouest : son disque déborde, mais seul a_centre (rang 0) est jugé ici.
-    assert!(!resultats[0].au_bord);
+    assert!(!resultats[1].au_bord); // rang 1 = a_centre (tri par cellule : c, a_centre, b)
     let geometrie_bord = grille(3, 3);
     assert!(geometrie_bord.disque_deborde(700_010.0, 6_500_970.0)); // à 10 m du bord ouest
     assert!(!geometrie_bord.disque_deborde(700_030.0, 6_500_970.0));
@@ -895,7 +898,7 @@ fn un_pas_fait_a_la_main_croissance_hauteur_et_recrues() {
     let mut rang = 1;
     for cellule in 0..2u64 {
         for k in 0..attendus[cellule as usize] {
-            assert_eq!(resultat.etat.numero[rang], rang as u64);
+            assert_eq!(resultat.etat.numero[rang], simulate::alea::identite(cellule, annee, k));
             assert_eq!(
                 resultat.etat.tree_id[rang],
                 format!("r{cellule}_{annee}_{k}")

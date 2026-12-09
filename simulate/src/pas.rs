@@ -61,11 +61,11 @@
 use rayon::prelude::*;
 
 use crate::accroissement::{self, SortiesParSens};
-use crate::alea::packer_essence;
+use crate::alea::{identite, packer_essence};
 use crate::concurrence::{self, Concurrence, GeometrieGrille, IndexParCellule};
 use crate::controles::{self, Comptes, Positivite, Signalement};
 use crate::erreurs::Erreur;
-use crate::etat::{premiers_numeros, ArbreNouveau, EtatArbres};
+use crate::etat::{ArbreNouveau, EtatArbres};
 use crate::hauteur::{self, AllometrieCw, AllometrieHcb, AvanceeHdom, Courbe, ReferenceKorf};
 use crate::mortalite;
 use crate::parametres::{
@@ -987,7 +987,8 @@ fn compter_recrues(
     Ok((nombres, sorties))
 }
 
-/// Les recrues d'une cellule, numérotées à partir de `premier`.
+/// Les recrues d'une cellule, identifiées par (cellule, année, rang dans la cellule) : l'identité (`alea::identite`)
+/// ne dépend que de la position, jamais d'un compteur global ni de l'ordre de calcul.
 #[allow(clippy::too_many_arguments)]
 fn creer_recrues(
     cellules: &Cellules,
@@ -996,7 +997,6 @@ fn creer_recrues(
     modeles: &Modeles,
     cellule: usize,
     nombres: &[(usize, u64)],
-    premier: u64,
     graine: u64,
     annee: i32,
 ) -> Result<(Vec<(u64, usize, ArbreNouveau)>, SortiesParSens, u64), Erreur> {
@@ -1024,7 +1024,7 @@ fn creer_recrues(
         )
         .map_err(|e| avec_contexte(e, annee, &entite))?;
         for _ in 0..*n {
-            let numero = premier + rang_dans_cellule;
+            let numero = identite(cellule as u64, annee, rang_dans_cellule);
             let (x, y) =
                 recrutement::position(graine, annee, numero, modele.packee, x_ouest, y_nord, cote);
             recrues.push((
@@ -1164,7 +1164,6 @@ fn debut_du_pas(
 /// communes aux deux modes.
 #[allow(clippy::too_many_arguments)]
 fn fin_du_pas(
-    etat: &EtatArbres,
     cellules: &Cellules,
     modeles: &Modeles,
     graine: u64,
@@ -1182,7 +1181,6 @@ fn fin_du_pas(
         signalements_arbres,
         ..
     } = debut;
-    let (premiers, _) = premiers_numeros(etat.prochain_numero(), &totaux)?;
     let recrues: Vec<Result<(Vec<(u64, usize, ArbreNouveau)>, SortiesParSens, u64), Erreur>> = (0
         ..resumes.len())
         .into_par_iter()
@@ -1197,7 +1195,6 @@ fn fin_du_pas(
                 modeles,
                 cellule,
                 &nombres_par_cellule[cellule],
-                premiers[cellule],
                 graine,
                 annee,
             )
@@ -1280,7 +1277,7 @@ pub fn pas_annuel(
         totaux.push(total);
         nombres_par_cellule.push(liste);
     }
-    fin_du_pas(etat, cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)
+    fin_du_pas(cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)
 }
 
 // ------------------------------------------------------------------------------------------
@@ -1296,6 +1293,8 @@ pub struct Regeneration {
     pub noyaux: Vec<Noyau>,
     pub plan: PlanDispersion,
     pub seuil_zero: f64,
+    /// Découpage en dalles de la convolution des graines (catalogue, étape 7) ; `None` : un seul tenant.
+    pub decoupage: Option<crate::catalogue::Decoupage>,
 }
 
 impl Regeneration {
@@ -1341,7 +1340,40 @@ impl Regeneration {
             noyaux,
             plan,
             seuil_zero: reglages.seuil_zero,
+            decoupage: None,
         })
+    }
+
+    /// Passe la convolution des graines au calcul par dalles de côté `cote` (bande d'échange de K cellules). Code 2 si le
+    /// côté est nul. Les arrivées ne changent qu'aux arrondis de la FFT près (tolérance de `catalogue::TOLERANCE_FFT`).
+    pub fn par_dalles(mut self, cote: usize) -> Result<Regeneration, Erreur> {
+        self.decoupage = Some(crate::catalogue::Decoupage::nouveau(
+            self.plan.largeur,
+            self.plan.hauteur,
+            cote,
+            self.plan.demi_largeur,
+        )?);
+        Ok(self)
+    }
+
+    /// Les graines arrivées sur chaque cellule : convolution du champ de l'essence candidate `rang_candidat`, puis règle
+    /// |Q|. D'un seul tenant, ou dalle par dalle avec le maximum de toute la grille. Rend aussi le nombre de valeurs mises
+    /// à zéro (diagnostic : il compte le bruit de FFT, il dépend donc du découpage).
+    pub fn arrivees(&self, champ: &[f64], rang_candidat: usize, quoi: &str) -> Result<(Vec<f64>, u64), Erreur> {
+        match &self.decoupage {
+            None => {
+                let mut arrivees = self.plan.convoluer(champ, &self.spectres[rang_candidat])?;
+                let mises = dispersion::mettre_a_zero(&mut arrivees, self.seuil_zero, quoi)?;
+                Ok((arrivees, mises))
+            }
+            Some(decoupage) => {
+                let (mut arrivees, maxima) =
+                    crate::catalogue::convoluer_par_dalles(champ, decoupage, &self.noyaux[rang_candidat])?;
+                let maximum = crate::catalogue::maximum_absolu(&maxima);
+                let mises = dispersion::mettre_a_zero_au_maximum(&mut arrivees, self.seuil_zero, maximum, quoi)?;
+                Ok((arrivees, mises))
+            }
+        }
     }
 
     /// (termes provisoires, essences) : une essence compte pour un jeu, provisoire si l'un de ses
@@ -1689,12 +1721,10 @@ pub fn pas_annuel_cohortes(
             }
         }
         if a_disperser {
-            arrivees = regeneration
-                .plan
-                .convoluer(&graines, &regeneration.spectres[rang_candidat])?;
             let quoi = format!("graines de l'essence {}, année {annee}", modele.espece);
-            debut.comptes.valeurs_mises_a_zero +=
-                dispersion::mettre_a_zero(&mut arrivees, regeneration.seuil_zero, &quoi)?;
+            let (recues, mises) = regeneration.arrivees(&graines, rang_candidat, &quoi)?;
+            arrivees = recues;
+            debut.comptes.valeurs_mises_a_zero += mises;
         }
 
         // 5b. Installation, survie, croissance ; 5c. passage.
@@ -1788,6 +1818,6 @@ pub fn pas_annuel_cohortes(
         totaux.push(total);
         nombres_par_cellule.push(liste);
     }
-    let resultat = fin_du_pas(etat, cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)?;
+    let resultat = fin_du_pas(cellules, modeles, graine, annee, debut, nombres_par_cellule, totaux)?;
     Ok((resultat, semis_fin))
 }

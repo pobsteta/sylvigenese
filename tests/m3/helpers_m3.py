@@ -749,6 +749,27 @@ def u_chained(seed: int, year: int, entity: int, species_u64: int, kind: int) ->
     return (z >> 11) * 2.0 ** -53
 
 
+def identite_position(cell: int, annee_naissance: int, rang: int) -> int:
+    """Identité d'un arbre (étape 7, mission 210, avenant du 09/12/2026 à l'ADR 0006) : dérivée de sa position, et non d'un
+    compteur global. mix(mix(mix(cellule ^ 0x1D17E5A500000001) ^ année de naissance) ^ rang) ; année 0 pour les arbres
+    initiaux, rang = rang dans la cellule par tree_id croissant. Écrite ici sans lire le moteur."""
+    z = splitmix_mix((cell & MASK64) ^ 0x1D17E5A500000001)
+    z = splitmix_mix(z ^ (annee_naissance & MASK64))
+    return splitmix_mix(z ^ (rang & MASK64))
+
+
+def identites_initiales(grid, trees) -> list:
+    """Identités des arbres de trees_init (triés par tree_id) : (cellule, année 0, rang dans la cellule)."""
+    cells = [int(c) for c in grid.cell_id(np.asarray(trees["x"]), np.asarray(trees["y"]))]
+    vus: dict = {}
+    sortie = []
+    for c in cells:
+        rang = vus.get(c, 0)
+        vus[c] = rang + 1
+        sortie.append(identite_position(c, 0, rang))
+    return sortie
+
+
 # ------------------------------------------------------------------ hauteur (spec §5, plan M3a §3)
 def chapman_richards_step(h, a, k, p):
     """Pas d'un an EXACT de H(t) = A (1 - exp(-k t))^p (forme autonome) : u = (H/A)^(1/p), puis
