@@ -194,7 +194,10 @@ detect_trees <- function(chm, hmin = TREES_HMIN_M, smooth_cells = TREES_SMOOTH_C
   eligible <- !is.na(v) & v >= hmin
   top <- rep(FALSE, length(v))
   for (n in sort(unique(n_cells[eligible]))) {
-    fmax <- terra::values(terra::focal(smooth_j, w = n, fun = "max", na.rm = TRUE), mat = FALSE)
+    # FLT8S : sur un grand raster terra écrit sur disque, en float32 par défaut, et `vj == fmax`
+    # ne serait plus jamais vrai (0 arbre sur Couchey, mission 213)
+    fmax <- terra::values(terra::focal(smooth_j, w = n, fun = "max", na.rm = TRUE,
+                                       wopt = list(datatype = "FLT8S")), mat = FALSE)
     top <- top | (eligible & n_cells == n & !is.na(fmax) & vj == fmax)
   }
   cells <- which(top)
