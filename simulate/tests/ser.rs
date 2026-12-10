@@ -962,3 +962,108 @@ fn le_pas_par_dalles_tient_le_maximum_q_de_la_grille_entre_dalles_inegales() {
         assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "dalle 3, sources inégales : tiges {x} contre {y}");
     }
 }
+
+/// Blocage de la reprise 10 : le chemin par défaut ne remet JAMAIS le pic de mémoire (`VmHWM`) à zéro. `memory_peak_rss_bytes`
+/// de run.json doit couvrir la mémoire touchée avant la boucle des années (contrat run.schema.json, critère M5a).
+#[cfg(target_os = "linux")]
+#[test]
+fn le_pic_de_run_json_du_chemin_par_defaut_couvre_la_memoire_touchee_avant_la_boucle() {
+    assert!(std::env::var_os("SIMULATE_MESURE_PIC_ANNEES").is_none());
+    let dossier = dossier_neuf("ser-pic-run-json");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(2, 1, &dossier);
+    // 200 Mo touchés puis rendus avant tout calcul : le pic du processus les a vus.
+    let touche = vec![1_u8; 200 << 20];
+    assert_eq!(std::hint::black_box(&touche).iter().step_by(4096).map(|v| u64::from(*v)).sum::<u64>(), 51_200);
+    drop(touche);
+    let sim = dossier.join("sim");
+    simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+    let run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
+    let pic = run["memory_peak_rss_bytes"].as_u64().unwrap();
+    assert!(pic >= 190 << 20, "pic de run.json {pic} octets : il ne couvre plus la mémoire touchée avant la boucle");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Nombre de dossiers d'année présents sous `racine`.
+fn annees_presentes(racine: &Path) -> Vec<String> {
+    let mut noms: Vec<String> = std::fs::read_dir(racine)
+        .map(|d| d.map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect())
+        .unwrap_or_default();
+    noms.sort();
+    noms
+}
+
+/// Deux années d'état au plus sur disque : après chaque pas, seule l'année qui vient d'être écrite reste (t − 1 est supprimée).
+/// Échoue si `catalogue::supprimer_annee_precedente` est neutralisée.
+#[test]
+fn l_etat_par_dalles_ne_garde_jamais_plus_de_deux_annees_sur_disque() {
+    let dossier = dossier_neuf("ser-etat-deux-annees");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(4, 1, &dossier);
+    let donnees = entrees.ser.clone().unwrap();
+    let moteur = ser::Moteur::preparer(&entrees, &donnees).unwrap();
+    let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
+    let mut tiges = vec![simulate::entrees::ABSENTE; moteur.valeurs_etat()];
+    simulate::entrees::lire_cohortes(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, moteur.classes.nombre(), &mut tiges)
+        .unwrap();
+    let (etat, _, _) = ser::initialiser_t0(&moteur, tiges, T0).unwrap();
+    let racine = dossier.join("etat_dalles");
+    ser::ecrire_etat_initial_par_dalles(&moteur, &donnees, &racine, None, &etat, 3).unwrap();
+    assert_eq!(annees_presentes(&racine), vec![T0.to_string()]);
+    for annee in T0 + 1..=T0 + 4 {
+        ser::pas_annuel_par_dalles_disque(&moteur, &donnees, &racine, annee, 3, 3, None).unwrap();
+        let presentes = annees_presentes(&racine);
+        assert!(presentes.len() <= 2, "année {annee} : {presentes:?} sous etat_dalles");
+        assert_eq!(presentes, vec![annee.to_string()], "t − 1 doit être supprimée quand t est complète");
+    }
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// `sim/etat_dalles` n'existe plus après une exécution par dalles ; le garde l'efface aussi sur erreur (sortie anticipée).
+#[test]
+fn l_etat_par_dalles_est_efface_en_fin_d_execution_et_sur_erreur() {
+    let dossier = dossier_neuf("ser-etat-efface");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut entrees = zone_ser(2, 1, &dossier);
+    entrees.tuiles_cote = Some(3);
+    let sim = dossier.join("sim");
+    simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+    assert!(!sim.join("etat_dalles").exists(), "sim/etat_dalles doit être effacé en fin d'exécution");
+    // Le garde, qui fait ce travail quand la boucle sort sur erreur.
+    let a_effacer = dossier.join("a_effacer");
+    std::fs::create_dir_all(a_effacer.join("2022")).unwrap();
+    {
+        let _garde = ser::EffaceAuDrop(a_effacer.clone());
+    }
+    assert!(!a_effacer.exists());
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition
+/// restée sans fichier reçoit un fichier vide, comme le chemin d'un seul tenant.
+#[test]
+fn les_fichiers_par_dalle_n_ecrasent_rien_et_une_partition_vide_a_un_fichier_vide() {
+    let mut noms = std::collections::HashSet::new();
+    for dalle in 0..4 {
+        for numero in 0..300 {
+            assert!(noms.insert(simulate::sorties::nom_de_partie_dalle(dalle, numero)), "dalle {dalle}, fichier {numero}");
+        }
+    }
+    let dossier = dossier_neuf("ser-partition-vide");
+    std::fs::create_dir_all(&dossier).unwrap();
+    simulate::sorties::garantir_une_partition_non_vide(&dossier, 2030).unwrap();
+    for sous in ["cohorts", "cells"] {
+        let fichier = dossier.join(sous).join("year=2030").join("part-00000.parquet");
+        assert!(fichier.exists(), "{sous} : fichier vide attendu");
+        assert_eq!(lire_parquet(&fichier).num_rows(), 0);
+    }
+    // Une partition qui a déjà un fichier n'en reçoit pas d'autre.
+    std::fs::rename(
+        dossier.join("cells/year=2030/part-00000.parquet"),
+        dossier.join("cells/year=2030").join(simulate::sorties::nom_de_partie_dalle(7, 0)),
+    )
+    .unwrap();
+    simulate::sorties::garantir_une_partition_non_vide(&dossier, 2030).unwrap();
+    assert!(!dossier.join("cells/year=2030/part-00000.parquet").exists());
+    let _ = std::fs::remove_dir_all(&dossier);
+}

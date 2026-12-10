@@ -1552,8 +1552,7 @@ fn boucle(
         debut_ecriture.elapsed().as_secs_f64()
     );
 
-    // Mesure : le pic de mémoire résidente de la phase des années (VmHWM remis à zéro après t0, Linux).
-    let _ = std::fs::write("/proc/self/clear_refs", "5");
+    let mesure_des_annees = commencer_la_mesure_du_pic_des_annees();
     for rang in 1..=reglages.years {
         let annee = t0 + rang as i32;
         // L'état du niveau SER ne grandit pas : l'estimation est refaite et revérifiée à chaque pas.
@@ -1564,12 +1563,8 @@ fn boucle(
             injecter_nan(&mut etat.tiges);
         }
         let debut_pas = Instant::now();
-        // `simulate.regeneration.tiling_cells` : le pas complet est calculé dalle par dalle (bande de K cellules) ; l'état de
-        // toute la grille reste en mémoire (voir l'en-tête de `catalogue.rs`).
-        let resultat = match moteur.entrees.tuiles_cote {
-            Some(cote) => pas_annuel_par_dalles(moteur, donnees, &mut etat, annee, cote, moteur.regeneration.plan.demi_largeur)?,
-            None => pas_annuel(moteur, &mut etat, annee)?,
-        };
+        // Avec `tiling_cells`, on n'arrive jamais ici : `boucle_par_dalles` a déjà pris la main après t0.
+        let resultat = pas_annuel(moteur, &mut etat, annee)?;
         comptes.ajouter(&resultat.comptes);
         signalements.extend(resultat.signalements);
         totaux.recrues += resultat.totaux.recrues;
@@ -1586,8 +1581,10 @@ fn boucle(
             debut_ecriture.elapsed().as_secs_f64()
         );
     }
-    if let Some(pic) = pic_de_memoire_residente_octets() {
-        eprintln!("[simulate] niveau SER : pic de mémoire résidente des années : {pic} octets");
+    if mesure_des_annees {
+        if let Some(pic) = pic_de_memoire_residente_octets() {
+            eprintln!("[simulate] niveau SER : pic de mémoire résidente des années : {pic} octets");
+        }
     }
     Ok((comptes, signalements, totaux, memoire_maximale))
 }
@@ -1892,7 +1889,7 @@ fn terminer_dalle(
             etat_fenetre,
             Some(&f.est_coeur),
             Some(&f.cellules_globales),
-            numero_de_dalle * 100,
+            Some(numero_de_dalle),
         )?;
     }
     Ok(())
@@ -2007,46 +2004,29 @@ fn boucle_par_dalles(
 ) -> Result<(Comptes, Vec<Signalement>, TotauxSer, u64), Erreur> {
     let reglages = &moteur.entrees.reglages;
     let t0 = reglages.t0;
-    let g = &moteur.entrees.grille;
     let bande = moteur.regeneration.plan.demi_largeur;
-    let decoupage = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?;
-    let sk = moteur.especes() * moteur.classes.nombre();
-    let dalles = decoupage.dalles();
     let racine = dossier.join("etat_dalles");
-    let cle = format!("e7c-{cote}-{t0}");
-    for dalle in &dalles {
-        let fenetre = decoupage.fenetre(dalle);
-        let f = preparer_fenetre(moteur.entrees, donnees, dalle, &fenetre);
-        if f.rang_global.is_empty() {
-            let vide = crate::etat_dalles::EtatDalle {
-                rangs: vec![],
-                h_dom: vec![],
-                tiges: vec![],
-                densites: etat.semis.classes.iter().map(|_| vec![]).collect(),
-            };
-            crate::etat_dalles::ecrire(&racine, t0, dalle, &vide, sk, &cle)?;
-            continue;
-        }
-        let m = Moteur::preparer(&f.entrees, &f.donnees)?;
-        let etat_fenetre = etat_de_la_fenetre(&etat, &f, sk);
-        terminer_dalle(&racine, t0, dalle, numero_de_dalle(dalle, &decoupage), &f, &m, &etat_fenetre, sk, &cle, Some(dossier))?;
-    }
+    // L'état par dalles est effacé à la sortie, y compris sur erreur.
+    let _nettoyage = EffaceAuDrop(racine.clone());
+    let nombre_de_dalles = ecrire_etat_initial_par_dalles(moteur, donnees, &racine, Some(dossier), &etat, cote)?;
     drop(etat);
     rendre_la_memoire_liberee();
     let annees_estimees = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, bande as u64)?;
     eprintln!(
         "[simulate] niveau SER par dalles : t0 = {t0} : {} dalles de côté {cote} écrites sur disque ; estimation des années \
          {annees_estimees} octets (d'un seul tenant : {}) ; le pic de t0 reste celui d'un seul tenant",
-        dalles.len(),
+        nombre_de_dalles,
         memoire::estimer_ser(&moteur.besoin())?
     );
-    // Mesure : le pic de mémoire résidente de la phase des années (VmHWM remis à zéro après t0, Linux).
-    let _ = std::fs::write("/proc/self/clear_refs", "5");
+    let mesure_des_annees = commencer_la_mesure_du_pic_des_annees();
     for rang in 1..=reglages.years {
         let annee = t0 + rang as i32;
         let debut_pas = Instant::now();
         let sortie = if ecrites.contains(&annee) { Some(dossier) } else { None };
         let resultat = pas_annuel_par_dalles_disque(moteur, donnees, &racine, annee, cote, bande, sortie)?;
+        if sortie.is_some() {
+            sorties::garantir_une_partition_non_vide(dossier, annee)?;
+        }
         comptes.ajouter(&resultat.comptes);
         signalements.extend(resultat.signalements);
         totaux.recrues += resultat.totaux.recrues;
@@ -2058,11 +2038,25 @@ fn boucle_par_dalles(
             debut_pas.elapsed().as_secs_f64()
         );
     }
-    if let Some(pic) = pic_de_memoire_residente_octets() {
-        eprintln!("[simulate] niveau SER par dalles : pic de mémoire résidente des années : {pic} octets");
+    if mesure_des_annees {
+        if let Some(pic) = pic_de_memoire_residente_octets() {
+            eprintln!("[simulate] niveau SER par dalles : pic de mémoire résidente des années : {pic} octets");
+        }
     }
-    let _ = std::fs::remove_dir_all(&racine);
     Ok((comptes, signalements, totaux, memoire_maximale))
+}
+
+/// Mesure du pic de mémoire des seules années, **à la demande** : avec la variable d'environnement
+/// `SIMULATE_MESURE_PIC_ANNEES` (bench/m5/mesure_dalles.sh), le pic de mémoire résidente du processus (`VmHWM`) est remis à zéro
+/// après t0, et sa valeur en fin d'années est écrite sur stderr. **Sans la variable (cas par défaut, avec ou sans
+/// `tiling_cells`), rien n'est remis à zéro** : `memory_peak_rss_bytes` de `run.json` reste le pic de tout le processus
+/// (contrat `run.schema.json`, critère M5a). Avec la variable, ce champ ne couvre plus que les années : mesure seulement.
+fn commencer_la_mesure_du_pic_des_annees() -> bool {
+    if std::env::var_os("SIMULATE_MESURE_PIC_ANNEES").is_none() {
+        return false;
+    }
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+    true
 }
 
 /// Le pic de mémoire résidente du processus depuis le dernier remise à zéro (`VmHWM` de `/proc/self/status`), en octets ;
@@ -2072,4 +2066,54 @@ fn pic_de_memoire_residente_octets() -> Option<u64> {
     let ligne = statut.lines().find(|l| l.starts_with("VmHWM:"))?;
     let ko: u64 = ligne.split_whitespace().nth(1)?.parse().ok()?;
     Some(ko * 1024)
+}
+
+/// Efface un dossier quand il sort de la portée (fin normale ou erreur).
+#[doc(hidden)]
+pub struct EffaceAuDrop(pub std::path::PathBuf);
+
+impl Drop for EffaceAuDrop {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// L'état de t0 de toute la grille réparti en fichiers de dalles sous `racine` (année t0) ; avec `sorties`, les lignes de t0
+/// de chaque dalle sont aussi écrites. Rend le nombre de dalles. Les années suivantes : [`pas_annuel_par_dalles_disque`].
+pub fn ecrire_etat_initial_par_dalles(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    racine: &Path,
+    sorties: Option<&Path>,
+    etat: &EtatSer,
+    cote: usize,
+) -> Result<usize, Erreur> {
+    let t0 = moteur.entrees.reglages.t0;
+    let g = &moteur.entrees.grille;
+    let bande = moteur.regeneration.plan.demi_largeur;
+    let decoupage = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?;
+    let sk = moteur.especes() * moteur.classes.nombre();
+    let dalles = decoupage.dalles();
+    let cle = format!("e7c-{cote}-{t0}");
+    for dalle in &dalles {
+        let fenetre = decoupage.fenetre(dalle);
+        let f = preparer_fenetre(moteur.entrees, donnees, dalle, &fenetre);
+        if f.rang_global.is_empty() {
+            let vide = crate::etat_dalles::EtatDalle {
+                rangs: vec![],
+                h_dom: vec![],
+                tiges: vec![],
+                densites: etat.semis.classes.iter().map(|_| vec![]).collect(),
+            };
+            crate::etat_dalles::ecrire(racine, t0, dalle, &vide, sk, &cle)?;
+            continue;
+        }
+        let m = Moteur::preparer(&f.entrees, &f.donnees)?;
+        let etat_fenetre = etat_de_la_fenetre(etat, &f, sk);
+        terminer_dalle(racine, t0, dalle, numero_de_dalle(dalle, &decoupage), &f, &m, &etat_fenetre, sk, &cle, sorties)?;
+    }
+    if let Some(dossier) = sorties {
+        sorties::garantir_une_partition_non_vide(dossier, t0)?;
+    }
+    Ok(dalles.len())
 }

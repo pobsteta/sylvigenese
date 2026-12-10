@@ -2,28 +2,25 @@
 //! (mission 210, étape 7 ; plan `docs/plans/c20-catalogue-de-dalles.md` ; avenant du 09/12/2026 à
 //! l'ADR 0006 ; règle : ADR 0006 de nemetonplateforme, catégorie « itératif »).
 //!
-//! # État de ce module (étape 7b, relecture du 09/12/2026) : PAS ENCORE BRANCHÉ SUR LA SIMULATION COMPLÈTE
+//! # État de ce module (étape 7c, au 10/12/2026) : BRANCHÉ AU NIVEAU SER, PAS AU NIVEAU MASSIF
 //!
-//! - **Branché** : la convolution des graines par dalles ([`convoluer_par_dalles`]), appelée par `Regeneration::arrivees`
-//!   quand `simulate.regeneration.tiling_cells` est donné. **À ce stade cette clé ne réduit pas la mémoire** : l'état
-//!   complet (tiges, semis, h_dom) et les champs de graines d'une essence restent en mémoire pour toute la grille ; seule
-//!   la taille du tableau de FFT est bornée à la fenêtre d'une dalle. **Au niveau SER elle l'augmente** : le pas par dalles
-//!   garde une copie de l'état de toute la grille (`suivant = etat.clone()`), que `memoire::estimer_ser` n'estime pas.
-//! - **Branché au niveau SER, état sur disque (7c)** : `ser::pas_annuel_par_dalles_disque` (module `etat_dalles`) lit l'état
-//!   des cœurs de l'année t − 1, écrit celui de t, supprime t − 1 quand t est complète, et écrit les sorties par dalle ; la
-//!   copie `suivant` n'existe plus sur ce chemin. Reste d'un seul tenant : la lecture des cohortes de t0. Le pas en mémoire
-//!   (`ser::pas_annuel_par_dalles`) sert de référence aux tests. Détail du pas en mémoire : `ser::pas_annuel_par_dalles` calcule un pas annuel complet (adultes, h_dom, semis)
-//!   dalle par dalle, un moteur par fenêtre (couches et index forestier rognés sur cœur + bande), le maximum de |Q| de la
-//!   grille étant imposé ; il rend les comptes, totaux et signalements des seuls cœurs ; testé contre le calcul d'un seul
-//!   tenant (`tests/ser.rs`, dalles de 3 et 5, niveau SER seul, mutations de la bande à K−1 et du masque de cœur
-//!   détectées ; `tests/pas.rs`, maximum imposé). **Appelé par `simuler_et_ecrire` au niveau SER** quand `tiling_cells`
-//!   est donné. Le niveau massif n'est pas fait.
-//! - **Non branché** : l'ordonnanceur hors mémoire ([`avancer_une_annee`], [`ecrire_dalle`], [`lire_dalle`]) n'est exercé que
-//!   par `tests/catalogue.rs`, sur une dynamique à un réel par cellule ; il n'écrit pas l'état complet (tiges, h_dom, semis)
-//!   des dalles, et aucune sortie n'est écrite par dalle.
-//! - **Pas codé** : l'appel de [`verifier_disque`] au lancement ; la clé de config `simulate.tiling.memory_ceiling_gb` (le
-//!   plafond de mémoire est un argument de [`cote_de_dalle`]) ; la conservation des années retenues pour les sorties
-//!   (`cells/`, `trees/` du cœur) quand l'état de t−1 est supprimé ; l'index `sim/catalogue.json` ; la mesure de C20.
+//! - **Niveau SER, avec `simulate.regeneration.tiling_cells`** : la simulation range l'état (tiges, h_dom, semis) sur disque,
+//!   une dalle à la fois (`etat_dalles.rs`, `ser::pas_annuel_par_dalles_disque`, `ser::boucle_par_dalles`). Deux années au
+//!   plus sont présentes : t − 1 est supprimée quand t est complète. Plus aucune copie de l'état de toute la grille. Les
+//!   sorties `cohorts/` et `cells/` sont écrites par dalle (`part-<dalle>-<n>.parquet`, lignes rangées dalle par dalle).
+//!   **Reste d'un seul tenant** : la lecture des cohortes de t0 (donc le pic de mémoire du processus, mesuré 145 Mo contre
+//!   131 Mo sur la SER fictive de 700 × 700 ; seul le pic de la phase des années baisse, 80 Mo contre 60 Mo), et les
+//!   couches et l'index forestier de la grille entière.
+//! - **Les deux niveaux** : la convolution des graines par dalles ([`convoluer_par_dalles`]), appelée par
+//!   `Regeneration::arrivees`. Au niveau massif, c'est tout ce qui passe par dalles : **l'état complet y reste en mémoire**
+//!   (`tiling_cells` n'y réduit pas la mémoire, seul le tableau de FFT est borné à la fenêtre d'une dalle).
+//! - **Référence des tests** : `ser::pas_annuel_par_dalles` (état en mémoire, une copie `suivant` de l'état de toute la
+//!   grille) calcule le même pas ; il n'est plus appelé par la simulation, seulement par les tests d'invariance.
+//! - **Non branché** : l'ordonnanceur hors mémoire à un réel par cellule ([`avancer_une_annee`], [`ecrire_dalle`],
+//!   [`lire_dalle`]) n'est exercé que par `tests/catalogue.rs`.
+//! - **Pas codé** : le niveau massif par dalles ; la lecture de t0 par dalles ; l'appel de [`verifier_disque`] au lancement ;
+//!   la clé de config `simulate.tiling.memory_ceiling_gb` (le plafond de mémoire est un argument de [`cote_de_dalle`]) ;
+//!   l'index `sim/catalogue.json` ; la mesure de C20 et de Marsannay à 20 m.
 //!
 //! Étape du BRIEF codée ici : BRIEF §7, point 1, « arrivée des graines », pour une grille trop grande
 //! pour tenir en mémoire (C20 à 20 m : 74,95 M de cellules).
