@@ -683,3 +683,75 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
         }
     }
 }
+
+/// L'état au t0 d'une zone SER, puis `annees` pas annuels : d'un seul tenant (`cote` = `None`) ou dalle par dalle (`bande`
+/// cellules d'échange). Rend les tiges, les h_dom et les densités de semis de toute la grille.
+fn etat_apres(annees: i32, cote: Option<usize>, bande: usize) -> (Vec<f32>, Vec<f64>, Vec<Vec<f64>>) {
+    let dossier = dossier_neuf(&format!("ser-pas-dalles-{}-{bande}", cote.unwrap_or(0)));
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(annees as u32, 1, &dossier);
+    let donnees = entrees.ser.clone().unwrap();
+    let moteur = ser::Moteur::preparer(&entrees, &donnees).unwrap();
+    let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
+    let mut tiges = vec![simulate::entrees::ABSENTE; moteur.valeurs_etat()];
+    simulate::entrees::lire_cohortes(
+        &donnees.chemin_cohortes,
+        &entrees.grille,
+        &donnees.foret,
+        &codes,
+        moteur.classes.nombre(),
+        &mut tiges,
+    )
+    .unwrap();
+    let (mut etat, _, _) = ser::initialiser_t0(&moteur, tiges, T0).unwrap();
+    for annee in T0 + 1..=T0 + annees {
+        match cote {
+            None => {
+                ser::pas_annuel(&moteur, &mut etat, annee).unwrap();
+            }
+            Some(c) => ser::pas_annuel_par_dalles(&moteur, &donnees, &mut etat, annee, c, bande).unwrap(),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dossier);
+    (etat.tiges, etat.h_dom, etat.semis.densites)
+}
+
+/// Étape 7b : la simulation complète (adultes, h_dom, semis) calculée dalle par dalle, un moteur par fenêtre de dalle, redonne
+/// le calcul d'un seul tenant aux tolérances de docs/spec.md (tiges f32 : 1e-6 relatif ; h_dom : 1e-9 ; semis : 1e-9 du
+/// maximum), pour deux tailles de dalle (3 et 5 sur une grille de 8 × 6, K = 3, 4 ans).
+#[test]
+fn le_pas_annuel_par_dalles_redonne_la_simulation_d_un_seul_tenant() {
+    let reference = etat_apres(4, None, 3);
+    let maximum_semis = reference.2.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    assert!(maximum_semis > 0.0, "épreuve sans semis");
+    for cote in [3, 5] {
+        let par_dalles = etat_apres(4, Some(cote), 3);
+        for (x, y) in reference.0.iter().zip(par_dalles.0.iter()) {
+            assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "dalle {cote} : tiges {x} contre {y}");
+        }
+        for (x, y) in reference.1.iter().zip(par_dalles.1.iter()) {
+            assert!((x - y).abs() <= 1e-9 * x.abs().max(1.0), "dalle {cote} : h_dom {x} contre {y}");
+        }
+        for (a, b) in reference.2.iter().zip(par_dalles.2.iter()) {
+            for (x, y) in a.iter().zip(b.iter()) {
+                assert!((x - y).abs() <= 1e-9 * maximum_semis, "dalle {cote} : semis {x} contre {y}");
+            }
+        }
+    }
+}
+
+/// Mutation : une bande d'échange plus étroite que K (2 au lieu de 3) coupe des graines de la bande et le test d'invariance
+/// doit le voir.
+#[test]
+fn une_bande_a_k_moins_un_fait_echouer_l_invariance_de_la_simulation_par_dalles() {
+    let reference = etat_apres(4, None, 3);
+    let maximum_semis = reference.2.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    let mutee = etat_apres(4, Some(3), 2);
+    let mut ecart = 0.0_f64;
+    for (a, b) in reference.2.iter().zip(mutee.2.iter()) {
+        for (x, y) in a.iter().zip(b.iter()) {
+            ecart = ecart.max((x - y).abs());
+        }
+    }
+    assert!(ecart > 1e-9 * maximum_semis, "la bande à K − 1 devrait changer les semis (écart {ecart:e})");
+}
