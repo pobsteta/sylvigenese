@@ -1308,3 +1308,51 @@ fn le_recrutement_attendu_par_hectare_ne_depend_pas_de_la_maille() {
     assert!(proche(l25, 2.5, 1e-12) && proche(l20, 1.6, 1e-12));
     assert!(proche(l25 / 0.0625, l20 / 0.04, 1e-9));
 }
+
+/// Règle |Q| des fenêtres de dalle (catalogue, étape 7) : le seuil se prend sur le maximum de TOUTE la grille, imposé par
+/// `maximum_impose`, et non sur celui de la fenêtre. Jeu : une grosse source loin d'une petite ; les arrivées de la petite
+/// tombent entre seuil × maximum de la fenêtre et seuil × maximum de la grille (et au-dessus de la moitié de ce dernier,
+/// pour qu'un maximum divisé par 2 soit lui aussi détecté).
+#[test]
+fn le_maximum_impose_regit_la_regle_q_des_fenetres() {
+    use simulate::dispersion::{noyau_exponentiel_puissance, PlanDispersion};
+    use simulate::pas::Regeneration;
+
+    let (largeur, hauteur, k) = (9usize, 1usize, 2usize);
+    let plan = PlanDispersion::nouveau(largeur, hauteur, k).unwrap();
+    let noyau = noyau_exponentiel_puissance(20.0, 1.0, 20.0, k).unwrap();
+    let spectre = plan.spectre(&noyau).unwrap();
+    let mut grille = vec![0.0; largeur];
+    grille[0] = 1000.0;
+    grille[8] = 1.0;
+    let maximum_grille = plan.convoluer(&grille, &spectre).unwrap().iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+    let mut fenetre = vec![0.0; largeur];
+    fenetre[8] = 1.0;
+    let petite = plan.convoluer(&fenetre, &spectre).unwrap()[8];
+    assert!(petite > 0.0 && maximum_grille > 100.0 * petite);
+    // seuil × maximum de la grille = 1,5 × petite : au-dessus des arrivées de la petite source ; la moitié (0,75 × petite) en dessous.
+    let seuil = 1.5 * petite / maximum_grille;
+    let base = Regeneration {
+        parametres: vec![],
+        spectres: vec![spectre],
+        noyaux: vec![noyau],
+        plan,
+        seuil_zero: seuil,
+        decoupage: None,
+        maximum_impose: None,
+    };
+    // Sans maximum imposé : le maximum est celui de la fenêtre, les arrivées de la petite source sont gardées.
+    let (seul, _) = base.arrivees(&fenetre, 0, "essai").unwrap();
+    assert!(seul[8] > 0.0, "sans maximum imposé, la source de la fenêtre doit garder ses graines");
+    // Avec le maximum de la grille : la règle |Q| met à zéro ces arrivées.
+    let mut imposee = base.clone();
+    imposee.maximum_impose = Some(vec![maximum_grille]);
+    let (arrivees, mises) = imposee.arrivees(&fenetre, 0, "essai").unwrap();
+    assert!(arrivees.iter().all(|v| *v == 0.0), "arrivées sous seuil × max de la grille : {arrivees:?}");
+    assert!(mises >= 1);
+    // Un maximum divisé par 2 laisserait passer les arrivées : le test le voit.
+    let mut moitie = base.clone();
+    moitie.maximum_impose = Some(vec![maximum_grille / 2.0]);
+    let (a, _) = moitie.arrivees(&fenetre, 0, "essai").unwrap();
+    assert!(a[8] > 0.0, "le garde-fou du test doit distinguer max et max/2");
+}
