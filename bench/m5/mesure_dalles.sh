@@ -10,19 +10,27 @@
 # 3. compare les sorties (bench/m5/comparer_dalles.py) ;
 # 4. confronte l'estimation de mémoire des années (memoire::estimer_ser_annees_par_dalles, écrite sur stderr) au pic mesuré.
 #
+# Zone existante : ZONE_EXISTANTE=marsannay_20m_ser T0=2025 bench/m5/mesure_dalles.sh 0 64 3 (data/<zone> déjà prête, par exemple
+# produite par bench/m5/cohortes_marsannay_provisoire.py ; N est alors ignoré ; T0 = année de départ de la zone).
 # Écrit sous data/zone_dalles_N (hors dépôt) ; au plus 2 fils ; mémoire : quelques centaines de Mo pour N = 700.
 set -euo pipefail
 N="${1:-700}"; COTE="${2:-128}"; ANNEES="${3:-4}"
 cd "$(dirname "$0")/../.."
 BIN="simulate/target/release/simulate"
 [ -x "$BIN" ] || { echo "mesure_dalles.sh : compiler d'abord (cd simulate && cargo build --release)" >&2; exit 2; }
-ZONE="zone_dalles_$N"
-rm -rf "data/$ZONE"
-python3 tests/m5/ser_fictive.py --n "$N" --sortie "data/$ZONE" > /dev/null
-python3 bench/m5/zone_foret.py --zone "data/$ZONE" --n "$N" --part 0.38 > /dev/null
-python3 - "$ZONE" "$ANNEES" "$COTE" <<'PY'
+T0="${T0:-2022}"
+if [ -n "${ZONE_EXISTANTE:-}" ]; then
+  ZONE="$ZONE_EXISTANTE"
+else
+  ZONE="zone_dalles_$N"
+  rm -rf "data/$ZONE"
+  python3 tests/m5/ser_fictive.py --n "$N" --sortie "data/$ZONE" > /dev/null
+  python3 bench/m5/zone_foret.py --zone "data/$ZONE" --n "$N" --part 0.38 > /dev/null
+fi
+rm -rf "data/$ZONE/sim" "data/$ZONE/sim_seul" "data/$ZONE/sim_dalles"
+python3 - "$ZONE" "$ANNEES" "$COTE" "$T0" <<'PY'
 import re, sys, yaml
-zone, annees, cote = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+zone, annees, cote, t0 = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 texte = open("config.yml", encoding="utf-8").read()
 texte = re.sub(r"(?m)^zone:\s*\S+", f"zone: {zone}", texte)
 texte = re.sub(r"(?m)^simulate:\n(?:[ \t#][^\n]*\n?|\n(?=[ \t]))*", "", texte)
@@ -30,7 +38,7 @@ for nom, tuile in (("seul", None), ("dalles", cote)):
     regen = {"kernel_truncation_cells": 4, "zero_threshold": 1e-9}
     if tuile:
         regen["tiling_cells"] = tuile
-    bloc = {"level": "ser", "seed": 42, "t0": 2022, "years": annees, "threads": 2, "recruitment": "cohorts",
+    bloc = {"level": "ser", "seed": 42, "t0": t0, "years": annees, "threads": 2, "recruitment": "cohorts",
             "regeneration": regen, "ser": {"diameter_class_width_cm": 5.0, "diameter_classes": 6, "write_step": annees}}
     sortie = texte.rstrip("\n") + "\n\n" + yaml.safe_dump({"simulate": bloc}, sort_keys=False)
     open(f"data/{zone}/config_{nom}.yml", "w", encoding="utf-8").write(sortie)
@@ -40,8 +48,8 @@ for nom in seul dalles; do
   SIMULATE_MESURE_PIC_ANNEES=1 /usr/bin/time -v "$BIN" --config "data/$ZONE/config_$nom.yml" 2> "data/$ZONE/stderr_$nom.txt" > /dev/null
   mv "data/$ZONE/sim" "data/$ZONE/sim_$nom"
 done
-mv "data/$ZONE/sim_dalles" "data/$ZONE/sim"; mv "data/$ZONE/sim_seul" "data/$ZONE/sim_seul_tmp"; mv "data/$ZONE/sim_seul_tmp" "data/$ZONE/sim_seul"
-T0=2022; TN=$((T0 + ANNEES))
+mv "data/$ZONE/sim_dalles" "data/$ZONE/sim"
+TN=$((T0 + ANNEES))
 python3 bench/m5/comparer_dalles.py "data/$ZONE/sim_seul" "data/$ZONE/sim" --annees "$T0" "$TN"
 for nom in seul dalles; do
   pic=$(grep -o "pic de mémoire résidente des années : [0-9]*" "data/$ZONE/stderr_$nom.txt" | grep -o "[0-9]*$")

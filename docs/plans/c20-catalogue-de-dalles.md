@@ -25,8 +25,19 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
   cellules mêlées identiques) ; pic de mémoire résidente de la phase des années 80,0 Mo d'un seul tenant contre 59 à 61 Mo par
   dalles de 128 (−25 %) ; pic du processus entier 145 Mo contre 131 Mo (dominé par t0). **Reste** : t0 par dalles (lecture des
   cohortes), `sim/catalogue.json`, `verifier_disque`, `memory_ceiling_gb`, test `ifn_direct`, niveau massif par dalles.
-- **7c mesure sur Marsannay à 20 m : non faite.** `data/marsannay_20m` n'a pas de `cohorts_init.parquet` (sa config est de niveau
-  massif, `ifn_direct`) : aucun module du dépôt ne produit encore les cohortes de Marsannay.
+- **7c mesure sur Marsannay à 20 m : faite le 10/12/2026, sur des cohortes PROVISOIRES** (décision de Pascal du 10/12/2026 : la mesure
+  porte sur la mémoire et l'identité des sorties, pas sur le réalisme des cohortes). `bench/m5/cohortes_marsannay_provisoire.py`
+  (PROVISOIRE, sans valeur écologique) construit `data/marsannay_20m_ser` : rasters de Marsannay, paramètres d'essai de
+  `tests/m5/ser_fictive.py` (essences 03 et 61, SER C20 et C51 « sans effet »), cohortes dérivées de l'IFN de Marsannay (forme
+  diamétrale de chaque essence) et de `stand_map.tif` (facteurs déterministes) ; 26 067 cellules forestières avec cohortes (les
+  cellules sans hauteur LiDAR n'en ont pas), 312 804 lignes. Mesure : `ZONE_EXISTANTE=marsannay_20m_ser T0=2025
+  bench/m5/mesure_dalles.sh 0 64 3` (grille 251 × 222, dalles de 64, 3 ans, 2 fils) : sorties **identiques** au seul tenant
+  (260 670 lignes de `cohorts/` à t0 et 312 804 à 2028, 52 134 et 53 288 de `cells/` ; entiers identiques, réels à 4,8e-13 du
+  maximum ; recrues 39 186, morts 20 070, cellules mêlées, cellules au plafond de hauteur 1 844 identiques) ; pic de mémoire des
+  années 31,9 Mo d'un seul tenant contre 21,5 Mo par dalles (−33 %) ; pic du processus 142 Mo contre 131 Mo (t0 d'un seul
+  tenant) ; **estimation `estimer_ser_annees_par_dalles` 17,5 Mo contre 21,5 Mo mesurés (écart −18 % : toujours pas prudente ;
+  −36 % sur la SER fictive de 700 × 700)** : aucune garde de mémoire par dalle n'est branchée tant qu'elle n'est pas recalée.
+  Marsannay est trop petit (55 722 cellules) pour montrer l'échelle de C20 ; c'est une preuve d'identité sur des rasters réels.
 - Écarts au plan d'origine, voir l'avenant de l'ADR 0006 : `valeurs_mises_a_zero` n'est pas invariant ; une passe de
   convolution de plus par année (maximum de |Q| de la grille) ; tolérances 1e-11 / 1e-9 / 1e-6 selon le niveau.
 (Texte d'origine : proposition du `dev`, aucun code dans la PR du plan.)
