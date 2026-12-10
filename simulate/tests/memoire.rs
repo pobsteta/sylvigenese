@@ -124,3 +124,35 @@ fn une_reservation_impossible_rend_le_code_4_sans_planter() {
     assert!(erreur.message.contains("essai"));
     assert_eq!(reserver_f64(10, "essai").unwrap().capacity(), 10);
 }
+
+/// Étape 7c : par dalles, l'estimation des années ne compte que l'état d'une fenêtre (plus les couches de la grille) ; sur une
+/// grille de la taille de C20 elle est très inférieure à l'estimation d'un seul tenant, et sur une grille plus petite qu'une
+/// fenêtre elle n'est jamais en dessous (la fenêtre est toute la grille).
+#[test]
+fn l_estimation_des_annees_par_dalles_ne_compte_que_la_fenetre() {
+    use simulate::memoire::{estimer_ser, estimer_ser_annees_par_dalles, BesoinSer};
+    let grand = BesoinSer {
+        cellules_grille: 74_950_000,
+        cellules_foret: 40_000_000,
+        especes: 8,
+        classes: 12,
+        classes_semis: 24,
+        candidates: 8,
+        valeurs_fft: 100_000_000,
+        valeurs_spectre: 50_000_000,
+        lignes_par_fichier: 1_000_000,
+    };
+    let seul = estimer_ser(&grand).unwrap();
+    let par_dalles = estimer_ser_annees_par_dalles(&grand, 1024, 3).unwrap();
+    assert!(par_dalles < seul / 5, "par dalles {par_dalles} contre un seul tenant {seul}");
+    // Plus la dalle est petite, moins on garde en mémoire.
+    assert!(estimer_ser_annees_par_dalles(&grand, 512, 3).unwrap() < par_dalles);
+    let petit = BesoinSer {
+        cellules_grille: 48,
+        cellules_foret: 42,
+        valeurs_fft: 200,
+        valeurs_spectre: 100,
+        ..grand
+    };
+    assert!(estimer_ser_annees_par_dalles(&petit, 3, 3).unwrap() >= estimer_ser(&petit).unwrap());
+}

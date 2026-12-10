@@ -2028,7 +2028,15 @@ fn boucle_par_dalles(
     }
     drop(etat);
     rendre_la_memoire_liberee();
-    eprintln!("[simulate] niveau SER par dalles : t0 = {t0} : {} dalles de côté {cote} écrites sur disque", dalles.len());
+    let annees_estimees = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, bande as u64)?;
+    eprintln!(
+        "[simulate] niveau SER par dalles : t0 = {t0} : {} dalles de côté {cote} écrites sur disque ; estimation des années \
+         {annees_estimees} octets (d'un seul tenant : {}) ; le pic de t0 reste celui d'un seul tenant",
+        dalles.len(),
+        memoire::estimer_ser(&moteur.besoin())?
+    );
+    // Mesure : le pic de mémoire résidente de la phase des années (VmHWM remis à zéro après t0, Linux).
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
     for rang in 1..=reglages.years {
         let annee = t0 + rang as i32;
         let debut_pas = Instant::now();
@@ -2045,6 +2053,18 @@ fn boucle_par_dalles(
             debut_pas.elapsed().as_secs_f64()
         );
     }
+    if let Some(pic) = pic_de_memoire_residente_octets() {
+        eprintln!("[simulate] niveau SER par dalles : pic de mémoire résidente des années : {pic} octets");
+    }
     let _ = std::fs::remove_dir_all(&racine);
     Ok((comptes, signalements, totaux, memoire_maximale))
+}
+
+/// Le pic de mémoire résidente du processus depuis le dernier remise à zéro (`VmHWM` de `/proc/self/status`), en octets ;
+/// `None` hors de Linux.
+fn pic_de_memoire_residente_octets() -> Option<u64> {
+    let statut = std::fs::read_to_string("/proc/self/status").ok()?;
+    let ligne = statut.lines().find(|l| l.starts_with("VmHWM:"))?;
+    let ko: u64 = ligne.split_whitespace().nth(1)?.parse().ok()?;
+    Some(ko * 1024)
 }
