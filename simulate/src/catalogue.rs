@@ -314,7 +314,7 @@ fn ecrire_atomique(chemin: &Path, octets: &[u8]) -> std::io::Result<()> {
 
 /// Retire le marqueur `.done` d'une dalle (absent : rien à faire). À appeler **avant** de réécrire un état : une dalle
 /// en cours de réécriture ne doit jamais passer pour finie.
-fn retirer_le_marqueur(dossier_de_dalle: &Path) -> Result<(), Erreur> {
+pub fn retirer_le_marqueur(dossier_de_dalle: &Path) -> Result<(), Erreur> {
     match fs::remove_file(chemin_du_marqueur(dossier_de_dalle)) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),

@@ -637,6 +637,52 @@ fn au_niveau_ser_le_pin_sylvestre_donne_une_ligne_de_gaudio_a_t0_et_sans_pin_auc
     }
 }
 
+/// Tous les fichiers `part-*.parquet` d'une partition, dans l'ordre des noms (un seul tenant : un fichier ; par dalles : un
+/// ou plusieurs par dalle).
+fn lire_partition(dossier: &Path) -> Vec<RecordBatch> {
+    let mut noms: Vec<PathBuf> = std::fs::read_dir(dossier)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|c| c.extension().and_then(|e| e.to_str()) == Some("parquet"))
+        .collect();
+    noms.sort();
+    noms.iter().map(|c| lire_parquet(c)).collect()
+}
+
+/// Les colonnes d'une année, rangées dans l'ordre (cell_id, essence, classe) : par dalles, les lignes sont écrites dalle par
+/// dalle, non dans l'ordre des cell_id.
+#[allow(clippy::type_complexity)]
+fn lignes_triees(
+    cohortes: &[RecordBatch],
+    cellules: &[RecordBatch],
+) -> (Vec<i64>, Vec<String>, Vec<i64>, Vec<f32>, Vec<i64>, Vec<Option<f64>>, Vec<Option<f64>>) {
+    let mut coh: Vec<(i64, String, i64, f32)> = Vec::new();
+    for lot in cohortes {
+        let (c, e, d, t) = (entiers(lot, "cell_id"), chaines(lot, "species"), entiers(lot, "d_class"), tiges_f32(lot));
+        for i in 0..c.len() {
+            coh.push((c[i], e[i].clone(), d[i], t[i]));
+        }
+    }
+    coh.sort_by(|a, b| (a.0, &a.1, a.2).cmp(&(b.0, &b.1, b.2)));
+    let mut cel: Vec<(i64, String, Option<f64>, Option<f64>)> = Vec::new();
+    for lot in cellules {
+        let (c, e, s, h) = (entiers(lot, "cell_id"), chaines(lot, "species"), nombres(lot, "seedlings_ha"), nombres(lot, "h_dom_m"));
+        for i in 0..c.len() {
+            cel.push((c[i], e[i].clone(), s[i], h[i]));
+        }
+    }
+    cel.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    (
+        coh.iter().map(|l| l.0).collect(),
+        coh.iter().map(|l| l.1.clone()).collect(),
+        coh.iter().map(|l| l.2).collect(),
+        coh.iter().map(|l| l.3).collect(),
+        cel.iter().map(|l| l.0).collect(),
+        cel.iter().map(|l| l.2).collect(),
+        cel.iter().map(|l| l.3).collect(),
+    )
+}
+
 /// Retire de run.json ce qui dépend du calcul et non de la simulation : le nombre de valeurs mises à zéro (bruit de FFT,
 /// exception de la spec) et les mesures de temps et de mémoire.
 fn retirer_les_champs_de_calcul(valeur: &mut serde_json::Value) {
@@ -674,17 +720,9 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
         simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
         let mut annees = Vec::new();
         for annee in T0..=T0 + 5 {
-            let coh = lire_parquet(&sim.join("cohorts").join(format!("year={annee}")).join("part-00000.parquet"));
-            let cel = lire_parquet(&sim.join("cells").join(format!("year={annee}")).join("part-00000.parquet"));
-            annees.push((
-                entiers(&coh, "cell_id"),
-                chaines(&coh, "species"),
-                entiers(&coh, "d_class"),
-                tiges_f32(&coh),
-                entiers(&cel, "cell_id"),
-                nombres(&cel, "seedlings_ha"),
-                nombres(&cel, "h_dom_m"),
-            ));
+            let coh = lire_partition(&sim.join("cohorts").join(format!("year={annee}")));
+            let cel = lire_partition(&sim.join("cells").join(format!("year={annee}")));
+            annees.push(lignes_triees(&coh, &cel));
         }
         let mut run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
         retirer_les_champs_de_calcul(&mut run);

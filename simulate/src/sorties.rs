@@ -1390,6 +1390,32 @@ pub fn ecrire_annee_ser(
     moteur: &crate::ser::Moteur,
     etat: &crate::ser::EtatSer,
 ) -> Result<(), Erreur> {
+    ecrire_annee_ser_partie(dossier, annee, moteur, etat, None, None, 0)
+}
+
+/// Comme [`ecrire_annee_ser`], pour une **dalle** du calcul par dalles (étape 7c) : `coeur` désigne, par rang forestier du
+/// moteur de la fenêtre, les cellules du cœur (seules écrites) ; les fichiers sont numérotés à partir de `premier_numero`
+/// (`part-<numéro>.parquet`, `numero_de_dalle × 100 + n`), `cellules_globales` donne le `cell_id` de la grille entière de
+/// chaque cellule de la fenêtre, et une dalle sans ligne n'écrit aucun fichier. Les lignes d'une
+/// partition sont donc rangées dalle par dalle, non plus dans l'ordre des `cell_id`.
+pub fn ecrire_annee_ser_partie(
+    dossier: &Path,
+    annee: i32,
+    moteur: &crate::ser::Moteur,
+    etat: &crate::ser::EtatSer,
+    coeur: Option<&[bool]>,
+    cellules_globales: Option<&[usize]>,
+    premier_numero: usize,
+) -> Result<(), Erreur> {
+    let compte = |rang: usize| coeur.is_none_or(|c| c[rang]);
+    // Identifiant de cellule écrit : celui de la grille entière (la fenêtre d'une dalle numérote ses cellules à sa façon).
+    let identifiant = |rang: usize| -> i64 {
+        let locale = moteur.foret.cellule_de_rang[rang] as usize;
+        match cellules_globales {
+            Some(globales) => globales[locale] as i64,
+            None => locale as i64,
+        }
+    };
     let partition = format!("year={annee}");
     let dossier_cohortes = dossier.join("cohorts").join(&partition);
     let dossier_cellules = dossier.join("cells").join(&partition);
@@ -1407,11 +1433,14 @@ pub fn ecrire_annee_ser(
     let mut lignes = LignesCohortes::nouvelles();
     let mut fichiers = 0;
     for rang in 0..moteur.foret.nombre() {
+        if !compte(rang) {
+            continue;
+        }
         if lignes.cell_id.len() + sk > LIGNES_PAR_FICHIER {
-            lignes.ecrire(&dossier_cohortes.join(nom_de_partie(fichiers)))?;
+            lignes.ecrire(&dossier_cohortes.join(nom_de_partie(premier_numero + fichiers)))?;
             fichiers += 1;
         }
-        let cellule = i64::from(moteur.foret.cellule_de_rang[rang]);
+        let cellule = identifiant(rang);
         for (essence, modele) in moteur.modeles.essences.iter().enumerate() {
             for classe in 0..k {
                 let tiges = etat.tiges[rang * sk + essence * k + classe];
@@ -1424,8 +1453,8 @@ pub fn ecrire_annee_ser(
             }
         }
     }
-    if fichiers == 0 || !lignes.cell_id.is_empty() {
-        lignes.ecrire(&dossier_cohortes.join(nom_de_partie(fichiers)))?;
+    if (coeur.is_none() && fichiers == 0) || !lignes.cell_id.is_empty() {
+        lignes.ecrire(&dossier_cohortes.join(nom_de_partie(premier_numero + fichiers)))?;
     }
     drop(lignes);
 
@@ -1433,11 +1462,14 @@ pub fn ecrire_annee_ser(
     let mut lignes = LignesCellules::nouvelles();
     let mut fichiers = 0;
     for rang in 0..moteur.foret.nombre() {
+        if !compte(rang) {
+            continue;
+        }
         if lignes.cell_id.len() + s > LIGNES_PAR_FICHIER {
-            lignes.ecrire(&dossier_cellules.join(nom_de_partie(fichiers)))?;
+            lignes.ecrire(&dossier_cellules.join(nom_de_partie(premier_numero + fichiers)))?;
             fichiers += 1;
         }
-        let cellule = i64::from(moteur.foret.cellule_de_rang[rang]);
+        let cellule = identifiant(rang);
         let h_dom = Some(etat.h_dom[rang]).filter(|h| h.is_finite());
         for (essence, modele) in moteur.modeles.essences.iter().enumerate() {
             let mut tiges = 0.0;
@@ -1472,8 +1504,8 @@ pub fn ecrire_annee_ser(
             lignes.semis_h.push(semis_h);
         }
     }
-    if fichiers == 0 || !lignes.cell_id.is_empty() {
-        lignes.ecrire(&dossier_cellules.join(nom_de_partie(fichiers)))?;
+    if (coeur.is_none() && fichiers == 0) || !lignes.cell_id.is_empty() {
+        lignes.ecrire(&dossier_cellules.join(nom_de_partie(premier_numero + fichiers)))?;
     }
     Ok(())
 }
