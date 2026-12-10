@@ -374,6 +374,10 @@ pub struct Moteur<'a> {
     pub regeneration: Regeneration,
     /// `houppiers_m2[essence × K + classe]`.
     pub houppiers_m2: Vec<f64>,
+    /// Calcul par dalles : pour chaque rang de l'index forestier de la fenêtre, vrai si la cellule est dans le **cœur** de la
+    /// dalle. Les comptes, totaux et signalements des cellules de bande ne sont pas comptés (ce sont ceux du cœur d'une
+    /// autre dalle). `None` : toutes les cellules comptent.
+    pub coeur: Option<Vec<bool>>,
 }
 
 impl<'a> Moteur<'a> {
@@ -425,7 +429,16 @@ impl<'a> Moteur<'a> {
             modeles,
             regeneration,
             houppiers_m2,
+            coeur: None,
         })
+    }
+
+    /// Vrai si les comptes de la cellule de rang `rang` sont à compter (cellule du cœur, ou pas de découpage).
+    fn compte(&self, rang: usize) -> bool {
+        match &self.coeur {
+            Some(coeur) => coeur[rang],
+            None => true,
+        }
     }
 
     /// Le nombre S d'essences du moteur.
@@ -512,13 +525,19 @@ struct BilanBloc {
     totaux: TotauxSer,
 }
 
+impl BilanBloc {
+    /// Ajoute le bilan d'une cellule.
+    fn ajouter(&mut self, autre: BilanBloc) {
+        self.comptes.ajouter(&autre.comptes);
+        self.signalements.extend(autre.signalements);
+        self.totaux.recrues += autre.totaux.recrues;
+        self.totaux.morts += autre.totaux.morts;
+    }
+}
+
 fn reunir(resultats: Vec<Result<BilanBloc, Erreur>>, bilan: &mut BilanBloc) -> Result<(), Erreur> {
     for resultat in resultats {
-        let bloc = resultat?;
-        bilan.comptes.ajouter(&bloc.comptes);
-        bilan.signalements.extend(bloc.signalements);
-        bilan.totaux.recrues += bloc.totaux.recrues;
-        bilan.totaux.morts += bloc.totaux.morts;
+        bilan.ajouter(resultat?);
     }
     Ok(())
 }
@@ -807,6 +826,7 @@ fn champ_de_graines(
                     None => continue,
                 };
                 let tiges_cellule = &etat.tiges[rang * sk..(rang + 1) * sk];
+                let mut sorties_cellule = SortiesParSens::default();
                 let g = graines_cellule(
                     moteur,
                     tiges_cellule,
@@ -816,8 +836,11 @@ fn champ_de_graines(
                     cellule,
                     annee,
                     &mut densites,
-                    &mut sorties,
+                    &mut sorties_cellule,
                 )?;
+                if moteur.compte(rang) {
+                    sorties.ajouter(&sorties_cellule);
+                }
                 valeurs[colonne] = g;
                 if g > 0.0 {
                     semence[colonne] = true;
@@ -1046,6 +1069,7 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                 for i in 0..h_bloc.len() {
                     let rang = numero * CELLULES_PAR_BLOC + i;
                     let cellule = moteur.foret.cellule_de_rang[rang] as usize;
+                    let mut bilan_cellule = BilanBloc::default();
                     let (h, c) = etape_cellule(
                         moteur,
                         &tiges[rang * sk..(rang + 1) * sk],
@@ -1054,8 +1078,11 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         annee,
                         None,
                         &mut ba,
-                        &mut bloc,
+                        &mut bilan_cellule,
                     )?;
+                    if moteur.compte(rang) {
+                        bloc.ajouter(bilan_cellule);
+                    }
                     h_bloc[i] = h;
                     couvert_bloc[i] = c;
                 }
@@ -1131,6 +1158,7 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         continue;
                     }
                     let ba_totale = surfaces_par_espece(&tiges[rang * sk..(rang + 1) * sk], &moteur.classes, &mut ba);
+                    let mut sorties_cellule = SortiesParSens::default();
                     let flux = flux_ifn(
                         moteur,
                         modele,
@@ -1138,12 +1166,15 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         ba[essence],
                         cellule,
                         annee,
-                        &mut bloc.comptes.sorties_domaine,
+                        &mut sorties_cellule,
                     )?;
                     let (r, borne) = semis::passage_esperance(classes_cellule, Some(flux));
                     bloc_recrues[i] = r;
-                    if borne {
-                        bloc.comptes.stock_de_semis_limitant += 1;
+                    if moteur.compte(rang) {
+                        bloc.comptes.sorties_domaine.ajouter(&sorties_cellule);
+                        if borne {
+                            bloc.comptes.stock_de_semis_limitant += 1;
+                        }
                     }
                 }
                 Ok(bloc)
@@ -1169,7 +1200,20 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                     let rang = numero * CELLULES_PAR_BLOC + i;
                     let cellule = moteur.foret.cellule_de_rang[rang] as usize;
                     let tiges_cellule = &mut tiges_bloc[i * sk..(i + 1) * sk];
-                    avancer_adultes(moteur, tiges_cellule, recrues_ref, rang, cellule, annee, &mut tampons, &mut bloc)?;
+                    let mut bilan_cellule = BilanBloc::default();
+                    avancer_adultes(
+                        moteur,
+                        tiges_cellule,
+                        recrues_ref,
+                        rang,
+                        cellule,
+                        annee,
+                        &mut tampons,
+                        &mut bilan_cellule,
+                    )?;
+                    if moteur.compte(rang) {
+                        bloc.ajouter(bilan_cellule);
+                    }
                     h_bloc[i] = h_fin_ref[rang];
                     if h_fin_ref[rang] == 0.0 {
                         let mut hauteur_trouee: f64 = 0.0;
@@ -1183,7 +1227,9 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         }
                         if a_recrute {
                             h_bloc[i] = hauteur_trouee;
-                            bloc.comptes.trouees_recolonisees += 1;
+                            if moteur.compte(rang) {
+                                bloc.comptes.trouees_recolonisees += 1;
+                            }
                         }
                     }
                 }
@@ -1206,6 +1252,9 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
             }
         }
         if a_recrute {
+            continue;
+        }
+        if !moteur.compte(rang) {
             continue;
         }
         let cellule = moteur.foret.cellule_de_rang[rang] as usize;
@@ -1688,8 +1737,9 @@ fn etat_de_la_fenetre(etat: &EtatSer, f: &FenetreMoteur, sk: usize) -> EtatSer {
 /// cœurs des dalles ; (2) le pas de chaque dalle avec ce maximum imposé à la règle |Q|. `bande` vaut K (`demi_largeur` du
 /// noyau) ; une valeur plus petite est refusée (code 2).
 ///
-/// **Limite connue** : les comptes, totaux et signalements du pas ne sont pas rendus (ceux des cellules de bande seraient
-/// comptés deux fois) ; seul l'état est mis à jour. À ce stade l'état de toute la grille reste en mémoire.
+/// Rend les comptes, totaux et signalements des **seules cellules de cœur** (`Moteur::coeur` : ceux des cellules de bande
+/// seraient comptés deux fois) ; `valeurs_mises_a_zero` est la somme des fenêtres, non invariante (exception de la spec).
+/// **Limite** : l'état de toute la grille reste en mémoire.
 pub fn pas_annuel_par_dalles(
     moteur: &Moteur,
     donnees: &EntreesSer,
@@ -1697,7 +1747,7 @@ pub fn pas_annuel_par_dalles(
     annee: i32,
     cote: usize,
     bande: usize,
-) -> Result<(), Erreur> {
+) -> Result<ResultatPasSer, Erreur> {
     let demi_largeur = moteur.regeneration.plan.demi_largeur;
     if bande < demi_largeur {
         return Err(Erreur::entree_refusee(format!(
@@ -1717,7 +1767,7 @@ pub fn pas_annuel_par_dalles_sans_garde(
     annee: i32,
     cote: usize,
     bande: usize,
-) -> Result<(), Erreur> {
+) -> Result<ResultatPasSer, Erreur> {
     let g = &moteur.entrees.grille;
     let decoupage = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?;
     let sk = moteur.especes() * moteur.classes.nombre();
@@ -1748,6 +1798,7 @@ pub fn pas_annuel_par_dalles_sans_garde(
     }
     // Passe 2 : le pas de chaque dalle, le cœur recopié dans l'état de l'année suivante.
     let mut suivant = etat.clone();
+    let mut bilan = BilanBloc::default();
     for dalle in &dalles {
         let fenetre = decoupage.fenetre(dalle);
         let f = preparer_fenetre(moteur.entrees, donnees, dalle, &fenetre);
@@ -1756,8 +1807,13 @@ pub fn pas_annuel_par_dalles_sans_garde(
         }
         let mut m = Moteur::preparer(&f.entrees, &f.donnees)?;
         m.regeneration.maximum_impose = Some(maxima.clone());
+        m.coeur = Some(f.est_coeur.clone());
         let mut etat_fenetre = etat_de_la_fenetre(etat, &f, sk);
-        pas_annuel(&m, &mut etat_fenetre, annee)?;
+        let resultat = pas_annuel(&m, &mut etat_fenetre, annee)?;
+        bilan.comptes.ajouter(&resultat.comptes);
+        bilan.signalements.extend(resultat.signalements);
+        bilan.totaux.recrues += resultat.totaux.recrues;
+        bilan.totaux.morts += resultat.totaux.morts;
         for (local, global) in f.rang_global.iter().enumerate() {
             if !f.est_coeur[local] {
                 continue;
@@ -1771,5 +1827,9 @@ pub fn pas_annuel_par_dalles_sans_garde(
         }
     }
     *etat = suivant;
-    Ok(())
+    Ok(ResultatPasSer {
+        comptes: bilan.comptes,
+        signalements: bilan.signalements,
+        totaux: bilan.totaux,
+    })
 }

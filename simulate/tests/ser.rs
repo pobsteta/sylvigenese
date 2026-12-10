@@ -688,7 +688,7 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
 
 /// L'état au t0 d'une zone SER, puis `annees` pas annuels : d'un seul tenant (`cote` = `None`) ou dalle par dalle (`bande`
 /// cellules d'échange). Rend les tiges, les h_dom et les densités de semis de toute la grille.
-fn etat_apres(annees: i32, cote: Option<usize>, bande: usize) -> (Vec<f32>, Vec<f64>, Vec<Vec<f64>>) {
+fn etat_apres(annees: i32, cote: Option<usize>, bande: usize) -> (Vec<f32>, Vec<f64>, Vec<Vec<f64>>, Bilan) {
     let dossier = dossier_neuf(&format!("ser-pas-dalles-{}-{bande}", cote.unwrap_or(0)));
     std::fs::create_dir_all(&dossier).unwrap();
     let entrees = zone_ser(annees as u32, 1, &dossier);
@@ -706,17 +706,56 @@ fn etat_apres(annees: i32, cote: Option<usize>, bande: usize) -> (Vec<f32>, Vec<
     )
     .unwrap();
     let (mut etat, _, _) = ser::initialiser_t0(&moteur, tiges, T0).unwrap();
+    let mut bilan = Bilan::default();
     for annee in T0 + 1..=T0 + annees {
-        match cote {
-            None => {
-                ser::pas_annuel(&moteur, &mut etat, annee).unwrap();
-            }
+        let resultat = match cote {
+            None => ser::pas_annuel(&moteur, &mut etat, annee).unwrap(),
             // Sans garde : la mutation (bande à K − 1) doit pouvoir être provoquée ; la garde a son propre test.
             Some(c) => ser::pas_annuel_par_dalles_sans_garde(&moteur, &donnees, &mut etat, annee, c, bande).unwrap(),
+        };
+        bilan.comptes.ajouter(&resultat.comptes);
+        for sg in &resultat.signalements {
+            bilan.signalements.push((sg.annee, sg.entite.clone(), sg.sorte.clone(), sg.message.clone()));
         }
+        bilan.recrues += resultat.totaux.recrues;
+        bilan.morts += resultat.totaux.morts;
     }
+    bilan.signalements.sort();
     let _ = std::fs::remove_dir_all(&dossier);
-    (etat.tiges, etat.h_dom, etat.semis.densites)
+    (etat.tiges, etat.h_dom, etat.semis.densites, bilan)
+}
+
+/// Ce que les pas rendent, cumulé sur les années : comptes, signalements (triés), totaux en espérance.
+#[derive(Default)]
+struct Bilan {
+    comptes: simulate::controles::Comptes,
+    signalements: Vec<(i32, String, String, String)>,
+    recrues: f64,
+    morts: f64,
+}
+
+/// Les comptes entiers et les signalements identiques à un seul tenant ; les totaux à 1e-9 près (relatif). Seul
+/// `valeurs_mises_a_zero` est exclu : il compte le bruit de FFT, non invariant au découpage (spec, décision déléguée du
+/// 09/12/2026).
+fn comparer_bilans(reference: &Bilan, autre: &Bilan, quoi: &str) {
+    let mut a = reference.comptes;
+    let mut b = autre.comptes;
+    a.valeurs_mises_a_zero = 0;
+    b.valeurs_mises_a_zero = 0;
+    assert_eq!(a, b, "{quoi} : comptes");
+    assert_eq!(reference.signalements, autre.signalements, "{quoi} : signalements");
+    assert!(
+        (reference.recrues - autre.recrues).abs() <= 1e-9 * reference.recrues.abs().max(1.0),
+        "{quoi} : recrues {} contre {}",
+        reference.recrues,
+        autre.recrues
+    );
+    assert!(
+        (reference.morts - autre.morts).abs() <= 1e-9 * reference.morts.abs().max(1.0),
+        "{quoi} : morts {} contre {}",
+        reference.morts,
+        autre.morts
+    );
 }
 
 /// Étape 7b : la simulation complète (adultes, h_dom, semis) calculée dalle par dalle, un moteur par fenêtre de dalle, redonne
@@ -727,11 +766,14 @@ fn le_pas_annuel_par_dalles_redonne_la_simulation_d_un_seul_tenant() {
     let reference = etat_apres(4, None, 3);
     let maximum_semis = reference.2.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
     assert!(maximum_semis > 0.0, "épreuve sans semis");
+    assert!(reference.3.recrues > 0.0, "épreuve sans recrue : les totaux ne prouvent rien");
+    assert!(!reference.3.signalements.is_empty(), "épreuve sans signalement : la comparaison des signalements ne prouve rien");
     for cote in [3, 5] {
         let par_dalles = etat_apres(4, Some(cote), 3);
         assert_eq!(reference.0.len(), par_dalles.0.len(), "tiges : longueurs");
         assert_eq!(reference.1.len(), par_dalles.1.len(), "h_dom : longueurs");
         assert_eq!(reference.2.len(), par_dalles.2.len(), "semis : nombre d'essences");
+        comparer_bilans(&reference.3, &par_dalles.3, &format!("dalle {cote}"));
         for (x, y) in reference.0.iter().zip(par_dalles.0.iter()) {
             assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "dalle {cote} : tiges {x} contre {y}");
         }
