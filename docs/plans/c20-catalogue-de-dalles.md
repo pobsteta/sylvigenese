@@ -5,8 +5,12 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
 - **7b catalogue : à moitié faite.** Faits et testés : découpage, convolution des graines par dalles (branchée sur les deux
   niveaux par `simulate.regeneration.tiling_cells`, qui **ne réduit pas encore la mémoire**), taille de dalle déduite d'un
   plafond, refus sous 60 Go (fonction), clé de reprise et `.done`, ordonnanceur de deux années sur disque (testé seul).
-  **Non branché sur la simulation** : `pas_annuel` par dalle, état complet par dalle, sorties par dalle, `sim/catalogue.json`,
-  conservation des années de sortie, clé `simulate.tiling.memory_ceiling_gb`. À finir avant de lancer C20.
+  **Mis à jour le 10/12/2026 (PR « 7b suite »)** : `ser::pas_annuel_par_dalles` (un moteur par fenêtre, pas complet dalle
+  par dalle, maximum de |Q| de la grille imposé) est codé et prouvé égal à un seul tenant ; il n'est pas encore appelé par
+  `simuler_et_ecrire` (il manque l'agrégation des comptes, totaux et signalements des cœurs).
+  **Toujours non branché** : état complet des dalles sur disque (deux années), sorties par dalle, `sim/catalogue.json`,
+  conservation des années de sortie, appel de `verifier_disque` au lancement, clé `simulate.tiling.memory_ceiling_gb`.
+  À finir avant de lancer C20.
 - **7c mesure : non faite.**
 - Écarts au plan d'origine, voir l'avenant de l'ADR 0006 : `valeurs_mises_a_zero` n'est pas invariant ; une passe de
   convolution de plus par année (maximum de |Q| de la grille) ; tolérances 1e-11 / 1e-9 / 1e-6 selon le niveau.

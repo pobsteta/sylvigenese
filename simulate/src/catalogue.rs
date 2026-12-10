@@ -8,9 +8,14 @@
 //!   quand `simulate.regeneration.tiling_cells` est donné. **À ce stade cette clé ne réduit pas la mémoire** : l'état
 //!   complet (tiges, semis, h_dom) et les champs de graines d'une essence restent en mémoire pour toute la grille ; seule
 //!   la taille du tableau de FFT est bornée à la fenêtre d'une dalle.
+//! - **Branché, mais pas encore sur `simuler_et_ecrire`** : `ser::pas_annuel_par_dalles` calcule un pas annuel complet
+//!   (adultes, h_dom, semis) dalle par dalle, un moteur par fenêtre (couches et index forestier rognés sur cœur + bande), le
+//!   maximum de |Q| de la grille étant imposé ; testé contre le calcul d'un seul tenant (`tests/ser.rs`, dalles de 3 et 5,
+//!   mutation de la bande à K−1 détectée). Son état de toute la grille reste **en mémoire** et il ne rend ni comptes, ni
+//!   totaux, ni signalements : `simuler_et_ecrire` ne l'appelle donc pas encore.
 //! - **Non branché** : l'ordonnanceur hors mémoire ([`avancer_une_annee`], [`ecrire_dalle`], [`lire_dalle`]) n'est exercé que
-//!   par `tests/catalogue.rs`, sur une dynamique à un réel par cellule. `simuler_et_ecrire` et `pas_annuel` ne l'appellent
-//!   pas : il faudrait un moteur par dalle (couches et index forestier rognés) et des sorties écrites par dalle.
+//!   par `tests/catalogue.rs`, sur une dynamique à un réel par cellule ; il n'écrit pas l'état complet (tiges, h_dom, semis)
+//!   des dalles, et aucune sortie n'est écrite par dalle.
 //! - **Pas codé** : l'appel de [`verifier_disque`] au lancement ; la clé de config `simulate.tiling.memory_ceiling_gb` (le
 //!   plafond de mémoire est un argument de [`cote_de_dalle`]) ; la conservation des années retenues pour les sorties
 //!   (`cells/`, `trees/` du cœur) quand l'état de t−1 est supprimé ; l'index `sim/catalogue.json` ; la mesure de C20.
