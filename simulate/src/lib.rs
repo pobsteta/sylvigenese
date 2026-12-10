@@ -37,6 +37,7 @@ pub mod controles;
 pub mod dispersion;
 pub mod entrees;
 pub mod erreurs;
+pub mod etat_dalles;
 pub mod etat;
 pub mod geotiff;
 pub mod grille;

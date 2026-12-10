@@ -1375,8 +1375,36 @@ impl LignesCellules {
     }
 }
 
+/// Nom d'un fichier de la dalle `dalle` (`part-<dalle>-<n>.parquet`) : deux dalles ne se recouvrent jamais, quel que soit le
+/// nombre de fichiers de chacune.
+pub fn nom_de_partie_dalle(dalle: usize, numero: usize) -> String {
+    format!("part-{dalle:05}-{numero:05}.parquet")
+}
+
 fn nom_de_partie(numero: usize) -> String {
     format!("part-{numero:05}.parquet")
+}
+
+/// Après l'écriture d'une année par dalles : une partition restée sans aucun fichier (aucune dalle n'avait de ligne) reçoit un
+/// fichier vide `part-00000.parquet`, comme le chemin d'un seul tenant (« une année sans aucune ligne a un fichier vide »).
+pub fn garantir_une_partition_non_vide(dossier: &Path, annee: i32) -> Result<(), Erreur> {
+    let partition = format!("year={annee}");
+    for (sous_dossier, cohortes) in [("cohorts", true), ("cells", false)] {
+        let d = dossier.join(sous_dossier).join(&partition);
+        creer_dossier(&d)?;
+        let present = std::fs::read_dir(&d)
+            .map_err(|e| Erreur::interne(format!("lecture de {} impossible : {e}", d.display())))?
+            .filter_map(|e| e.ok())
+            .any(|e| e.path().extension().and_then(|x| x.to_str()) == Some("parquet"));
+        if !present {
+            if cohortes {
+                LignesCohortes::nouvelles().ecrire(&d.join(nom_de_partie(0)))?;
+            } else {
+                LignesCellules::nouvelles().ecrire(&d.join(nom_de_partie(0)))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Écrit les partitions `cohorts` et `cells` d'une année du niveau SER (voir la documentation du
@@ -1390,6 +1418,37 @@ pub fn ecrire_annee_ser(
     moteur: &crate::ser::Moteur,
     etat: &crate::ser::EtatSer,
 ) -> Result<(), Erreur> {
+    ecrire_annee_ser_partie(dossier, annee, moteur, etat, None, None, None)
+}
+
+/// Comme [`ecrire_annee_ser`], pour une **dalle** du calcul par dalles (étape 7c) : `coeur` désigne, par rang forestier du
+/// moteur de la fenêtre, les cellules du cœur (seules écrites) ; les fichiers portent le numéro de dalle `numero_de_dalle`
+/// (`part-<dalle>-<n>.parquet`), `cellules_globales` donne le `cell_id` de la grille entière de
+/// chaque cellule de la fenêtre, et une dalle sans ligne n'écrit aucun fichier. Les lignes d'une
+/// partition sont donc rangées dalle par dalle, non plus dans l'ordre des `cell_id`.
+pub fn ecrire_annee_ser_partie(
+    dossier: &Path,
+    annee: i32,
+    moteur: &crate::ser::Moteur,
+    etat: &crate::ser::EtatSer,
+    coeur: Option<&[bool]>,
+    cellules_globales: Option<&[usize]>,
+    numero_de_dalle: Option<usize>,
+) -> Result<(), Erreur> {
+    // Sans dalle : `part-<n>.parquet` ; par dalle : `part-<dalle>-<n>.parquet` (aucun plafond de fichiers par dalle).
+    let nom = |numero: usize| match numero_de_dalle {
+        Some(dalle) => nom_de_partie_dalle(dalle, numero),
+        None => nom_de_partie(numero),
+    };
+    let compte = |rang: usize| coeur.is_none_or(|c| c[rang]);
+    // Identifiant de cellule écrit : celui de la grille entière (la fenêtre d'une dalle numérote ses cellules à sa façon).
+    let identifiant = |rang: usize| -> i64 {
+        let locale = moteur.foret.cellule_de_rang[rang] as usize;
+        match cellules_globales {
+            Some(globales) => globales[locale] as i64,
+            None => locale as i64,
+        }
+    };
     let partition = format!("year={annee}");
     let dossier_cohortes = dossier.join("cohorts").join(&partition);
     let dossier_cellules = dossier.join("cells").join(&partition);
@@ -1407,11 +1466,14 @@ pub fn ecrire_annee_ser(
     let mut lignes = LignesCohortes::nouvelles();
     let mut fichiers = 0;
     for rang in 0..moteur.foret.nombre() {
+        if !compte(rang) {
+            continue;
+        }
         if lignes.cell_id.len() + sk > LIGNES_PAR_FICHIER {
-            lignes.ecrire(&dossier_cohortes.join(nom_de_partie(fichiers)))?;
+            lignes.ecrire(&dossier_cohortes.join(nom(fichiers)))?;
             fichiers += 1;
         }
-        let cellule = i64::from(moteur.foret.cellule_de_rang[rang]);
+        let cellule = identifiant(rang);
         for (essence, modele) in moteur.modeles.essences.iter().enumerate() {
             for classe in 0..k {
                 let tiges = etat.tiges[rang * sk + essence * k + classe];
@@ -1424,8 +1486,8 @@ pub fn ecrire_annee_ser(
             }
         }
     }
-    if fichiers == 0 || !lignes.cell_id.is_empty() {
-        lignes.ecrire(&dossier_cohortes.join(nom_de_partie(fichiers)))?;
+    if (coeur.is_none() && fichiers == 0) || !lignes.cell_id.is_empty() {
+        lignes.ecrire(&dossier_cohortes.join(nom(fichiers)))?;
     }
     drop(lignes);
 
@@ -1433,11 +1495,14 @@ pub fn ecrire_annee_ser(
     let mut lignes = LignesCellules::nouvelles();
     let mut fichiers = 0;
     for rang in 0..moteur.foret.nombre() {
+        if !compte(rang) {
+            continue;
+        }
         if lignes.cell_id.len() + s > LIGNES_PAR_FICHIER {
-            lignes.ecrire(&dossier_cellules.join(nom_de_partie(fichiers)))?;
+            lignes.ecrire(&dossier_cellules.join(nom(fichiers)))?;
             fichiers += 1;
         }
-        let cellule = i64::from(moteur.foret.cellule_de_rang[rang]);
+        let cellule = identifiant(rang);
         let h_dom = Some(etat.h_dom[rang]).filter(|h| h.is_finite());
         for (essence, modele) in moteur.modeles.essences.iter().enumerate() {
             let mut tiges = 0.0;
@@ -1472,8 +1537,8 @@ pub fn ecrire_annee_ser(
             lignes.semis_h.push(semis_h);
         }
     }
-    if fichiers == 0 || !lignes.cell_id.is_empty() {
-        lignes.ecrire(&dossier_cellules.join(nom_de_partie(fichiers)))?;
+    if (coeur.is_none() && fichiers == 0) || !lignes.cell_id.is_empty() {
+        lignes.ecrire(&dossier_cellules.join(nom(fichiers)))?;
     }
     Ok(())
 }

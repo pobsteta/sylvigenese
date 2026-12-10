@@ -281,3 +281,25 @@ ADR 0006 de nemetonplateforme (calcul par catalogue de dalles).
   candidate** (ou les champs reçus gardés sur disque entre les deux passes). À C20, c'est le prix de la reproductibilité.
 - **Limite mémoire des sessions de travail** : les essais de cette étape tournent sous 14 Go ; aucun test n'en a eu besoin de plus.
   Un test ou un calcul qui en demanderait davantage serait dit ici et dans la PR, non contourné.
+
+### Complément du 10/12/2026 : l'état du niveau SER sur disque (étape 7c, premier morceau)
+
+Avec `simulate.regeneration.tiling_cells`, au niveau SER, l'état (tiges, h_dom, semis) est rangé sur disque par dalle
+(`simulate/src/etat_dalles.rs` : un fichier par cœur de dalle et par année, écriture atomique, marqueur `.done`) ; deux années
+au plus sont présentes, t − 1 étant supprimée quand t est complète ; la copie `suivant = etat.clone()` n'existe plus. Les
+sorties `cohorts/` et `cells/` sont écrites par dalle (cœur seulement, `cell_id` de la grille entière), dans des fichiers
+`part-<dalle>-<n>.parquet` (aucun plafond de fichiers par dalle ; une partition sans ligne reçoit un fichier vide `part-00000.parquet`) : **les lignes d'une partition sont donc rangées dalle par dalle, non plus dans l'ordre des
+`cell_id`** (les lecteurs de partition par dossier ne sont pas touchés ; un lecteur qui supposerait l'ordre des `cell_id` devra
+trier). **Limite connue** : la lecture des cohortes de t0 reste d'un seul tenant, donc le pic de mémoire du processus est celui de
+t0 ; seul le pic de la phase des années baisse (mesure : plan §7c). Preuve : le test de bout en bout de `simuler_et_ecrire`
+(`tests/ser.rs`) passe par ce chemin ; mesure sur une SER fictive de 700 × 700 dans le plan.
+
+Mesure du pic de mémoire des années : la variable d'environnement `SIMULATE_MESURE_PIC_ANNEES` remet `VmHWM` à zéro après t0
+(`bench/m5/mesure_dalles.sh`) ; **sans elle, rien n'est remis à zéro**, `memory_peak_rss_bytes` de `run.json` reste le pic de tout
+le processus (contrat `run.schema.json`, critère M5a), avec ou sans `tiling_cells`.
+
+`bench/m5/mesure_dalles.sh` refait la mesure (SER fictive de 700 × 700, dalles de 128, 4 ans) : sorties identiques au seul tenant
+(2,23 M lignes de `cohorts/`), pic des années 80,2 Mo d'un seul tenant contre 59,8 Mo par dalles. **L'estimation
+`memoire::estimer_ser_annees_par_dalles` (38,6 Mo) est en dessous du pic mesuré (écart −36 %) : elle n'est pas prudente** (elle ne
+compte ni la reconstruction du moteur de chaque fenêtre à chaque passe, ni les tampons d'écriture des sorties par dalle) ; elle n'est
+que journalisée sur stderr, jamais utilisée comme garde ; à recaler avant d'en faire une.
