@@ -968,10 +968,23 @@ fn le_pas_par_dalles_tient_le_maximum_q_de_la_grille_entre_dalles_inegales() {
 #[cfg(target_os = "linux")]
 #[test]
 fn le_pic_de_run_json_du_chemin_par_defaut_couvre_la_memoire_touchee_avant_la_boucle() {
+    pic_de_run_json_couvre_la_memoire_touchee(None);
+}
+
+/// Idem avec `tiling_cells` : le chemin par dalles ne remet pas non plus le pic à zéro.
+#[cfg(target_os = "linux")]
+#[test]
+fn le_pic_de_run_json_par_dalles_couvre_la_memoire_touchee_avant_la_boucle() {
+    pic_de_run_json_couvre_la_memoire_touchee(Some(3));
+}
+
+#[cfg(target_os = "linux")]
+fn pic_de_run_json_couvre_la_memoire_touchee(cote: Option<usize>) {
     assert!(std::env::var_os("SIMULATE_MESURE_PIC_ANNEES").is_none());
-    let dossier = dossier_neuf("ser-pic-run-json");
+    let dossier = dossier_neuf(&format!("ser-pic-run-json-{}", cote.unwrap_or(0)));
     std::fs::create_dir_all(&dossier).unwrap();
-    let entrees = zone_ser(2, 1, &dossier);
+    let mut entrees = zone_ser(2, 1, &dossier);
+    entrees.tuiles_cote = cote;
     // 200 Mo touchés puis rendus avant tout calcul : le pic du processus les a vus.
     let touche = vec![1_u8; 200 << 20];
     assert_eq!(std::hint::black_box(&touche).iter().step_by(4096).map(|v| u64::from(*v)).sum::<u64>(), 51_200);
@@ -1065,5 +1078,45 @@ fn les_fichiers_par_dalle_n_ecrasent_rien_et_une_partition_vide_a_un_fichier_vid
     .unwrap();
     simulate::sorties::garantir_une_partition_non_vide(&dossier, 2030).unwrap();
     assert!(!dossier.join("cells/year=2030/part-00000.parquet").exists());
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Les noms de fichiers réellement écrits par dalle : plusieurs fichiers par dalle (1 cellule par fichier), deux dalles dans la
+/// même partition ; les noms sont exactement `part-<dalle>-<n>`. Échoue si le nom redevient `part-<dalle × 100 + n>`.
+#[test]
+fn les_fichiers_ecrits_par_dalle_portent_le_numero_de_dalle_et_le_numero_de_fichier() {
+    let dossier = dossier_neuf("ser-noms-reels");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(1, 1, &dossier);
+    let donnees = entrees.ser.clone().unwrap();
+    let moteur = ser::Moteur::preparer(&entrees, &donnees).unwrap();
+    let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
+    let mut tiges = vec![simulate::entrees::ABSENTE; moteur.valeurs_etat()];
+    simulate::entrees::lire_cohortes(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, moteur.classes.nombre(), &mut tiges)
+        .unwrap();
+    let (etat, _, _) = ser::initialiser_t0(&moteur, tiges, T0).unwrap();
+    let sk = moteur.especes() * moteur.classes.nombre();
+    let sim = dossier.join("sim");
+    let coeur = vec![true; moteur.foret.nombre()];
+    let globales: Vec<usize> = (0..entrees.grille.largeur * entrees.grille.hauteur).collect();
+    // Une cellule par fichier de cohortes (limite = sk) : 42 fichiers par dalle.
+    for dalle in [0_usize, 1] {
+        simulate::sorties::ecrire_annee_ser_partie_limitee(&sim, T0, &moteur, &etat, Some(&coeur), Some(&globales), Some(dalle), sk)
+            .unwrap();
+    }
+    let mut ecrits: Vec<String> = std::fs::read_dir(sim.join("cohorts").join(format!("year={T0}")))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    ecrits.sort();
+    let mut attendus: Vec<String> = Vec::new();
+    for dalle in [0_usize, 1] {
+        for numero in 0..moteur.foret.nombre() {
+            attendus.push(simulate::sorties::nom_de_partie_dalle(dalle, numero));
+        }
+    }
+    attendus.sort();
+    assert_eq!(ecrits, attendus, "noms de fichiers écrits par dalle");
+    assert!(ecrits.len() > 2 * 40);
     let _ = std::fs::remove_dir_all(&dossier);
 }

@@ -1435,6 +1435,23 @@ pub fn ecrire_annee_ser_partie(
     cellules_globales: Option<&[usize]>,
     numero_de_dalle: Option<usize>,
 ) -> Result<(), Erreur> {
+    ecrire_annee_ser_partie_limitee(dossier, annee, moteur, etat, coeur, cellules_globales, numero_de_dalle, LIGNES_PAR_FICHIER)
+}
+
+/// Comme [`ecrire_annee_ser_partie`] avec un nombre de lignes par fichier donné : sert aux tests, qui veulent plusieurs fichiers
+/// par dalle sans écrire des millions de lignes.
+#[doc(hidden)]
+#[allow(clippy::too_many_arguments)]
+pub fn ecrire_annee_ser_partie_limitee(
+    dossier: &Path,
+    annee: i32,
+    moteur: &crate::ser::Moteur,
+    etat: &crate::ser::EtatSer,
+    coeur: Option<&[bool]>,
+    cellules_globales: Option<&[usize]>,
+    numero_de_dalle: Option<usize>,
+    lignes_par_fichier: usize,
+) -> Result<(), Erreur> {
     // Sans dalle : `part-<n>.parquet` ; par dalle : `part-<dalle>-<n>.parquet` (aucun plafond de fichiers par dalle).
     let nom = |numero: usize| match numero_de_dalle {
         Some(dalle) => nom_de_partie_dalle(dalle, numero),
@@ -1469,7 +1486,7 @@ pub fn ecrire_annee_ser_partie(
         if !compte(rang) {
             continue;
         }
-        if lignes.cell_id.len() + sk > LIGNES_PAR_FICHIER {
+        if lignes.cell_id.len() + sk > lignes_par_fichier {
             lignes.ecrire(&dossier_cohortes.join(nom(fichiers)))?;
             fichiers += 1;
         }
@@ -1498,7 +1515,7 @@ pub fn ecrire_annee_ser_partie(
         if !compte(rang) {
             continue;
         }
-        if lignes.cell_id.len() + s > LIGNES_PAR_FICHIER {
+        if lignes.cell_id.len() + s > lignes_par_fichier {
             lignes.ecrire(&dossier_cellules.join(nom(fichiers)))?;
             fichiers += 1;
         }
