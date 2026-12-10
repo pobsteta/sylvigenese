@@ -247,8 +247,16 @@ ADR 0006 de nemetonplateforme (calcul par catalogue de dalles).
   conservées ; avant de lancer, au moins 60 Go libres, sinon arrêt avec un message clair. **Ce qui est codé** (étape 7b,
   `simulate/src/catalogue.rs`, testé par `simulate/tests/catalogue.rs`) : la convolution des graines par dalles, branchée sur
   les deux niveaux par la clé facultative `simulate.regeneration.tiling_cells` (qui, à ce stade, **ne réduit pas la
-  mémoire**) ; l'ordonnanceur de deux années sur disque avec suppression de t−1 après `.done` de t+1 et reprise, qui n'est
-  exercé que par ses tests, **pas branché sur `simuler_et_ecrire`**. **Ce qui ne l'est pas encore** : l'arrêt sous
+  mémoire** et, au niveau SER, **l'augmente** d'une copie de l'état de toute la grille, `suivant = etat.clone()`, que
+  `memoire::estimer_ser` n'estime pas) ; **le pas annuel complet dalle par dalle** (`ser::pas_annuel_par_dalles` : un moteur par fenêtre cœur + bande,
+  maximum de |Q| de la grille imposé, état de toute la grille en mémoire), prouvé égal au calcul d'un seul tenant au
+  **niveau SER** (tiges f32 1e-6 relatif, h_dom 1e-9, semis 1e-9 du maximum ; comptes entiers, signalements et totaux
+  de recrues et de morts des seuls cœurs ; la mutation de la bande à K−1 et celle du masque de cœur sont détectées), refusé
+  si la bande est inférieure à K, et **appelé par `simuler_et_ecrire` au niveau SER** quand `tiling_cells` est donné (le
+  niveau massif n'est **pas** fait) ; l'ordonnanceur de deux années sur disque avec suppression de t−1 après `.done` de
+  t+1 et reprise, qui n'est exercé que par ses tests et n'écrit pas l'état complet des dalles, **pas branché sur
+  `simuler_et_ecrire`**. **Ce qui ne l'est pas encore** : le pas par dalles du niveau massif (cohortes) ; l'ordonnanceur
+  sur disque de la simulation complète ; l'arrêt sous
   60 Go libres au lancement (la fonction `verifier_disque` existe, aucun lancement ne l'appelle) ; la conservation des années
   retenues pour les sorties quand t−1 est supprimé ; l'état complet (tiges, semis, h_dom) par dalle ; l'index
   `sim/catalogue.json` ; la clé `simulate.tiling.memory_ceiling_gb`. L'étape 7b est à finir avant tout lancement de C20.

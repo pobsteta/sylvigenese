@@ -637,12 +637,34 @@ fn au_niveau_ser_le_pin_sylvestre_donne_une_ligne_de_gaudio_a_t0_et_sans_pin_auc
     }
 }
 
+/// Retire de run.json ce qui dépend du calcul et non de la simulation : le nombre de valeurs mises à zéro (bruit de FFT,
+/// exception de la spec) et les mesures de temps et de mémoire.
+fn retirer_les_champs_de_calcul(valeur: &mut serde_json::Value) {
+    if let serde_json::Value::Object(objet) = valeur {
+        for cle in ["zeroed_values", "values_zeroed"] {
+            objet.remove(cle);
+        }
+        let a_retirer: Vec<String> = objet
+            .keys()
+            .filter(|k| k.contains("seconds") || k.contains("duration") || k.contains("elapsed") || k.contains("memory"))
+            .cloned()
+            .collect();
+        for cle in a_retirer {
+            objet.remove(&cle);
+        }
+        for (_, v) in objet.iter_mut() {
+            retirer_les_champs_de_calcul(v);
+        }
+    }
+}
+
 /// Étape 7 (mission 210) : la convolution des graines par dalles (`simulate.regeneration.tiling_cells`) donne les mêmes
 /// cohortes et les mêmes cellules qu'un seul tenant : entiers et noms identiques, réels à l'arrondi de la FFT près
 /// (tiges en f32 : 1e-6 relatif ; semis : 1e-9 du maximum). Dalles de 3 et de 5 sur une grille de 8 × 6 (K = 3), 5 ans.
 #[test]
 fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
     let mut sorties = Vec::new();
+    let mut resumes: Vec<(serde_json::Value, Vec<String>)> = Vec::new();
     for cote in [None, Some(3_usize), Some(5)] {
         let dossier = dossier_neuf(&format!("ser-dalles-{}", cote.unwrap_or(0)));
         std::fs::create_dir_all(&dossier).unwrap();
@@ -661,16 +683,44 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
                 tiges_f32(&coh),
                 entiers(&cel, "cell_id"),
                 nombres(&cel, "seedlings_ha"),
+                nombres(&cel, "h_dom_m"),
             ));
         }
+        let mut run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
+        retirer_les_champs_de_calcul(&mut run);
+        let flags = lire_parquet(&sim.join("flags.parquet"));
+        let mut lignes_flags: Vec<String> = (0..entiers(&flags, "year").len())
+            .map(|r| {
+                format!(
+                    "{}|{}|{}|{}|{:?}",
+                    entiers(&flags, "year")[r],
+                    chaines(&flags, "entity")[r],
+                    chaines(&flags, "kind")[r],
+                    chaines(&flags, "message")[r],
+                    nombres(&flags, "value")[r]
+                )
+            })
+            .collect();
+        lignes_flags.sort();
+        resumes.push((run, lignes_flags));
         let _ = std::fs::remove_dir_all(&dossier);
         sorties.push(annees);
     }
     let reference = &sorties[0];
+    assert!(!resumes[0].1.is_empty(), "épreuve sans signalement : flags.parquet ne prouve rien");
     for (rang, autre) in sorties.iter().enumerate().skip(1) {
+        assert_eq!(resumes[0].0, resumes[rang].0, "essai {rang} : run.json (hors valeurs mises à zéro et mesures de calcul)");
+        assert_eq!(resumes[0].1, resumes[rang].1, "essai {rang} : flags.parquet");
         for (a, b) in reference.iter().zip(autre.iter()) {
+            assert_eq!(a.6.len(), b.6.len(), "essai {rang} : nombre de h_dom_m");
+            for (x, y) in a.6.iter().zip(b.6.iter()) {
+                let (x, y) = (x.unwrap(), y.unwrap());
+                assert!((x - y).abs() <= 1e-9 * x.abs().max(1.0), "essai {rang} : h_dom_m {x} contre {y}");
+            }
             assert_eq!((&a.0, &a.1, &a.2), (&b.0, &b.1, &b.2), "essai {rang} : cellules, essences, classes");
             assert_eq!(a.4, b.4, "essai {rang} : cellules de sim/cells");
+            assert_eq!(a.3.len(), b.3.len(), "essai {rang} : nombre de tiges");
+            assert_eq!(a.5.len(), b.5.len(), "essai {rang} : nombre de lignes de semis");
             for (x, y) in a.3.iter().zip(b.3.iter()) {
                 assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "essai {rang} : tiges {x} contre {y}");
             }
@@ -681,5 +731,196 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
                 assert!((x - y).abs() <= 1e-9 * maximum, "essai {rang} : semis {x} contre {y}");
             }
         }
+    }
+}
+
+/// L'état au t0 d'une zone SER, puis `annees` pas annuels : d'un seul tenant (`cote` = `None`) ou dalle par dalle (`bande`
+/// cellules d'échange). Rend les tiges, les h_dom et les densités de semis de toute la grille.
+fn etat_apres(annees: i32, cote: Option<usize>, bande: usize) -> (Vec<f32>, Vec<f64>, Vec<Vec<f64>>, Bilan) {
+    etat_apres_zone(false, annees, cote, bande)
+}
+
+/// La zone d'essai à sources inégales (règle |Q|) : toutes les cellules forestières portent du chêne (03, classe 1) ; le
+/// hêtre (09, classe 2) n'a qu'une **grosse** source (200 tiges/ha, colonnes 1 et 2, dalle de gauche) et une **petite**
+/// (2 tiges/ha, colonne 7, dalle de droite). Seuil de la règle |Q| relevé à 5 % : les graines de la petite source, reçues
+/// dans la fenêtre de la dalle de droite, tombent sous 5 % du maximum de la grille mais pas sous 5 % du maximum de la fenêtre.
+fn zone_ser_inegale(years: u32, dossier: &Path) -> simulate::entrees::Entrees {
+    let mut entrees = zone_ser(years, 1, dossier);
+    entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration {
+        demi_largeur_noyau: 3,
+        seuil_zero: 0.05,
+    });
+    let mut lignes: Vec<(i64, &str, i64, f64)> = Vec::new();
+    let foret = &entrees.ser.as_ref().unwrap().foret;
+    for cellule in foret.cellule_de_rang.iter() {
+        let c = i64::from(*cellule);
+        lignes.push((c, "03", 1, 40.0));
+        match c % 8 {
+            1 | 2 => lignes.push((c, "09", 2, 200.0)),
+            7 => lignes.push((c, "09", 2, 2.0)),
+            _ => {}
+        }
+    }
+    ecrire_cohortes(&dossier.join("cohorts_init.parquet"), &lignes);
+    entrees
+}
+
+fn etat_apres_zone(inegale: bool, annees: i32, cote: Option<usize>, bande: usize) -> (Vec<f32>, Vec<f64>, Vec<Vec<f64>>, Bilan) {
+    let dossier = dossier_neuf(&format!("ser-pas-dalles-{}-{bande}-{inegale}", cote.unwrap_or(0)));
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = if inegale { zone_ser_inegale(annees as u32, &dossier) } else { zone_ser(annees as u32, 1, &dossier) };
+    let donnees = entrees.ser.clone().unwrap();
+    let moteur = ser::Moteur::preparer(&entrees, &donnees).unwrap();
+    let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
+    let mut tiges = vec![simulate::entrees::ABSENTE; moteur.valeurs_etat()];
+    simulate::entrees::lire_cohortes(
+        &donnees.chemin_cohortes,
+        &entrees.grille,
+        &donnees.foret,
+        &codes,
+        moteur.classes.nombre(),
+        &mut tiges,
+    )
+    .unwrap();
+    let (mut etat, _, _) = ser::initialiser_t0(&moteur, tiges, T0).unwrap();
+    let mut bilan = Bilan::default();
+    for annee in T0 + 1..=T0 + annees {
+        let resultat = match cote {
+            None => ser::pas_annuel(&moteur, &mut etat, annee).unwrap(),
+            // Sans garde : la mutation (bande à K − 1) doit pouvoir être provoquée ; la garde a son propre test.
+            Some(c) => ser::pas_annuel_par_dalles_sans_garde(&moteur, &donnees, &mut etat, annee, c, bande).unwrap(),
+        };
+        bilan.comptes.ajouter(&resultat.comptes);
+        for sg in &resultat.signalements {
+            bilan.signalements.push((sg.annee, sg.entite.clone(), sg.sorte.clone(), sg.message.clone()));
+        }
+        bilan.recrues += resultat.totaux.recrues;
+        bilan.morts += resultat.totaux.morts;
+    }
+    bilan.signalements.sort();
+    let _ = std::fs::remove_dir_all(&dossier);
+    (etat.tiges, etat.h_dom, etat.semis.densites, bilan)
+}
+
+/// Ce que les pas rendent, cumulé sur les années : comptes, signalements (triés), totaux en espérance.
+#[derive(Default)]
+struct Bilan {
+    comptes: simulate::controles::Comptes,
+    signalements: Vec<(i32, String, String, String)>,
+    recrues: f64,
+    morts: f64,
+}
+
+/// Les comptes entiers et les signalements identiques à un seul tenant ; les totaux à 1e-9 près (relatif). Seul
+/// `valeurs_mises_a_zero` est exclu : il compte le bruit de FFT, non invariant au découpage (spec, décision déléguée du
+/// 09/12/2026).
+fn comparer_bilans(reference: &Bilan, autre: &Bilan, quoi: &str) {
+    let mut a = reference.comptes;
+    let mut b = autre.comptes;
+    a.valeurs_mises_a_zero = 0;
+    b.valeurs_mises_a_zero = 0;
+    assert_eq!(a, b, "{quoi} : comptes");
+    assert_eq!(reference.signalements, autre.signalements, "{quoi} : signalements");
+    assert!(
+        (reference.recrues - autre.recrues).abs() <= 1e-9 * reference.recrues.abs().max(1.0),
+        "{quoi} : recrues {} contre {}",
+        reference.recrues,
+        autre.recrues
+    );
+    assert!(
+        (reference.morts - autre.morts).abs() <= 1e-9 * reference.morts.abs().max(1.0),
+        "{quoi} : morts {} contre {}",
+        reference.morts,
+        autre.morts
+    );
+}
+
+/// Étape 7b : la simulation complète (adultes, h_dom, semis) calculée dalle par dalle, un moteur par fenêtre de dalle, redonne
+/// le calcul d'un seul tenant aux tolérances de docs/spec.md (tiges f32 : 1e-6 relatif ; h_dom : 1e-9 ; semis : 1e-9 du
+/// maximum), pour deux tailles de dalle (3 et 5 sur une grille de 8 × 6, K = 3, 4 ans).
+#[test]
+fn le_pas_annuel_par_dalles_redonne_la_simulation_d_un_seul_tenant() {
+    let reference = etat_apres(4, None, 3);
+    let maximum_semis = reference.2.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    assert!(maximum_semis > 0.0, "épreuve sans semis");
+    assert!(reference.3.recrues > 0.0, "épreuve sans recrue : les totaux ne prouvent rien");
+    assert!(!reference.3.signalements.is_empty(), "épreuve sans signalement : la comparaison des signalements ne prouve rien");
+    for cote in [3, 5] {
+        let par_dalles = etat_apres(4, Some(cote), 3);
+        assert_eq!(reference.0.len(), par_dalles.0.len(), "tiges : longueurs");
+        assert_eq!(reference.1.len(), par_dalles.1.len(), "h_dom : longueurs");
+        assert_eq!(reference.2.len(), par_dalles.2.len(), "semis : nombre d'essences");
+        comparer_bilans(&reference.3, &par_dalles.3, &format!("dalle {cote}"));
+        for (x, y) in reference.0.iter().zip(par_dalles.0.iter()) {
+            assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "dalle {cote} : tiges {x} contre {y}");
+        }
+        for (x, y) in reference.1.iter().zip(par_dalles.1.iter()) {
+            assert!((x - y).abs() <= 1e-9 * x.abs().max(1.0), "dalle {cote} : h_dom {x} contre {y}");
+        }
+        for (a, b) in reference.2.iter().zip(par_dalles.2.iter()) {
+            assert_eq!(a.len(), b.len(), "semis : longueurs");
+            for (x, y) in a.iter().zip(b.iter()) {
+                assert!((x - y).abs() <= 1e-9 * maximum_semis, "dalle {cote} : semis {x} contre {y}");
+            }
+        }
+    }
+}
+
+/// Mutation : une bande d'échange plus étroite que K (2 au lieu de 3) coupe des graines de la bande et le test d'invariance
+/// doit le voir.
+#[test]
+fn une_bande_a_k_moins_un_fait_echouer_l_invariance_de_la_simulation_par_dalles() {
+    let reference = etat_apres(4, None, 3);
+    let maximum_semis = reference.2.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    let mutee = etat_apres(4, Some(3), 2);
+    assert_eq!(reference.2.len(), mutee.2.len(), "semis : nombre d'essences");
+    let mut ecart = 0.0_f64;
+    for (a, b) in reference.2.iter().zip(mutee.2.iter()) {
+        assert_eq!(a.len(), b.len(), "semis : longueurs");
+        for (x, y) in a.iter().zip(b.iter()) {
+            ecart = ecart.max((x - y).abs());
+        }
+    }
+    assert!(ecart > 1e-9 * maximum_semis, "la bande à K − 1 devrait changer les semis (écart {ecart:e})");
+}
+
+/// La bande d'échange plus étroite que K est refusée avec une erreur claire (code 2), non calculée.
+#[test]
+fn le_pas_annuel_par_dalles_refuse_une_bande_plus_etroite_que_k() {
+    let dossier = dossier_neuf("ser-pas-dalles-garde");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(1, 1, &dossier);
+    let donnees = entrees.ser.clone().unwrap();
+    let moteur = ser::Moteur::preparer(&entrees, &donnees).unwrap();
+    let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
+    let mut tiges = vec![simulate::entrees::ABSENTE; moteur.valeurs_etat()];
+    simulate::entrees::lire_cohortes(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, moteur.classes.nombre(), &mut tiges)
+        .unwrap();
+    let (mut etat, _, _) = ser::initialiser_t0(&moteur, tiges, T0).unwrap();
+    let erreur = ser::pas_annuel_par_dalles(&moteur, &donnees, &mut etat, T0 + 1, 3, 2).unwrap_err();
+    assert!(erreur.to_string().contains("bande"), "{erreur}");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Le maximum de |Q| de la GRILLE (non celui de la fenêtre) régit la règle de mise à zéro dans chaque dalle : grosse source
+/// dans une dalle, petite dans une autre, graines de la petite entre seuil × max(fenêtre) et seuil × max(grille). Ce test
+/// échoue si `maximum_impose` est supprimé ou divisé par 2 dans `pas_annuel_par_dalles_sans_garde` (mutations essayées).
+#[test]
+fn le_pas_par_dalles_tient_le_maximum_q_de_la_grille_entre_dalles_inegales() {
+    let reference = etat_apres_zone(true, 3, None, 3);
+    assert!(reference.3.comptes.valeurs_mises_a_zero > 0, "épreuve sans mise à zéro : la règle |Q| ne joue pas");
+    let maximum_semis = reference.2.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    assert!(maximum_semis > 0.0, "épreuve sans semis");
+    let par_dalles = etat_apres_zone(true, 3, Some(3), 3);
+    assert_eq!(reference.2.len(), par_dalles.2.len(), "semis : nombre d'essences");
+    for (a, b) in reference.2.iter().zip(par_dalles.2.iter()) {
+        assert_eq!(a.len(), b.len(), "semis : longueurs");
+        for (x, y) in a.iter().zip(b.iter()) {
+            assert!((x - y).abs() <= 1e-9 * maximum_semis, "dalle 3, sources inégales : semis {x} contre {y}");
+        }
+    }
+    assert_eq!(reference.0.len(), par_dalles.0.len(), "tiges : longueurs");
+    for (x, y) in reference.0.iter().zip(par_dalles.0.iter()) {
+        assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "dalle 3, sources inégales : tiges {x} contre {y}");
     }
 }

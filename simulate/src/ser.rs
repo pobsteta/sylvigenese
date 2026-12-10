@@ -374,6 +374,10 @@ pub struct Moteur<'a> {
     pub regeneration: Regeneration,
     /// `houppiers_m2[essence × K + classe]`.
     pub houppiers_m2: Vec<f64>,
+    /// Calcul par dalles : pour chaque rang de l'index forestier de la fenêtre, vrai si la cellule est dans le **cœur** de la
+    /// dalle. Les comptes, totaux et signalements des cellules de bande ne sont pas comptés (ce sont ceux du cœur d'une
+    /// autre dalle). `None` : toutes les cellules comptent.
+    pub coeur: Option<Vec<bool>>,
 }
 
 impl<'a> Moteur<'a> {
@@ -425,7 +429,16 @@ impl<'a> Moteur<'a> {
             modeles,
             regeneration,
             houppiers_m2,
+            coeur: None,
         })
+    }
+
+    /// Vrai si les comptes de la cellule de rang `rang` sont à compter (cellule du cœur, ou pas de découpage).
+    fn compte(&self, rang: usize) -> bool {
+        match &self.coeur {
+            Some(coeur) => coeur[rang],
+            None => true,
+        }
     }
 
     /// Le nombre S d'essences du moteur.
@@ -512,13 +525,19 @@ struct BilanBloc {
     totaux: TotauxSer,
 }
 
+impl BilanBloc {
+    /// Ajoute le bilan d'une cellule.
+    fn ajouter(&mut self, autre: BilanBloc) {
+        self.comptes.ajouter(&autre.comptes);
+        self.signalements.extend(autre.signalements);
+        self.totaux.recrues += autre.totaux.recrues;
+        self.totaux.morts += autre.totaux.morts;
+    }
+}
+
 fn reunir(resultats: Vec<Result<BilanBloc, Erreur>>, bilan: &mut BilanBloc) -> Result<(), Erreur> {
     for resultat in resultats {
-        let bloc = resultat?;
-        bilan.comptes.ajouter(&bloc.comptes);
-        bilan.signalements.extend(bloc.signalements);
-        bilan.totaux.recrues += bloc.totaux.recrues;
-        bilan.totaux.morts += bloc.totaux.morts;
+        bilan.ajouter(resultat?);
     }
     Ok(())
 }
@@ -807,6 +826,7 @@ fn champ_de_graines(
                     None => continue,
                 };
                 let tiges_cellule = &etat.tiges[rang * sk..(rang + 1) * sk];
+                let mut sorties_cellule = SortiesParSens::default();
                 let g = graines_cellule(
                     moteur,
                     tiges_cellule,
@@ -816,8 +836,11 @@ fn champ_de_graines(
                     cellule,
                     annee,
                     &mut densites,
-                    &mut sorties,
+                    &mut sorties_cellule,
                 )?;
+                if moteur.compte(rang) {
+                    sorties.ajouter(&sorties_cellule);
+                }
                 valeurs[colonne] = g;
                 if g > 0.0 {
                     semence[colonne] = true;
@@ -1046,6 +1069,7 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                 for i in 0..h_bloc.len() {
                     let rang = numero * CELLULES_PAR_BLOC + i;
                     let cellule = moteur.foret.cellule_de_rang[rang] as usize;
+                    let mut bilan_cellule = BilanBloc::default();
                     let (h, c) = etape_cellule(
                         moteur,
                         &tiges[rang * sk..(rang + 1) * sk],
@@ -1054,8 +1078,11 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         annee,
                         None,
                         &mut ba,
-                        &mut bloc,
+                        &mut bilan_cellule,
                     )?;
+                    if moteur.compte(rang) {
+                        bloc.ajouter(bilan_cellule);
+                    }
                     h_bloc[i] = h;
                     couvert_bloc[i] = c;
                 }
@@ -1131,6 +1158,7 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         continue;
                     }
                     let ba_totale = surfaces_par_espece(&tiges[rang * sk..(rang + 1) * sk], &moteur.classes, &mut ba);
+                    let mut sorties_cellule = SortiesParSens::default();
                     let flux = flux_ifn(
                         moteur,
                         modele,
@@ -1138,12 +1166,15 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         ba[essence],
                         cellule,
                         annee,
-                        &mut bloc.comptes.sorties_domaine,
+                        &mut sorties_cellule,
                     )?;
                     let (r, borne) = semis::passage_esperance(classes_cellule, Some(flux));
                     bloc_recrues[i] = r;
-                    if borne {
-                        bloc.comptes.stock_de_semis_limitant += 1;
+                    if moteur.compte(rang) {
+                        bloc.comptes.sorties_domaine.ajouter(&sorties_cellule);
+                        if borne {
+                            bloc.comptes.stock_de_semis_limitant += 1;
+                        }
                     }
                 }
                 Ok(bloc)
@@ -1169,7 +1200,20 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                     let rang = numero * CELLULES_PAR_BLOC + i;
                     let cellule = moteur.foret.cellule_de_rang[rang] as usize;
                     let tiges_cellule = &mut tiges_bloc[i * sk..(i + 1) * sk];
-                    avancer_adultes(moteur, tiges_cellule, recrues_ref, rang, cellule, annee, &mut tampons, &mut bloc)?;
+                    let mut bilan_cellule = BilanBloc::default();
+                    avancer_adultes(
+                        moteur,
+                        tiges_cellule,
+                        recrues_ref,
+                        rang,
+                        cellule,
+                        annee,
+                        &mut tampons,
+                        &mut bilan_cellule,
+                    )?;
+                    if moteur.compte(rang) {
+                        bloc.ajouter(bilan_cellule);
+                    }
                     h_bloc[i] = h_fin_ref[rang];
                     if h_fin_ref[rang] == 0.0 {
                         let mut hauteur_trouee: f64 = 0.0;
@@ -1183,7 +1227,9 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
                         }
                         if a_recrute {
                             h_bloc[i] = hauteur_trouee;
-                            bloc.comptes.trouees_recolonisees += 1;
+                            if moteur.compte(rang) {
+                                bloc.comptes.trouees_recolonisees += 1;
+                            }
                         }
                     }
                 }
@@ -1206,6 +1252,9 @@ pub fn pas_annuel(moteur: &Moteur, etat: &mut EtatSer, annee: i32) -> Result<Res
             }
         }
         if a_recrute {
+            continue;
+        }
+        if !moteur.compte(rang) {
             continue;
         }
         let cellule = moteur.foret.cellule_de_rang[rang] as usize;
@@ -1510,7 +1559,12 @@ fn boucle(
             injecter_nan(&mut etat.tiges);
         }
         let debut_pas = Instant::now();
-        let resultat = pas_annuel(moteur, &mut etat, annee)?;
+        // `simulate.regeneration.tiling_cells` : le pas complet est calculé dalle par dalle (bande de K cellules) ; l'état de
+        // toute la grille reste en mémoire (voir l'en-tête de `catalogue.rs`).
+        let resultat = match moteur.entrees.tuiles_cote {
+            Some(cote) => pas_annuel_par_dalles(moteur, donnees, &mut etat, annee, cote, moteur.regeneration.plan.demi_largeur)?,
+            None => pas_annuel(moteur, &mut etat, annee)?,
+        };
         comptes.ajouter(&resultat.comptes);
         signalements.extend(resultat.signalements);
         totaux.recrues += resultat.totaux.recrues;
@@ -1558,4 +1612,230 @@ fn injecter_nan(tiges: &mut [f32]) {
     if let Some(valeur) = tiges.first_mut() {
         *valeur = f32::NAN;
     }
+}
+
+// ------------------------------------------------------------------------------------------
+// Le pas annuel dalle par dalle (étape 7b, mission 210 ; avenant du 09/12/2026 à l'ADR 0006)
+
+/// Une dalle préparée pour un moteur : les entrées rognées sur la fenêtre (cœur + bande), l'index forestier de la fenêtre et la
+/// correspondance des rangs de cellules forestières entre la fenêtre et la grille entière.
+struct FenetreMoteur {
+    entrees: crate::entrees::Entrees,
+    donnees: EntreesSer,
+    /// Rang global de chaque cellule forestière de la fenêtre.
+    rang_global: Vec<usize>,
+    /// Vrai si la cellule forestière (de la fenêtre) est dans le cœur de la dalle.
+    est_coeur: Vec<bool>,
+    /// Positions (dans la fenêtre) des cellules du cœur, forestières ou non.
+    cellules_du_coeur: Vec<usize>,
+}
+
+fn preparer_fenetre(
+    entrees: &crate::entrees::Entrees,
+    donnees: &EntreesSer,
+    dalle: &crate::catalogue::Dalle,
+    fenetre: &crate::catalogue::Fenetre,
+) -> FenetreMoteur {
+    let g = &entrees.grille;
+    let n = fenetre.hauteur * fenetre.largeur;
+    let mut valide = Vec::with_capacity(n);
+    let mut rang_de_cellule = Vec::with_capacity(n);
+    let mut cellule_de_rang = Vec::new();
+    let mut rang_global = Vec::new();
+    let mut est_coeur = Vec::new();
+    let mut cellules_du_coeur = Vec::new();
+    let mut globales = Vec::with_capacity(n);
+    for ligne in fenetre.ligne..fenetre.ligne + fenetre.hauteur {
+        for colonne in fenetre.colonne..fenetre.colonne + fenetre.largeur {
+            let globale = ligne * g.largeur + colonne;
+            let locale = globales.len();
+            globales.push(globale);
+            valide.push(g.valide[globale]);
+            let dans_le_coeur = ligne >= dalle.ligne
+                && ligne < dalle.ligne + dalle.hauteur
+                && colonne >= dalle.colonne
+                && colonne < dalle.colonne + dalle.largeur;
+            if dans_le_coeur {
+                cellules_du_coeur.push(locale);
+            }
+            match donnees.foret.rang(globale) {
+                Some(rang) => {
+                    rang_de_cellule.push(cellule_de_rang.len() as u32);
+                    cellule_de_rang.push(locale as u32);
+                    rang_global.push(rang);
+                    est_coeur.push(dans_le_coeur);
+                }
+                None => rang_de_cellule.push(HORS_FORET),
+            }
+        }
+    }
+    let rogner_f32 = |v: &Vec<f32>| globales.iter().map(|c| v[*c]).collect::<Vec<f32>>();
+    let c = &entrees.couches;
+    let mut e = entrees.clone();
+    e.grille = crate::grille::Grille {
+        largeur: fenetre.largeur,
+        hauteur: fenetre.hauteur,
+        origine_x: g.origine_x + fenetre.colonne as f64 * g.pas,
+        origine_y: g.origine_y - fenetre.ligne as f64 * g.pas,
+        pas: g.pas,
+        valide,
+    };
+    e.couches = crate::entrees::Couches {
+        h0: rogner_f32(&c.h0),
+        chm_date: rogner_f32(&c.chm_date),
+        h_pot: rogner_f32(&c.h_pot),
+        trophic: rogner_f32(&c.trophic),
+        hydric: rogner_f32(&c.hydric),
+        bioclim: rogner_f32(&c.bioclim),
+        ser: globales.iter().map(|i| c.ser[*i]).collect(),
+        table_ser: c.table_ser.clone(),
+    };
+    e.tuiles_cote = None;
+    FenetreMoteur {
+        entrees: e,
+        donnees: EntreesSer {
+            reglages: donnees.reglages.clone(),
+            foret: IndexForet {
+                rang_de_cellule,
+                cellule_de_rang,
+            },
+            chemin_cohortes: donnees.chemin_cohortes.clone(),
+            essences: donnees.essences.clone(),
+        },
+        rang_global,
+        est_coeur,
+        cellules_du_coeur,
+    }
+}
+
+/// L'état de la fenêtre : les cellules forestières de la fenêtre, recopiées de l'état de toute la grille.
+fn etat_de_la_fenetre(etat: &EtatSer, f: &FenetreMoteur, sk: usize) -> EtatSer {
+    let nf = f.rang_global.len();
+    let mut tiges = Vec::with_capacity(nf * sk);
+    let mut h_dom = Vec::with_capacity(nf);
+    for g in &f.rang_global {
+        tiges.extend_from_slice(&etat.tiges[g * sk..(g + 1) * sk]);
+        h_dom.push(etat.h_dom[*g]);
+    }
+    let mut densites = Vec::with_capacity(etat.semis.classes.len());
+    for (candidate, a) in etat.semis.classes.iter().enumerate() {
+        let mut d = Vec::with_capacity(nf * a);
+        for g in &f.rang_global {
+            d.extend_from_slice(&etat.semis.densites[candidate][g * a..(g + 1) * a]);
+        }
+        densites.push(d);
+    }
+    EtatSer {
+        tiges,
+        h_dom,
+        semis: crate::pas::EtatSemis {
+            classes: etat.semis.classes.clone(),
+            densites,
+        },
+    }
+}
+
+/// Un pas annuel calculé dalle par dalle : chaque dalle est un moteur sur sa fenêtre (cœur + `bande` cellules), alimenté de
+/// l'état de **toute la grille au 1er janvier** (c'est l'échange de bordures), et ne rend que son cœur.
+///
+/// Deux passes, comme `catalogue::avancer_une_annee` : (1) le maximum de |Q| de toute la grille, par essence candidate, tiré des
+/// cœurs des dalles ; (2) le pas de chaque dalle avec ce maximum imposé à la règle |Q|. `bande` vaut K (`demi_largeur` du
+/// noyau) ; une valeur plus petite est refusée (code 2).
+///
+/// Rend les comptes, totaux et signalements des **seules cellules de cœur** (`Moteur::coeur` : ceux des cellules de bande
+/// seraient comptés deux fois) ; `valeurs_mises_a_zero` est la somme des fenêtres, non invariante (exception de la spec).
+/// **Limite** : l'état de toute la grille reste en mémoire.
+pub fn pas_annuel_par_dalles(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    etat: &mut EtatSer,
+    annee: i32,
+    cote: usize,
+    bande: usize,
+) -> Result<ResultatPasSer, Erreur> {
+    let demi_largeur = moteur.regeneration.plan.demi_largeur;
+    if bande < demi_largeur {
+        return Err(Erreur::entree_refusee(format!(
+            "pas annuel par dalles : bande d'échange de {bande} cellules < demi-largeur du noyau {demi_largeur} : les graines \
+             venues d'au-delà de la bande seraient perdues, le résultat dépendrait du découpage"
+        )));
+    }
+    pas_annuel_par_dalles_sans_garde(moteur, donnees, etat, annee, cote, bande)
+}
+
+/// Comme [`pas_annuel_par_dalles`] mais SANS refuser une bande plus étroite que K. Ne sert qu'au test de mutation
+/// (`tests/ser.rs`), qui doit pouvoir provoquer la bande trop étroite pour prouver que l'invariance la voit.
+#[doc(hidden)]
+pub fn pas_annuel_par_dalles_sans_garde(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    etat: &mut EtatSer,
+    annee: i32,
+    cote: usize,
+    bande: usize,
+) -> Result<ResultatPasSer, Erreur> {
+    let g = &moteur.entrees.grille;
+    let decoupage = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?;
+    let sk = moteur.especes() * moteur.classes.nombre();
+    let candidates = moteur.modeles.candidates.len();
+    let dalles = decoupage.dalles();
+    // Passe 1 : le maximum de |Q| de toute la grille, par essence candidate.
+    let mut maxima = vec![0.0_f64; candidates];
+    for dalle in &dalles {
+        let fenetre = decoupage.fenetre(dalle);
+        let f = preparer_fenetre(moteur.entrees, donnees, dalle, &fenetre);
+        if f.rang_global.is_empty() {
+            continue;
+        }
+        let m = Moteur::preparer(&f.entrees, &f.donnees)?;
+        let etat_fenetre = etat_de_la_fenetre(etat, &f, sk);
+        let mut semenciers = vec![false; fenetre.hauteur * fenetre.largeur];
+        let mut sorties = SortiesParSens::default();
+        for rang_candidat in 0..candidates {
+            let champ = champ_de_graines(&m, &etat_fenetre, rang_candidat, annee, &mut semenciers, &mut sorties)?;
+            if !champ.iter().any(|v| *v > 0.0) {
+                continue;
+            }
+            let recu = m.regeneration.plan.convoluer(&champ, &m.regeneration.spectres[rang_candidat])?;
+            for cellule in &f.cellules_du_coeur {
+                maxima[rang_candidat] = maxima[rang_candidat].max(recu[*cellule].abs());
+            }
+        }
+    }
+    // Passe 2 : le pas de chaque dalle, le cœur recopié dans l'état de l'année suivante.
+    let mut suivant = etat.clone();
+    let mut bilan = BilanBloc::default();
+    for dalle in &dalles {
+        let fenetre = decoupage.fenetre(dalle);
+        let f = preparer_fenetre(moteur.entrees, donnees, dalle, &fenetre);
+        if f.rang_global.is_empty() {
+            continue;
+        }
+        let mut m = Moteur::preparer(&f.entrees, &f.donnees)?;
+        m.regeneration.maximum_impose = Some(maxima.clone());
+        m.coeur = Some(f.est_coeur.clone());
+        let mut etat_fenetre = etat_de_la_fenetre(etat, &f, sk);
+        let resultat = pas_annuel(&m, &mut etat_fenetre, annee)?;
+        bilan.comptes.ajouter(&resultat.comptes);
+        bilan.signalements.extend(resultat.signalements);
+        bilan.totaux.recrues += resultat.totaux.recrues;
+        bilan.totaux.morts += resultat.totaux.morts;
+        for (local, global) in f.rang_global.iter().enumerate() {
+            if !f.est_coeur[local] {
+                continue;
+            }
+            suivant.tiges[global * sk..(global + 1) * sk].copy_from_slice(&etat_fenetre.tiges[local * sk..(local + 1) * sk]);
+            suivant.h_dom[*global] = etat_fenetre.h_dom[local];
+            for (candidate, a) in suivant.semis.classes.clone().iter().enumerate() {
+                suivant.semis.densites[candidate][global * a..(global + 1) * a]
+                    .copy_from_slice(&etat_fenetre.semis.densites[candidate][local * a..(local + 1) * a]);
+            }
+        }
+    }
+    *etat = suivant;
+    Ok(ResultatPasSer {
+        comptes: bilan.comptes,
+        signalements: bilan.signalements,
+        totaux: bilan.totaux,
+    })
 }

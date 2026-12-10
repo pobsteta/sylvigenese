@@ -1295,6 +1295,9 @@ pub struct Regeneration {
     pub seuil_zero: f64,
     /// Découpage en dalles de la convolution des graines (catalogue, étape 7) ; `None` : un seul tenant.
     pub decoupage: Option<crate::catalogue::Decoupage>,
+    /// Maximum de |Q| de **toute la grille** pour chaque essence candidate de l'année en cours, imposé à une fenêtre de dalle
+    /// (`ser::pas_annuel_par_dalles`) : la règle |Q| doit prendre le maximum de la grille, non celui de la fenêtre.
+    pub maximum_impose: Option<Vec<f64>>,
 }
 
 impl Regeneration {
@@ -1341,6 +1344,7 @@ impl Regeneration {
             plan,
             seuil_zero: reglages.seuil_zero,
             decoupage: None,
+            maximum_impose: None,
         })
     }
 
@@ -1363,7 +1367,12 @@ impl Regeneration {
         match &self.decoupage {
             None => {
                 let mut arrivees = self.plan.convoluer(champ, &self.spectres[rang_candidat])?;
-                let mises = dispersion::mettre_a_zero(&mut arrivees, self.seuil_zero, quoi)?;
+                let mises = match &self.maximum_impose {
+                    Some(maxima) => {
+                        dispersion::mettre_a_zero_au_maximum(&mut arrivees, self.seuil_zero, maxima[rang_candidat], quoi)?
+                    }
+                    None => dispersion::mettre_a_zero(&mut arrivees, self.seuil_zero, quoi)?,
+                };
                 Ok((arrivees, mises))
             }
             Some(decoupage) => {
