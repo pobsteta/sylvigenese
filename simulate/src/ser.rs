@@ -1686,12 +1686,31 @@ fn etat_de_la_fenetre(etat: &EtatSer, f: &FenetreMoteur, sk: usize) -> EtatSer {
 ///
 /// Deux passes, comme `catalogue::avancer_une_annee` : (1) le maximum de |Q| de toute la grille, par essence candidate, tiré des
 /// cœurs des dalles ; (2) le pas de chaque dalle avec ce maximum imposé à la règle |Q|. `bande` vaut K (`demi_largeur` du
-/// noyau) ; une valeur plus petite est une erreur de programmation, gardée en paramètre pour que le test de mutation la
-/// provoque.
+/// noyau) ; une valeur plus petite est refusée (code 2).
 ///
 /// **Limite connue** : les comptes, totaux et signalements du pas ne sont pas rendus (ceux des cellules de bande seraient
 /// comptés deux fois) ; seul l'état est mis à jour. À ce stade l'état de toute la grille reste en mémoire.
 pub fn pas_annuel_par_dalles(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    etat: &mut EtatSer,
+    annee: i32,
+    cote: usize,
+    bande: usize,
+) -> Result<(), Erreur> {
+    let demi_largeur = moteur.regeneration.plan.demi_largeur;
+    if bande < demi_largeur {
+        return Err(Erreur::entree_refusee(format!(
+            "pas annuel par dalles : bande d'échange de {bande} cellules < demi-largeur du noyau {demi_largeur} : les graines \
+             venues d'au-delà de la bande seraient perdues, le résultat dépendrait du découpage"
+        )));
+    }
+    pas_annuel_par_dalles_sans_garde(moteur, donnees, etat, annee, cote, bande)
+}
+
+/// Comme [`pas_annuel_par_dalles`] mais SANS refuser une bande plus étroite que K. Ne sert qu'au test de mutation
+/// (`tests/ser.rs`), qui doit pouvoir provoquer la bande trop étroite pour prouver que l'invariance la voit.
+pub fn pas_annuel_par_dalles_sans_garde(
     moteur: &Moteur,
     donnees: &EntreesSer,
     etat: &mut EtatSer,

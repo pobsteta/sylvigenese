@@ -671,6 +671,8 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
         for (a, b) in reference.iter().zip(autre.iter()) {
             assert_eq!((&a.0, &a.1, &a.2), (&b.0, &b.1, &b.2), "essai {rang} : cellules, essences, classes");
             assert_eq!(a.4, b.4, "essai {rang} : cellules de sim/cells");
+            assert_eq!(a.3.len(), b.3.len(), "essai {rang} : nombre de tiges");
+            assert_eq!(a.5.len(), b.5.len(), "essai {rang} : nombre de lignes de semis");
             for (x, y) in a.3.iter().zip(b.3.iter()) {
                 assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "essai {rang} : tiges {x} contre {y}");
             }
@@ -709,7 +711,8 @@ fn etat_apres(annees: i32, cote: Option<usize>, bande: usize) -> (Vec<f32>, Vec<
             None => {
                 ser::pas_annuel(&moteur, &mut etat, annee).unwrap();
             }
-            Some(c) => ser::pas_annuel_par_dalles(&moteur, &donnees, &mut etat, annee, c, bande).unwrap(),
+            // Sans garde : la mutation (bande à K − 1) doit pouvoir être provoquée ; la garde a son propre test.
+            Some(c) => ser::pas_annuel_par_dalles_sans_garde(&moteur, &donnees, &mut etat, annee, c, bande).unwrap(),
         }
     }
     let _ = std::fs::remove_dir_all(&dossier);
@@ -726,6 +729,9 @@ fn le_pas_annuel_par_dalles_redonne_la_simulation_d_un_seul_tenant() {
     assert!(maximum_semis > 0.0, "épreuve sans semis");
     for cote in [3, 5] {
         let par_dalles = etat_apres(4, Some(cote), 3);
+        assert_eq!(reference.0.len(), par_dalles.0.len(), "tiges : longueurs");
+        assert_eq!(reference.1.len(), par_dalles.1.len(), "h_dom : longueurs");
+        assert_eq!(reference.2.len(), par_dalles.2.len(), "semis : nombre d'essences");
         for (x, y) in reference.0.iter().zip(par_dalles.0.iter()) {
             assert!((x - y).abs() <= 1e-6 * x.abs().max(1.0), "dalle {cote} : tiges {x} contre {y}");
         }
@@ -733,6 +739,7 @@ fn le_pas_annuel_par_dalles_redonne_la_simulation_d_un_seul_tenant() {
             assert!((x - y).abs() <= 1e-9 * x.abs().max(1.0), "dalle {cote} : h_dom {x} contre {y}");
         }
         for (a, b) in reference.2.iter().zip(par_dalles.2.iter()) {
+            assert_eq!(a.len(), b.len(), "semis : longueurs");
             for (x, y) in a.iter().zip(b.iter()) {
                 assert!((x - y).abs() <= 1e-9 * maximum_semis, "dalle {cote} : semis {x} contre {y}");
             }
@@ -747,11 +754,31 @@ fn une_bande_a_k_moins_un_fait_echouer_l_invariance_de_la_simulation_par_dalles(
     let reference = etat_apres(4, None, 3);
     let maximum_semis = reference.2.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
     let mutee = etat_apres(4, Some(3), 2);
+    assert_eq!(reference.2.len(), mutee.2.len(), "semis : nombre d'essences");
     let mut ecart = 0.0_f64;
     for (a, b) in reference.2.iter().zip(mutee.2.iter()) {
+        assert_eq!(a.len(), b.len(), "semis : longueurs");
         for (x, y) in a.iter().zip(b.iter()) {
             ecart = ecart.max((x - y).abs());
         }
     }
     assert!(ecart > 1e-9 * maximum_semis, "la bande à K − 1 devrait changer les semis (écart {ecart:e})");
+}
+
+/// La bande d'échange plus étroite que K est refusée avec une erreur claire (code 2), non calculée.
+#[test]
+fn le_pas_annuel_par_dalles_refuse_une_bande_plus_etroite_que_k() {
+    let dossier = dossier_neuf("ser-pas-dalles-garde");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(1, 1, &dossier);
+    let donnees = entrees.ser.clone().unwrap();
+    let moteur = ser::Moteur::preparer(&entrees, &donnees).unwrap();
+    let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
+    let mut tiges = vec![simulate::entrees::ABSENTE; moteur.valeurs_etat()];
+    simulate::entrees::lire_cohortes(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, moteur.classes.nombre(), &mut tiges)
+        .unwrap();
+    let (mut etat, _, _) = ser::initialiser_t0(&moteur, tiges, T0).unwrap();
+    let erreur = ser::pas_annuel_par_dalles(&moteur, &donnees, &mut etat, T0 + 1, 3, 2).unwrap_err();
+    assert!(erreur.to_string().contains("bande"), "{erreur}");
+    let _ = std::fs::remove_dir_all(&dossier);
 }
