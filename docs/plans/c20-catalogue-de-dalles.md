@@ -10,7 +10,12 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
   `simuler_et_ecrire` (il manque l'agrégation des comptes, totaux et signalements des cœurs).
   **Toujours non branché** : état complet des dalles sur disque (deux années), sorties par dalle, `sim/catalogue.json`,
   conservation des années de sortie, appel de `verifier_disque` au lancement, clé `simulate.tiling.memory_ceiling_gb`.
-  À finir avant de lancer C20.
+  **Pas fait non plus : le niveau massif** (cohortes, `ifn_direct` exclu) n'a ni pas annuel par dalles ni preuve d'invariance
+  complète ; seule la convolution des graines y passe par dalles. À finir avant de lancer C20.
+  **Écart au §6 (déclaré le 10/12/2026)** : la preuve de bout en bout du pas annuel complet (`tests/ser.rs`) tourne sur une
+  grille de **8 × 6** (dalles de 3 et 5, K = 3, 4 ans), **niveau SER seul**, et compare l'état (tiges, h_dom, semis), **pas les
+  comptes** ni les signalements (le pas par dalles ne les rend pas encore). La grille de 50 × 50 (dalles de 16 et 24) du §6
+  ne vaut que pour la convolution des graines. Le maximum de |Q| imposé a son propre test (`tests/pas.rs`, deux mutations).
 - **7c mesure : non faite.**
 - Écarts au plan d'origine, voir l'avenant de l'ADR 0006 : `valeurs_mises_a_zero` n'est pas invariant ; une passe de
   convolution de plus par année (maximum de |Q| de la grille) ; tolérances 1e-11 / 1e-9 / 1e-6 selon le niveau.
