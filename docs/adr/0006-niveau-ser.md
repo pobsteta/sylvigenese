@@ -281,3 +281,15 @@ ADR 0006 de nemetonplateforme (calcul par catalogue de dalles).
   candidate** (ou les champs reçus gardés sur disque entre les deux passes). À C20, c'est le prix de la reproductibilité.
 - **Limite mémoire des sessions de travail** : les essais de cette étape tournent sous 14 Go ; aucun test n'en a eu besoin de plus.
   Un test ou un calcul qui en demanderait davantage serait dit ici et dans la PR, non contourné.
+
+### Complément du 10/12/2026 : l'état du niveau SER sur disque (étape 7c, premier morceau)
+
+Avec `simulate.regeneration.tiling_cells`, au niveau SER, l'état (tiges, h_dom, semis) est rangé sur disque par dalle
+(`simulate/src/etat_dalles.rs` : un fichier par cœur de dalle et par année, écriture atomique, marqueur `.done`) ; deux années
+au plus sont présentes, t − 1 étant supprimée quand t est complète ; la copie `suivant = etat.clone()` n'existe plus. Les
+sorties `cohorts/` et `cells/` sont écrites par dalle (cœur seulement, `cell_id` de la grille entière), dans des fichiers
+`part-<dalle × 100 + n>.parquet` : **les lignes d'une partition sont donc rangées dalle par dalle, non plus dans l'ordre des
+`cell_id`** (les lecteurs de partition par dossier ne sont pas touchés ; un lecteur qui supposerait l'ordre des `cell_id` devra
+trier). **Limite connue** : la lecture des cohortes de t0 reste d'un seul tenant, donc le pic de mémoire du processus est celui de
+t0 ; seul le pic de la phase des années baisse (mesure : plan §7c). Preuve : le test de bout en bout de `simuler_et_ecrire`
+(`tests/ser.rs`) passe par ce chemin ; mesure sur une SER fictive de 700 × 700 dans le plan.

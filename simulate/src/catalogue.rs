@@ -9,12 +9,15 @@
 //!   complet (tiges, semis, h_dom) et les champs de graines d'une essence restent en mémoire pour toute la grille ; seule
 //!   la taille du tableau de FFT est bornée à la fenêtre d'une dalle. **Au niveau SER elle l'augmente** : le pas par dalles
 //!   garde une copie de l'état de toute la grille (`suivant = etat.clone()`), que `memoire::estimer_ser` n'estime pas.
-//! - **Branché au niveau SER, état en mémoire** : `ser::pas_annuel_par_dalles` calcule un pas annuel complet (adultes, h_dom, semis)
+//! - **Branché au niveau SER, état sur disque (7c)** : `ser::pas_annuel_par_dalles_disque` (module `etat_dalles`) lit l'état
+//!   des cœurs de l'année t − 1, écrit celui de t, supprime t − 1 quand t est complète, et écrit les sorties par dalle ; la
+//!   copie `suivant` n'existe plus sur ce chemin. Reste d'un seul tenant : la lecture des cohortes de t0. Le pas en mémoire
+//!   (`ser::pas_annuel_par_dalles`) sert de référence aux tests. Détail du pas en mémoire : `ser::pas_annuel_par_dalles` calcule un pas annuel complet (adultes, h_dom, semis)
 //!   dalle par dalle, un moteur par fenêtre (couches et index forestier rognés sur cœur + bande), le maximum de |Q| de la
 //!   grille étant imposé ; il rend les comptes, totaux et signalements des seuls cœurs ; testé contre le calcul d'un seul
 //!   tenant (`tests/ser.rs`, dalles de 3 et 5, niveau SER seul, mutations de la bande à K−1 et du masque de cœur
 //!   détectées ; `tests/pas.rs`, maximum imposé). **Appelé par `simuler_et_ecrire` au niveau SER** quand `tiling_cells`
-//!   est donné ; son état de toute la grille reste **en mémoire**, en deux exemplaires (état et copie `suivant`, non estimée). Le niveau massif n'est pas fait.
+//!   est donné. Le niveau massif n'est pas fait.
 //! - **Non branché** : l'ordonnanceur hors mémoire ([`avancer_une_annee`], [`ecrire_dalle`], [`lire_dalle`]) n'est exercé que
 //!   par `tests/catalogue.rs`, sur une dynamique à un réel par cellule ; il n'écrit pas l'état complet (tiges, h_dom, semis)
 //!   des dalles, et aucune sortie n'est écrite par dalle.

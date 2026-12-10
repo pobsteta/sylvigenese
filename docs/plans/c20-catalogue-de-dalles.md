@@ -18,7 +18,15 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
   grille de **8 × 6** (dalles de 3 et 5, K = 3, 4 ans), **niveau SER seul**, et compare l'état (tiges, h_dom, semis), les comptes
   entiers (sauf `valeurs_mises_a_zero`), les signalements et les totaux de recrues et de morts. La grille de 50 × 50 (dalles de 16 et 24) du §6
   ne vaut que pour la convolution des graines. Le maximum de |Q| imposé a son propre test (`tests/pas.rs`, deux mutations).
-- **7c mesure : non faite.**
+- **7c : premier morceau fait (état du niveau SER sur disque, sorties par dalle)** : `etat_dalles.rs`, `pas_annuel_par_dalles_disque`,
+  `boucle_par_dalles` ; plus de copie `suivant` ; `memoire::estimer_ser_annees_par_dalles`. Mesure sur une SER fictive de
+  700 × 700 (186 200 cellules forestières, 2 essences, 6 classes, 4 ans, 2 fils) : sorties identiques au seul tenant
+  (2,23 M lignes de `cohorts/` à 2026, 372 400 de `cells/` ; entiers identiques, réels à 1e-15 du maximum ; recrues, morts,
+  cellules mêlées identiques) ; pic de mémoire résidente de la phase des années 80,0 Mo d'un seul tenant contre 59 à 61 Mo par
+  dalles de 128 (−25 %) ; pic du processus entier 145 Mo contre 131 Mo (dominé par t0). **Reste** : t0 par dalles (lecture des
+  cohortes), `sim/catalogue.json`, `verifier_disque`, `memory_ceiling_gb`, test `ifn_direct`, niveau massif par dalles.
+- **7c mesure sur Marsannay à 20 m : non faite.** `data/marsannay_20m` n'a pas de `cohorts_init.parquet` (sa config est de niveau
+  massif, `ifn_direct`) : aucun module du dépôt ne produit encore les cohortes de Marsannay.
 - Écarts au plan d'origine, voir l'avenant de l'ADR 0006 : `valeurs_mises_a_zero` n'est pas invariant ; une passe de
   convolution de plus par année (maximum de |Q| de la grille) ; tolérances 1e-11 / 1e-9 / 1e-6 selon le niveau.
 (Texte d'origine : proposition du `dev`, aucun code dans la PR du plan.)

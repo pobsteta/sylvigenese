@@ -1552,6 +1552,8 @@ fn boucle(
         debut_ecriture.elapsed().as_secs_f64()
     );
 
+    // Mesure : le pic de mémoire résidente de la phase des années (VmHWM remis à zéro après t0, Linux).
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
     for rang in 1..=reglages.years {
         let annee = t0 + rang as i32;
         // L'état du niveau SER ne grandit pas : l'estimation est refaite et revérifiée à chaque pas.
@@ -1583,6 +1585,9 @@ fn boucle(
             reglages.years,
             debut_ecriture.elapsed().as_secs_f64()
         );
+    }
+    if let Some(pic) = pic_de_memoire_residente_octets() {
+        eprintln!("[simulate] niveau SER : pic de mémoire résidente des années : {pic} octets");
     }
     Ok((comptes, signalements, totaux, memoire_maximale))
 }
