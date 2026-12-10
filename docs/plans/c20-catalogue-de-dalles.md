@@ -8,7 +8,8 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
   **Mis à jour le 10/12/2026 (PR « 7b suite »)** : `ser::pas_annuel_par_dalles` (un moteur par fenêtre, pas complet dalle
   par dalle, maximum de |Q| de la grille imposé) est codé et prouvé égal à un seul tenant ; il rend les comptes, totaux et
   signalements des seuls cœurs (comparés au seul tenant) et **`simuler_et_ecrire` l'appelle au niveau SER** quand
-  `tiling_cells` est donné. Reste en mémoire : l'état de toute la grille, donc la clé ne réduit pas encore la mémoire.
+  `tiling_cells` est donné. Reste en mémoire : l'état de toute la grille, et **en plus une copie de cet état** (`suivant = etat.clone()`), que
+  `memoire::estimer_ser` n'estime pas : au niveau SER, la clé **augmente** la mémoire au lieu de la réduire.
   **Toujours non branché** : état complet des dalles sur disque (deux années), sorties par dalle, `sim/catalogue.json`,
   conservation des années de sortie, appel de `verifier_disque` au lancement, clé `simulate.tiling.memory_ceiling_gb`.
   **Pas fait non plus : le niveau massif** (cohortes, `ifn_direct` exclu) n'a ni pas annuel par dalles ni preuve d'invariance

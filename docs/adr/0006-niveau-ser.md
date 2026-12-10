@@ -247,7 +247,8 @@ ADR 0006 de nemetonplateforme (calcul par catalogue de dalles).
   conservées ; avant de lancer, au moins 60 Go libres, sinon arrêt avec un message clair. **Ce qui est codé** (étape 7b,
   `simulate/src/catalogue.rs`, testé par `simulate/tests/catalogue.rs`) : la convolution des graines par dalles, branchée sur
   les deux niveaux par la clé facultative `simulate.regeneration.tiling_cells` (qui, à ce stade, **ne réduit pas la
-  mémoire**) ; **le pas annuel complet dalle par dalle** (`ser::pas_annuel_par_dalles` : un moteur par fenêtre cœur + bande,
+  mémoire** et, au niveau SER, **l'augmente** d'une copie de l'état de toute la grille, `suivant = etat.clone()`, que
+  `memoire::estimer_ser` n'estime pas) ; **le pas annuel complet dalle par dalle** (`ser::pas_annuel_par_dalles` : un moteur par fenêtre cœur + bande,
   maximum de |Q| de la grille imposé, état de toute la grille en mémoire), prouvé égal au calcul d'un seul tenant au
   **niveau SER** (tiges f32 1e-6 relatif, h_dom 1e-9, semis 1e-9 du maximum ; comptes entiers, signalements et totaux
   de recrues et de morts des seuls cœurs ; la mutation de la bande à K−1 et celle du masque de cœur sont détectées), refusé

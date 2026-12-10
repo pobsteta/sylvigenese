@@ -1765,6 +1765,7 @@ pub fn pas_annuel_par_dalles(
 
 /// Comme [`pas_annuel_par_dalles`] mais SANS refuser une bande plus étroite que K. Ne sert qu'au test de mutation
 /// (`tests/ser.rs`), qui doit pouvoir provoquer la bande trop étroite pour prouver que l'invariance la voit.
+#[doc(hidden)]
 pub fn pas_annuel_par_dalles_sans_garde(
     moteur: &Moteur,
     donnees: &EntreesSer,
