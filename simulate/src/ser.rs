@@ -1559,7 +1559,12 @@ fn boucle(
             injecter_nan(&mut etat.tiges);
         }
         let debut_pas = Instant::now();
-        let resultat = pas_annuel(moteur, &mut etat, annee)?;
+        // `simulate.regeneration.tiling_cells` : le pas complet est calculé dalle par dalle (bande de K cellules) ; l'état de
+        // toute la grille reste en mémoire (voir l'en-tête de `catalogue.rs`).
+        let resultat = match moteur.entrees.tuiles_cote {
+            Some(cote) => pas_annuel_par_dalles(moteur, donnees, &mut etat, annee, cote, moteur.regeneration.plan.demi_largeur)?,
+            None => pas_annuel(moteur, &mut etat, annee)?,
+        };
         comptes.ajouter(&resultat.comptes);
         signalements.extend(resultat.signalements);
         totaux.recrues += resultat.totaux.recrues;

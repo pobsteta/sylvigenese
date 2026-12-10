@@ -8,12 +8,12 @@
 //!   quand `simulate.regeneration.tiling_cells` est donné. **À ce stade cette clé ne réduit pas la mémoire** : l'état
 //!   complet (tiges, semis, h_dom) et les champs de graines d'une essence restent en mémoire pour toute la grille ; seule
 //!   la taille du tableau de FFT est bornée à la fenêtre d'une dalle.
-//! - **Codé et testé, non branché** : `ser::pas_annuel_par_dalles` calcule un pas annuel complet (adultes, h_dom, semis)
+//! - **Branché au niveau SER, état en mémoire** : `ser::pas_annuel_par_dalles` calcule un pas annuel complet (adultes, h_dom, semis)
 //!   dalle par dalle, un moteur par fenêtre (couches et index forestier rognés sur cœur + bande), le maximum de |Q| de la
-//!   grille étant imposé ; testé contre le calcul d'un seul tenant (`tests/ser.rs`, dalles de 3 et 5, niveau SER seul,
-//!   mutation de la bande à K−1 détectée ; `tests/pas.rs`, maximum imposé). Son état de toute la grille reste **en
-//!   mémoire** et il ne rend ni comptes, ni totaux, ni signalements : aucun appelant hors des tests, `simuler_et_ecrire`
-//!   ne l'appelle pas. Le niveau massif n'est pas fait.
+//!   grille étant imposé ; il rend les comptes, totaux et signalements des seuls cœurs ; testé contre le calcul d'un seul
+//!   tenant (`tests/ser.rs`, dalles de 3 et 5, niveau SER seul, mutations de la bande à K−1 et du masque de cœur
+//!   détectées ; `tests/pas.rs`, maximum imposé). **Appelé par `simuler_et_ecrire` au niveau SER** quand `tiling_cells`
+//!   est donné ; son état de toute la grille reste **en mémoire**. Le niveau massif n'est pas fait.
 //! - **Non branché** : l'ordonnanceur hors mémoire ([`avancer_une_annee`], [`ecrire_dalle`], [`lire_dalle`]) n'est exercé que
 //!   par `tests/catalogue.rs`, sur une dynamique à un réel par cellule ; il n'écrit pas l'état complet (tiges, h_dom, semis)
 //!   des dalles, et aucune sortie n'est écrite par dalle.

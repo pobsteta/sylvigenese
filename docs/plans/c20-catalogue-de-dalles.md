@@ -6,15 +6,16 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
   niveaux par `simulate.regeneration.tiling_cells`, qui **ne réduit pas encore la mémoire**), taille de dalle déduite d'un
   plafond, refus sous 60 Go (fonction), clé de reprise et `.done`, ordonnanceur de deux années sur disque (testé seul).
   **Mis à jour le 10/12/2026 (PR « 7b suite »)** : `ser::pas_annuel_par_dalles` (un moteur par fenêtre, pas complet dalle
-  par dalle, maximum de |Q| de la grille imposé) est codé et prouvé égal à un seul tenant ; il n'est pas encore appelé par
-  `simuler_et_ecrire` (il manque l'agrégation des comptes, totaux et signalements des cœurs).
+  par dalle, maximum de |Q| de la grille imposé) est codé et prouvé égal à un seul tenant ; il rend les comptes, totaux et
+  signalements des seuls cœurs (comparés au seul tenant) et **`simuler_et_ecrire` l'appelle au niveau SER** quand
+  `tiling_cells` est donné. Reste en mémoire : l'état de toute la grille, donc la clé ne réduit pas encore la mémoire.
   **Toujours non branché** : état complet des dalles sur disque (deux années), sorties par dalle, `sim/catalogue.json`,
   conservation des années de sortie, appel de `verifier_disque` au lancement, clé `simulate.tiling.memory_ceiling_gb`.
   **Pas fait non plus : le niveau massif** (cohortes, `ifn_direct` exclu) n'a ni pas annuel par dalles ni preuve d'invariance
   complète ; seule la convolution des graines y passe par dalles. À finir avant de lancer C20.
   **Écart au §6 (déclaré le 10/12/2026)** : la preuve de bout en bout du pas annuel complet (`tests/ser.rs`) tourne sur une
-  grille de **8 × 6** (dalles de 3 et 5, K = 3, 4 ans), **niveau SER seul**, et compare l'état (tiges, h_dom, semis), **pas les
-  comptes** ni les signalements (le pas par dalles ne les rend pas encore). La grille de 50 × 50 (dalles de 16 et 24) du §6
+  grille de **8 × 6** (dalles de 3 et 5, K = 3, 4 ans), **niveau SER seul**, et compare l'état (tiges, h_dom, semis), les comptes
+  entiers (sauf `valeurs_mises_a_zero`), les signalements et les totaux de recrues et de morts. La grille de 50 × 50 (dalles de 16 et 24) du §6
   ne vaut que pour la convolution des graines. Le maximum de |Q| imposé a son propre test (`tests/pas.rs`, deux mutations).
 - **7c mesure : non faite.**
 - Écarts au plan d'origine, voir l'avenant de l'ADR 0006 : `valeurs_mises_a_zero` n'est pas invariant ; une passe de
