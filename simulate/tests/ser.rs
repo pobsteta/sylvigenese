@@ -1517,6 +1517,63 @@ fn le_massif_par_dalles_ecrit_les_memes_sorties_que_d_un_seul_tenant() {
     }
 }
 
+/// Une relance sous une autre clé (autre côté de dalle) repart de t0 et retire les `cohorts/` et `cells/` de la tentative
+/// précédente : elle redonne un calcul continu de ce côté (6 fichiers de dalles de 3 ne se mêlent pas à 4 de dalles de 4).
+#[test]
+fn une_relance_sous_une_autre_cle_ne_melange_pas_les_sorties_de_la_tentative_precedente() {
+    let continu = dossier_neuf("ser-autre-cle-continu");
+    let coupe = dossier_neuf("ser-autre-cle-coupe");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let mut a = zone_ser(5, 1, &continu);
+    a.tuiles_cote = Some(4);
+    simulate::sorties::simuler_et_ecrire(&a, &lancement(1), &continu.join("sim")).unwrap();
+    let sim = coupe.join("sim");
+    let mut b = zone_ser(5, 1, &coupe);
+    b.tuiles_cote = Some(3);
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, None);
+    assert!(sim.join("cohorts").exists(), "la tentative précédente a laissé des sorties");
+    b.tuiles_cote = Some(4);
+    simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).unwrap();
+    let (annees_a, run_a, flags_a) = sorties_pour_comparaison(&continu.join("sim"), 5);
+    let (annees_b, run_b, flags_b) = sorties_pour_comparaison(&sim, 5);
+    assert_eq!(run_a, run_b, "run.json");
+    assert_eq!(flags_a, flags_b, "flags.parquet");
+    assert_eq!(annees_a, annees_b, "cohortes et cellules : aucun reste des dalles de 3");
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
+
+/// Avec `tiling_cells` (niveau SER), la garde de lancement compare à la mémoire disponible l'estimation PAR DALLES, non celle
+/// d'un seul tenant : entre les deux estimations, le calcul d'un seul tenant et le calcul par dalles ne sont pas refusés ensemble.
+#[test]
+fn la_garde_de_lancement_utilise_l_estimation_par_dalles_avec_tiling_cells() {
+    let dossier = dossier_neuf("ser-garde-dalles");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut entrees = zone_ser(1, 1, &dossier);
+    let moteur = ser::Moteur::preparer(&entrees, entrees.ser.as_ref().unwrap()).unwrap();
+    let seul = memoire::estimer_ser(&moteur.besoin()).unwrap();
+    let dalles = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), 3, 3).unwrap();
+    assert_ne!(seul, dalles, "l'épreuve ne distingue pas les deux estimations");
+    let milieu = (seul + dalles) / 2;
+    let mut l = lancement(1);
+    l.memoire_disponible = (milieu as f64 / 0.9) as u64;
+    let accepte = |e: &simulate::entrees::Entrees, nom: &str| {
+        let sim = dossier.join(nom);
+        let r = simulate::sorties::simuler_et_ecrire(e, &l, &sim);
+        let _ = std::fs::remove_dir_all(&sim);
+        r.is_ok()
+    };
+    entrees.tuiles_cote = None;
+    assert_eq!(accepte(&entrees, "seul"), seul <= milieu, "sans la clé : estimation d'un seul tenant");
+    entrees.tuiles_cote = Some(3);
+    assert_eq!(accepte(&entrees, "dalles"), dalles <= milieu, "avec la clé : estimation par dalles");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition
 /// restée sans fichier reçoit un fichier vide, comme le chemin d'un seul tenant.
 #[test]

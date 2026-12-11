@@ -1451,7 +1451,14 @@ pub fn simuler_et_ecrire(entrees: &Entrees, lancement: &Lancement, dossier: &Pat
     let moteur = Moteur::preparer(entrees, donnees)?;
 
     // Avant toute lecture des cohortes et toute écriture : la mémoire (T7).
-    let memoire_estimee = memoire::estimer_ser(&moteur.besoin())?;
+    // Avec `tiling_cells`, l'état de la grille entière n'est pas en mémoire : la garde compare l'estimation PRUDENTE des années par
+    // dalles (qui couvre t0, lu par dalles) à la mémoire disponible, non celle d'un seul tenant (C20 serait refusé à tort).
+    let memoire_estimee = match entrees.tuiles_cote {
+        Some(cote) if lancement.inject_nan != Some(reglages.t0) => {
+            memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, moteur.regeneration.plan.demi_largeur as u64)?
+        }
+        _ => memoire::estimer_ser(&moteur.besoin())?,
+    };
     memoire::verifier(memoire_estimee, lancement.memoire_disponible)?;
 
     // Un dossier existant n'est accepté que pour reprendre un calcul par dalles interrompu : il garde son `etat_dalles`.
@@ -2235,7 +2242,12 @@ fn boucle_par_dalles_et_reprise(
         }
         drop(etat);
     } else {
+        // On repart de t0 (rien à reprendre : autre clé ou état incomplet) : l'état ET les sorties de la tentative précédente sont
+        // retirés, sinon des fichiers d'un autre découpage se mêleraient aux nouveaux (`cohorts/`, `cells/`).
         let _ = std::fs::remove_dir_all(racine);
+        for sous in ["cohorts", "cells"] {
+            let _ = std::fs::remove_dir_all(dossier.join(sous));
+        }
         let initial = match etat {
             Some(e) => {
                 ecrire_etat_initial_par_dalles(moteur, donnees, racine, Some(dossier), &e, cote)?;
