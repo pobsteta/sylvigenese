@@ -286,17 +286,30 @@ pub fn verifier_disque_pour(libre_octets: u64, besoin_octets: u64, dossier: &Pat
     Ok(())
 }
 
+/// La colonne « disponible » (Ko) d'une ligne de `df -Pk` : le nombre qui précède la colonne de capacité (`NN%`), lu ainsi car le
+/// nom du système de fichiers et le point de montage peuvent contenir des espaces (la position depuis le début ou la fin varie).
+#[doc(hidden)]
+pub fn place_libre_ko(ligne: &str) -> Option<u64> {
+    let champs: Vec<&str> = ligne.split_whitespace().collect();
+    let capacite = champs.iter().position(|c| c.len() > 1 && c.ends_with('%') && c[..c.len() - 1].chars().all(|x| x.is_ascii_digit()))?;
+    if capacite == 0 {
+        return None;
+    }
+    champs[capacite - 1].parse().ok()
+}
+
 /// La place libre, en octets, du disque qui porte `dossier` (existant) : `df -Pk` (POSIX), sans `unsafe` ni dépendance
 /// nouvelle. Code 2 si `df` ne répond pas ou si sa sortie n'est pas lisible : on ne devine pas la place libre.
 pub fn disque_libre_octets(dossier: &Path) -> Result<u64, Erreur> {
     let sortie = std::process::Command::new("df")
         .arg("-Pk")
+        .arg("--")
         .arg(dossier)
         .output()
         .map_err(|e| Erreur::entree_refusee(format!("catalogue : `df` impossible à lancer ({e}) : la place libre du disque est inconnue")))?;
     let texte = String::from_utf8_lossy(&sortie.stdout);
     let ligne = texte.lines().nth(1).unwrap_or("");
-    let ko: Option<u64> = ligne.split_whitespace().nth(3).and_then(|v| v.parse().ok());
+    let ko = place_libre_ko(ligne);
     match (sortie.status.success(), ko) {
         (true, Some(ko)) => Ok(ko.saturating_mul(1024)),
         _ => Err(Erreur::entree_refusee(format!(

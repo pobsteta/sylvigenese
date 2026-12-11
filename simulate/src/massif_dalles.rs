@@ -208,14 +208,9 @@ pub fn pas_annuel_cohortes_par_dalles_sans_garde(
         let (resultat, semis_fin) =
             pas::pas_annuel_cohortes(&f.etat, &f.cellules, &f.h_dom, modeles, graine, annee, &f.regeneration, &f.semis)?;
         comptes.ajouter(&resultat.comptes);
-        for mut s in resultat.signalements {
-            if let Ok(locale) = s.entite.parse::<usize>() {
-                if let Some(globale) = f.globales.get(locale) {
-                    s.entite = globale.to_string();
-                }
-            }
-            signalements.push(s);
-        }
+        let mut de_la_fenetre = resultat.signalements;
+        crate::ser::globaliser_les_signalements(&mut de_la_fenetre, &f.globales);
+        signalements.extend(de_la_fenetre);
         for (locale, globale) in f.globales.iter().enumerate() {
             if !f.est_coeur[locale] {
                 continue;

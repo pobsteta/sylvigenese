@@ -1574,6 +1574,30 @@ fn la_garde_de_lancement_utilise_l_estimation_par_dalles_avec_tiling_cells() {
     let _ = std::fs::remove_dir_all(&dossier);
 }
 
+/// Les signalements d'une fenêtre sont remis en `cell_id` global selon leur SORTE : un `tree_id` écrit en chiffres (sorte d'arbre)
+/// n'est pas touché.
+#[test]
+fn la_remise_en_cell_id_global_depend_de_la_sorte_du_signalement() {
+    use simulate::controles::{Signalement, SORTE_CLASSE_KORF, SORTE_DH_ARBRE_MIS_A_ZERO};
+    let faire = |sorte: &str| Signalement { annee: T0, entite: "2".to_string(), sorte: sorte.to_string(), message: String::new(), valeur: None };
+    let mut s = vec![faire(SORTE_CLASSE_KORF), faire(SORTE_DH_ARBRE_MIS_A_ZERO)];
+    ser::globaliser_les_signalements(&mut s, &[10, 11, 42]);
+    assert_eq!(s[0].entite, "42", "cellule : remise en cell_id global");
+    assert_eq!(s[1].entite, "2", "arbre dont le tree_id est numérique : inchangé");
+}
+
+/// La lecture de la place libre de `df -Pk` ne dépend pas de la position : un nom de système de fichiers ou un point de montage
+/// avec des espaces ne la décale pas.
+#[test]
+fn la_place_libre_de_df_est_lue_par_la_colonne_de_capacite() {
+    use simulate::catalogue::place_libre_ko;
+    assert_eq!(place_libre_ko("/dev/sda1 1000 400 600 40% /"), Some(600));
+    assert_eq!(place_libre_ko("mon disque 1000 400 600 40% /mnt/mon disque"), Some(600));
+    assert_eq!(place_libre_ko("tmpfs 1000 400 600 40% /run/50% plein"), Some(600));
+    assert_eq!(place_libre_ko("pas de colonne de capacité"), None);
+    assert_eq!(place_libre_ko("40% seule"), None);
+}
+
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition
 /// restée sans fichier reçoit un fichier vide, comme le chemin d'un seul tenant.
 #[test]

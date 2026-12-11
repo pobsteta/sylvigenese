@@ -1924,8 +1924,13 @@ fn terminer_dalle(
 
 /// Les signalements d'une fenêtre portent le `cell_id` **de la fenêtre** ; on les remet dans la numérotation de la grille entière
 /// (`cellules_globales[local]`), comme d'un seul tenant.
-fn globaliser_les_signalements(signalements: &mut [Signalement], cellules_globales: &[usize]) {
+#[doc(hidden)]
+pub fn globaliser_les_signalements(signalements: &mut [Signalement], cellules_globales: &[usize]) {
     for signalement in signalements.iter_mut() {
+        // Seules les sortes de cellule : un `tree_id` écrit en chiffres n'est pas un numéro de cellule.
+        if !controles::sorte_de_cellule(&signalement.sorte) {
+            continue;
+        }
         if let Ok(local) = signalement.entite.parse::<usize>() {
             if let Some(globale) = cellules_globales.get(local) {
                 signalement.entite = globale.to_string();

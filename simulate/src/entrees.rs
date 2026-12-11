@@ -1147,7 +1147,7 @@ pub struct Entrees {
     /// Côté des dalles de la convolution des graines (`simulate.regeneration.tiling_cells`) ; `None` : un seul tenant.
     pub tuiles_cote: Option<usize>,
     /// Empreinte SHA-256 des fichiers d'entrée de la zone ([`empreinte_des_fichiers`]) : un des éléments de la clé de reprise
-    /// et du catalogue partagé par SER. Vide si les entrées ne viennent pas de fichiers (essais).
+    /// et du catalogue partagé par SER. Vide si les entrées ne viennent pas de fichiers (essais) ou si `tiling_cells` n'est pas posé.
     pub empreinte_des_fichiers: String,
     /// Plafond de mémoire du calcul par dalles (`simulate.tiling.memory_ceiling_gb`), en octets ; `None` : pas de plafond.
     pub plafond_memoire_octets: Option<u64>,
@@ -1356,7 +1356,8 @@ impl Entrees {
             regeneration,
             ser,
             tuiles_cote,
-            empreinte_des_fichiers: empreinte_des_fichiers(dossier_zone)?,
+            // Calculée seulement quand `tiling_cells` sert (clé de reprise) : elle relit tous les fichiers d'entrée.
+            empreinte_des_fichiers: if tuiles_cote.is_some() { empreinte_des_fichiers(dossier_zone)? } else { String::new() },
             plafond_memoire_octets,
         })
     }
