@@ -77,7 +77,14 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   semenciers ou des cohortes calculés au niveau SER). **Je n'ai donc pas codé la lecture du catalogue partagé** (consigne : le dire
   avant de coder) ; question posée à Pascal.
 - **Reste** : niveau massif par dalles (non commencé, budget) ; catalogue partagé par SER (attend la réponse sur le lien) ;
-  `sim/catalogue.json` ; mesure de C20 ; relever la mémoire de t0 par dalles sur Marsannay (non mesuré après l'étape 8).
+  `sim/catalogue.json` ; mesure de C20.
+- **Mesure après l'étape 8, Marsannay 20 m (cohortes PROVISOIRES, dalles de 64, 3 ans, 2 fils, 11/12/2026)** : sorties identiques au
+  seul tenant (260 670 puis 312 804 lignes de `cohorts/`, 52 134 puis 53 288 de `cells/`, recrues 39 186, morts 20 070, cellules mêlées
+  104 268, cellules au plafond 1 844 : identiques ; réels à 4,8e-13 du maximum). Pic des années 21,4 Mo (dalles) contre 32,2 Mo (seul
+  tenant). **Pic du processus 131 Mo (dalles) contre 142 Mo : inchangé par rapport à avant l'étape 8** : à cette taille, il est
+  dominé par le chargement des entrées (`Entrees::charger`), non par l'état de t0 ; le gain de la lecture de t0 par dalles ne se voit
+  qu'à une grille où l'état de toute la grille pèse plus que ce socle (non mesuré). Estimation par dalles recalée : 33,2 Mo contre
+  21,4 Mo mesurés, **+56 % (prudente)**, contre −18 % avant.
 
 ## 1. Le problème (L)
 
