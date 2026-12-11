@@ -211,3 +211,35 @@ de la taille de dalle). Un index `sim/catalogue.json` assemble les dalles ; `con
 2. **L'état des arbres du niveau massif sur disque**, avec sa reprise, l'estimation de mémoire du massif par dalles et l'indexation des arbres par dalle (chaque fenêtre balaie tous les arbres). C20 tournera d'abord au niveau SER seul.
 
 **Pour lancer C20 au niveau SER** : (a) `config.yml` avec `simulate.level: ser`, `simulate.recruitment: cohorts`, `simulate.regeneration.tiling_cells` (multiple de 512 conseillé, `cote_de_dalle` le calcule d'après le plafond de mémoire) et, de préférence, `simulate.tiling.memory_ceiling_gb` ; (b) les entrées de t0 sous `data/<zone>/` (dont `cohorts_init.parquet`) ; **les paramètres de régénération et les cohortes initiales sont provisoires** : le résultat n'est pas validé écologiquement ; (c) au moins 60 Go de disque libre dans le dossier de sortie (garde `DISQUE_LIBRE_MINIMAL_OCTETS`, et état de deux années) ; (d) **la mesure de C20 reste à faire** (durée, pic de mémoire des années : `SIMULATE_MESURE_PIC_ANNEES`, `bench/m5/mesure_dalles.sh`) ; sur erreur ou coupure, relancer le même calcul le reprend après la dernière année complète (`sim/etat_dalles` conservé) ; (e) clippy et rustfmt n'ont jamais été lancés sur ce code (non installés dans la toolchain).
+
+## Fin de la mission 223 (état du niveau massif sur disque, 11/12/2026)
+
+**Fait** (`simulate/src/massif_disque.rs`) : le niveau massif (`recruitment: cohorts` avec `tiling_cells`) range l'état des arbres,
+la H_dom et les semis **sur disque, dalle par dalle** (`sim/etat_dalles/<année>/<ligne>_<colonne>/arbres.bin`, deux années au plus),
+comme `etat_dalles` au niveau SER.
+
+1. **Format** : arbres de longueur variable par cellule (décalages par cellule), semis par candidate, marqueur `.done` posé en
+   dernier ; relu à l'identique (test), fichier tronqué ou d'une autre clé refusé.
+2. **Arbres qui changent de cellule ou de dalle** : aucun processus du modèle ne déplace un arbre ; une recrue naît dans le cœur de
+   la fenêtre qui la calcule, donc dans la dalle de sa cellule ; les arbres de la bande appartiennent aux voisines. L'écriture
+   refuse (code 1) un arbre hors du cœur de sa dalle, ou des arbres mal rangés (test).
+3. **Reprise** : après la dernière année complète (marqueur de chaque dalle = clé unique + année ; `resultat-<année>.json` porte
+   comptes et signalements). Clé unique = config, version du moteur, t0, empreinte des fichiers d'entrée, côté. Une autre clé repart de
+   t0 et retire l'état et les sorties de la tentative (`trees/`, `cells/`) : rien ne se mêle (tests, dont « pas recalculé » par les dates
+   des fichiers).
+4. **Indexation par dalle** : une fenêtre ne lit que les fichiers des dalles qu'elle recouvre, et dans chacun que les cellules de la
+   fenêtre (décalages) : plus de balayage de tous les arbres (test : une dalle trop loin peut manquer, une voisine non).
+5. **Estimation de mémoire** : `memoire::estimer_massif_annees_par_dalles` (état initial des entrées, couches de toute la grille,
+   UNE fenêtre, FFT d'une fenêtre, ×2 de marge) ; branchée sur `memory_ceiling_gb` (refus avant toute écriture, code 4) et sur la garde
+   du disque (état de deux années). **Prudente mais pas recalée sur C20** (voir la mesure ci-dessous).
+6. **Preuve** : sorties (arbres, cellules, `run.json`, `flags`) identiques au seul tenant, avec un seuil de |Q| qui compte et avec
+   une reprise ; mutations détectées (voir le journal) ; mémoire des années mesurée (`bench/m5/mesure_massif_dalles.sh`).
+
+**Limites connues** (reportées) :
+- **t0 reste d'un seul tenant** : les arbres d'entrée sont lus en entier et t0 est calculé sur toute la grille avant d'être rangé par
+  dalles ; la garde `memoire_disponible` compte donc encore l'estimation d'un seul tenant. Lire et calculer t0 par dalles (comme au niveau
+  SER) est la suite, et la condition pour qu'une grille plus grande que la mémoire passe.
+- Les couches de la grille entière (h0, potentialité, gradients…) restent en mémoire (33 à 125 octets par cellule).
+- La mesure n'est pas faite sur C20 : à faire. Le maximum de |Q| imposé aux dalles n'est pas détecté par une mutation « maximum local »
+  sur la zone d'essai (grille trop petite : le maximum local égale le global) ; l'invariance reste prouvée par le test à seuil 0,2.
+- Les sorties du massif par dalles sont rangées dalle par dalle (`part-<dalle>-00000.parquet`), non plus en un fichier par année.

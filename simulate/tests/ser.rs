@@ -1709,3 +1709,414 @@ fn les_fichiers_ecrits_par_dalle_portent_le_numero_de_dalle_et_le_numero_de_fich
     assert!(ecrits.len() > 2 * 40);
     let _ = std::fs::remove_dir_all(&dossier);
 }
+
+// ------------------------------------------------------------------------------------------
+// Mission 223 : l'état des arbres du niveau massif sur disque, dalle par dalle.
+
+fn zone_massif(annees: u32, cote: Option<usize>) -> simulate::entrees::Entrees {
+    zone_massif_a_seuil(annees, cote, 1e-9)
+}
+
+fn zone_massif_a_seuil(annees: u32, cote: Option<usize>, seuil_zero: f64) -> simulate::entrees::Entrees {
+    let mut entrees = zone_d_essai(annees);
+    entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration { demi_largeur_noyau: 3, seuil_zero });
+    entrees.regeneration = lignes_regeneration();
+    entrees.tuiles_cote = cote;
+    entrees
+}
+
+/// Tout ce qu'un calcul du massif écrit, de façon comparable : `run.json` (sans champs de calcul), `flags`, arbres et cellules par année.
+fn sorties_du_massif(sim: &Path, annees: i32) -> (serde_json::Value, Vec<String>, Vec<(Vec<(String, Vec<f64>)>, Vec<(String, Vec<f64>)>)>) {
+    let mut run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
+    retirer_les_champs_de_calcul(&mut run);
+    let flags = lire_parquet(&sim.join("flags.parquet"));
+    let mut lignes: Vec<String> = (0..entiers(&flags, "year").len())
+        .map(|r| format!("{}|{}|{}|{:?}", entiers(&flags, "year")[r], chaines(&flags, "entity")[r], chaines(&flags, "kind")[r], nombres(&flags, "value")[r]))
+        .collect();
+    lignes.sort();
+    let par_annee = (T0..=T0 + annees)
+        .map(|a| (lignes_generiques(&sim.join("trees").join(format!("year={a}"))), lignes_generiques(&sim.join("cells").join(format!("year={a}")))))
+        .collect();
+    (run, lignes, par_annee)
+}
+
+fn meme_sortie(a: &(serde_json::Value, Vec<String>, Vec<(Vec<(String, Vec<f64>)>, Vec<(String, Vec<f64>)>)>), b: &(serde_json::Value, Vec<String>, Vec<(Vec<(String, Vec<f64>)>, Vec<(String, Vec<f64>)>)>)) {
+    assert_eq!(a.0, b.0, "run.json");
+    assert_eq!(a.1, b.1, "flags.parquet");
+    for (annee, (x, y)) in a.2.iter().zip(b.2.iter()).enumerate() {
+        for (nom, p, q) in [("trees", &x.0, &y.0), ("cells", &x.1, &y.1)] {
+            assert_eq!(p.len(), q.len(), "année {annee} : nombre de lignes de {nom}");
+            for (l, m) in p.iter().zip(q.iter()) {
+                assert_eq!(l.0, m.0, "année {annee} : {nom}");
+                for (u, v) in l.1.iter().zip(m.1.iter()) {
+                    assert!((u.is_nan() && v.is_nan()) || (u - v).abs() <= 1e-9 * u.abs().max(1.0), "année {annee} : {nom} : {u} contre {v}");
+                }
+            }
+        }
+    }
+}
+
+fn dalle_d_essai(ligne: usize, colonne: usize, hauteur: usize, largeur: usize) -> simulate::catalogue::Dalle {
+    simulate::catalogue::Decoupage::nouveau(10, 10, 4, 1).unwrap().dalles().into_iter().find(|d| d.ligne == ligne && d.colonne == colonne && d.hauteur == hauteur && d.largeur == largeur).unwrap()
+}
+
+fn etat_massif_d_essai(dalle: &simulate::catalogue::Dalle) -> simulate::massif_disque::EtatDalleMassif {
+    use simulate::etat::EtatArbres;
+    let cellules = simulate::massif_disque::cellules_du_coeur(dalle, 10);
+    let mut arbres = EtatArbres::vide();
+    // Longueur variable : 0, 2, 1, 0, 3, … arbres par cellule.
+    let mut numero = 0_u64;
+    for (i, c) in cellules.iter().enumerate() {
+        for _ in 0..[0, 2, 1, 0, 3][i % 5] {
+            arbres.numero.push(numero);
+            arbres.tree_id.push(format!("arbre-é-{numero}"));
+            arbres.espece.push(if numero % 2 == 0 { "03" } else { "05" }.to_string());
+            arbres.espece_packee.push(1000 + numero);
+            arbres.cellule.push(*c);
+            arbres.x.push(1.5 + numero as f64);
+            arbres.y.push(-2.25 * numero as f64);
+            arbres.d130.push(10.0 + numero as f64 / 3.0);
+            arbres.h.push(8.0 + numero as f64 / 7.0);
+            arbres.vivant.push(numero % 4 != 3);
+            numero += 1;
+        }
+    }
+    let n = cellules.len();
+    simulate::massif_disque::EtatDalleMassif {
+        h_dom: (0..n).map(|i| 5.0 + i as f64 / 11.0).collect(),
+        densites: vec![(0..n * 4).map(|i| i as f64 * 0.125).collect(), (0..n * 2).map(|i| 1.0 + i as f64).collect()],
+        cellules,
+        arbres,
+    }
+}
+
+/// Format : un état de longueur variable par cellule s'écrit et se relit à l'identique, avec ses décalages ; le marqueur d'une autre
+/// clé, un fichier tronqué, un arbre hors du cœur et des arbres mal rangés sont refusés.
+#[test]
+fn l_etat_des_arbres_d_une_dalle_s_ecrit_et_se_relit_a_l_identique() {
+    let racine = dossier_neuf("massif-format");
+    let dalle = dalle_d_essai(0, 0, 4, 4);
+    let etat = etat_massif_d_essai(&dalle);
+    simulate::massif_disque::ecrire(&racine, 2030, &dalle, &etat, "cle-a-2030").unwrap();
+    let (lu, decalages) = simulate::massif_disque::lire(&racine, 2030, &dalle, "cle-a-2030").unwrap();
+    assert_eq!(lu, etat);
+    assert_eq!(decalages.len(), etat.cellules.len() + 1);
+    assert_eq!(&decalages[..6], &[0, 0, 2, 3, 3, 6], "décalages de longueur variable par cellule");
+    // Autre clé : refus (code 2), sans lire le fichier.
+    let erreur = simulate::massif_disque::lire(&racine, 2030, &dalle, "cle-b-2030").unwrap_err();
+    assert!(erreur.message.contains("pas terminée"), "{}", erreur.message);
+    // Fichier tronqué sous un marqueur valide : refus.
+    let chemin = simulate::catalogue::dossier_de_dalle(&racine, 2030, &dalle).join("arbres.bin");
+    let octets = std::fs::read(&chemin).unwrap();
+    std::fs::write(&chemin, &octets[..octets.len() - 5]).unwrap();
+    assert!(simulate::massif_disque::lire(&racine, 2030, &dalle, "cle-a-2030").is_err());
+    // Un arbre hors du cœur de la dalle : l'écriture refuse, elle ne corrige pas.
+    let mut hors = etat.clone();
+    let dernier = hors.arbres.len() - 1;
+    hors.arbres.cellule[dernier] = 99;
+    let erreur = simulate::massif_disque::ecrire(&racine, 2031, &dalle, &hors, "cle-a-2031").unwrap_err();
+    assert!(erreur.message.contains("hors du cœur"), "{}", erreur.message);
+    assert!(!simulate::catalogue::est_fait(&simulate::catalogue::dossier_de_dalle(&racine, 2031, &dalle), "cle-a-2031"));
+    // Arbres mal rangés.
+    let mut desordre = etat.clone();
+    desordre.arbres.numero.swap(0, 1);
+    assert!(simulate::massif_disque::ecrire(&racine, 2032, &dalle, &desordre, "cle-a-2032").is_err());
+    let _ = std::fs::remove_dir_all(&racine);
+}
+
+/// L'indexation par dalle : la fenêtre d'une dalle n'est reconstruite qu'avec les fichiers des dalles qu'elle recouvre. Sans le
+/// fichier d'une dalle voisine, elle échoue ; sans celui d'une dalle trop loin, elle réussit (aucun balayage de tout l'état).
+#[test]
+fn la_fenetre_ne_lit_que_les_dalles_qu_elle_recouvre() {
+    let racine = dossier_neuf("massif-fenetre");
+    let decoupage = simulate::catalogue::Decoupage::nouveau(12, 12, 4, 1).unwrap();
+    let dalles = decoupage.dalles();
+    let mut tous = 0;
+    for d in &dalles {
+        let mut e = etat_massif_d_essai(&dalle_d_essai_de(d));
+        e.cellules = simulate::massif_disque::cellules_du_coeur(d, 12);
+        e.arbres = simulate::etat::EtatArbres::vide();
+        e.h_dom = e.cellules.iter().map(|c| *c as f64).collect();
+        e.densites = vec![vec![0.5; e.cellules.len() * 4], vec![0.25; e.cellules.len() * 2]];
+        simulate::massif_disque::ecrire(&racine, 2030, d, &e, "k").unwrap();
+        tous += 1;
+    }
+    assert_eq!(tous, 9);
+    let centre = &dalles[4];
+    let f = decoupage.fenetre(centre);
+    let (arbres, h_dom, densites) = simulate::massif_disque::fenetre(&racine, 2030, &dalles, &f, 12, &[4, 2], "k").unwrap();
+    assert!(arbres.is_empty());
+    assert_eq!(h_dom.len(), f.hauteur * f.largeur);
+    assert_eq!(h_dom[0], ((f.ligne * 12 + f.colonne) as f64), "H_dom de la cellule d'angle venue de la dalle voisine");
+    assert_eq!(densites[0].len(), h_dom.len() * 4);
+    // Dalle du coin nord-ouest : sa fenêtre recouvre 4 dalles ; le fichier de la dalle du coin sud-est n'est pas lu.
+    let coin = &dalles[0];
+    let loin = &dalles[8];
+    std::fs::remove_file(simulate::catalogue::dossier_de_dalle(&racine, 2030, loin).join("arbres.bin")).unwrap();
+    simulate::massif_disque::fenetre(&racine, 2030, &dalles, &decoupage.fenetre(coin), 12, &[4, 2], "k").unwrap();
+    // …mais celui d'une dalle voisine manque : refus.
+    std::fs::remove_file(simulate::catalogue::dossier_de_dalle(&racine, 2030, &dalles[1]).join("arbres.bin")).unwrap();
+    assert!(simulate::massif_disque::fenetre(&racine, 2030, &dalles, &decoupage.fenetre(coin), 12, &[4, 2], "k").is_err());
+    let _ = std::fs::remove_dir_all(&racine);
+}
+
+fn dalle_d_essai_de(d: &simulate::catalogue::Dalle) -> simulate::catalogue::Dalle {
+    d.clone()
+}
+
+/// Reprise : le calcul coupé avant l'année t0 + 3 garde `etat_dalles` ; le relancer le reprend après la dernière année complète et
+/// redonne les mêmes sorties qu'un calcul continu, et qu'un calcul d'un seul tenant. Fin normale : `etat_dalles` est effacé.
+#[test]
+fn le_massif_coupe_puis_relance_redonne_le_calcul_continu_et_celui_d_un_seul_tenant() {
+    let seul = dossier_neuf("massif-reprise-seul");
+    let continu = dossier_neuf("massif-reprise-continu");
+    let coupe = dossier_neuf("massif-reprise-coupe");
+    for d in [&seul, &continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    simulate::sorties::simuler_et_ecrire(&zone_massif(4, None), &lancement(1), &seul.join("sim")).unwrap();
+    simulate::sorties::simuler_et_ecrire(&zone_massif(4, Some(3)), &lancement(1), &continu.join("sim")).unwrap();
+    assert!(!continu.join("sim").join("etat_dalles").exists(), "état effacé à la fin normale");
+    let sim = coupe.join("sim");
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&zone_massif(4, Some(3)), &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, None);
+    assert!(sim.join("etat_dalles").join((T0 + 2).to_string()).exists(), "l'état de la dernière année complète est conservé");
+    assert!(!sim.join("etat_dalles").join((T0 + 1).to_string()).exists(), "deux années au plus sur disque");
+    let fichier_t1 = |sim: &Path| {
+        let dossier = sim.join("trees").join(format!("year={}", T0 + 1));
+        let mut v: Vec<_> = std::fs::read_dir(dossier).unwrap().map(|e| e.unwrap().path()).collect();
+        v.sort();
+        v.iter().map(|p| std::fs::metadata(p).unwrap().modified().unwrap()).collect::<Vec<_>>()
+    };
+    let avant = fichier_t1(&sim);
+    simulate::sorties::simuler_et_ecrire(&zone_massif(4, Some(3)), &lancement(1), &sim).unwrap();
+    assert_eq!(fichier_t1(&sim), avant, "les années déjà complètes ne sont pas recalculées : c'est une reprise, pas un nouveau départ");
+    assert!(!sim.join("etat_dalles").exists());
+    let s = sorties_du_massif(&seul.join("sim"), 4);
+    let c = sorties_du_massif(&continu.join("sim"), 4);
+    let r = sorties_du_massif(&sim, 4);
+    assert!(!s.2[4].0.is_empty(), "épreuve sans arbre");
+    meme_sortie(&s, &c);
+    meme_sortie(&c, &r);
+    for d in [&seul, &continu, &coupe] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// Une relance sous une autre clé (autre côté de dalle) repart de t0 sans rien reprendre ni mêler des fichiers de la tentative
+/// précédente : elle redonne un calcul continu de ce côté.
+#[test]
+fn le_massif_relance_sous_une_autre_cle_ne_melange_rien() {
+    let continu = dossier_neuf("massif-cle-continu");
+    let coupe = dossier_neuf("massif-cle-coupe");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    simulate::sorties::simuler_et_ecrire(&zone_massif(4, Some(4)), &lancement(1), &continu.join("sim")).unwrap();
+    let sim = coupe.join("sim");
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&zone_massif(4, Some(3)), &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, None);
+    assert!(sim.join("trees").exists(), "la tentative précédente a laissé des sorties");
+    simulate::sorties::simuler_et_ecrire(&zone_massif(4, Some(4)), &lancement(1), &sim).unwrap();
+    meme_sortie(&sorties_du_massif(&continu.join("sim"), 4), &sorties_du_massif(&sim, 4));
+    // Les fichiers de dalles de la relance sont ceux de 4 (aucun reste des dalles de 3).
+    let mut noms: Vec<String> = std::fs::read_dir(sim.join("trees").join(format!("year={}", T0 + 3)))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    let mut attendus: Vec<String> = std::fs::read_dir(continu.join("sim").join("trees").join(format!("year={}", T0 + 3)))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+        .collect();
+    noms.sort();
+    attendus.sort();
+    assert_eq!(noms, attendus);
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
+
+/// L'état de t0 coupé avant la première année : relancer repart sans état partiel, et un état de la dernière année dont une dalle
+/// n'a pas son marqueur (écriture interrompue) n'est jamais repris : le calcul repart de t0 et reste juste.
+#[test]
+fn le_massif_ne_reprend_pas_une_annee_dont_une_dalle_est_incomplete() {
+    let continu = dossier_neuf("massif-incomplet-continu");
+    let coupe = dossier_neuf("massif-incomplet");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    simulate::sorties::simuler_et_ecrire(&zone_massif(3, Some(3)), &lancement(1), &continu.join("sim")).unwrap();
+    let sim = coupe.join("sim");
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&zone_massif(3, Some(3)), &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, None);
+    // Le marqueur d'une dalle de la dernière année complète saute : l'année n'est plus complète.
+    let annee_dossier = sim.join("etat_dalles").join((T0 + 2).to_string());
+    let une_dalle = std::fs::read_dir(&annee_dossier).unwrap().find_map(|e| {
+        let p = e.unwrap().path();
+        p.is_dir().then_some(p)
+    }).unwrap();
+    std::fs::remove_file(une_dalle.join(".done")).unwrap();
+    simulate::sorties::simuler_et_ecrire(&zone_massif(3, Some(3)), &lancement(1), &sim).unwrap();
+    meme_sortie(&sorties_du_massif(&continu.join("sim"), 3), &sorties_du_massif(&sim, 3));
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
+
+/// L'estimation de mémoire du massif par dalles : elle baisse avec le côté de dalle, reste sous l'estimation d'un seul tenant
+/// quand les dalles sont petites devant la grille, garde les couches de toute la grille, et le plafond refuse avant toute écriture.
+#[test]
+fn l_estimation_de_memoire_du_massif_par_dalles_baisse_avec_la_dalle_et_le_plafond_refuse() {
+    let besoin = memoire::BesoinMassifDalles {
+        arbres: 50_000_000,
+        texte_par_arbre: 24,
+        cellules_grille: 40_000 * 40_000,
+        classes_de_semis: 30,
+        bandes: 1,
+        octets_fft_fenetre: 1_000_000,
+    };
+    let petite = memoire::estimer_massif_annees_par_dalles(&besoin, 512, 3).unwrap();
+    let grande = memoire::estimer_massif_annees_par_dalles(&besoin, 4096, 3).unwrap();
+    assert!(petite < grande, "{petite} < {grande}");
+    let couches = (1600_u64 * 1_000_000) * 125;
+    assert!(petite > couches, "les couches de toute la grille sont comptées ({petite} > {couches})");
+    // Une grille de la taille de la dalle : plus de gain, l'estimation reste finie et croissante avec les arbres.
+    let plus = memoire::estimer_massif_annees_par_dalles(&memoire::BesoinMassifDalles { arbres: 100_000_000, ..besoin }, 512, 3).unwrap();
+    assert!(plus > petite);
+    // Plafond : refus avant toute écriture d'état, code mémoire.
+    let dossier = dossier_neuf("massif-plafond");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut entrees = zone_massif(2, Some(3));
+    entrees.plafond_memoire_octets = Some(1_000);
+    let sim = dossier.join("sim");
+    let erreur = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap_err();
+    assert!(erreur.message.contains("memory_ceiling_gb"), "{}", erreur.message);
+    assert!(!sim.join("etat_dalles").exists(), "aucun état écrit quand le plafond refuse");
+    let _ = std::fs::remove_dir_all(&sim);
+    entrees.plafond_memoire_octets = Some(10_000_000_000);
+    simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Avec un seuil de la règle |Q| qui compte (0,2), le maximum de toute la grille imposé aux dalles fait redonner le calcul d'un
+/// seul tenant ; un maximum local à la dalle ne le ferait pas (mutation vérifiée à la main, voir le journal).
+#[test]
+fn le_massif_par_dalles_avec_un_seuil_q_qui_compte_redonne_le_calcul_d_un_seul_tenant() {
+    let seul = dossier_neuf("massif-q-seul");
+    let dalles = dossier_neuf("massif-q-dalles");
+    for d in [&seul, &dalles] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    simulate::sorties::simuler_et_ecrire(&zone_massif_a_seuil(3, None, 0.2), &lancement(1), &seul.join("sim")).unwrap();
+    simulate::sorties::simuler_et_ecrire(&zone_massif_a_seuil(3, Some(3), 0.2), &lancement(1), &dalles.join("sim")).unwrap();
+    meme_sortie(&sorties_du_massif(&seul.join("sim"), 3), &sorties_du_massif(&dalles.join("sim"), 3));
+    for d in [&seul, &dalles] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// La fenêtre rend les arbres rangés par (cellule de la fenêtre, numéro), l'ordre d'un état d'un seul tenant, quel que soit le
+/// fichier de dalle d'où ils viennent.
+#[test]
+fn la_fenetre_range_les_arbres_par_cellule_puis_numero() {
+    let racine = dossier_neuf("massif-ordre");
+    let decoupage = simulate::catalogue::Decoupage::nouveau(8, 4, 4, 1).unwrap();
+    let dalles = decoupage.dalles();
+    for d in &dalles {
+        let mut e = etat_massif_d_essai(&simulate::catalogue::Decoupage::nouveau(10, 10, 4, 1).unwrap().dalles()[0]);
+        e.cellules = simulate::massif_disque::cellules_du_coeur(d, 8);
+        let n = e.cellules.len();
+        e.h_dom = vec![1.0; n];
+        e.densites = vec![vec![0.0; n * 4], vec![0.0; n * 2]];
+        // Un arbre par cellule d'une colonne sur deux, numéros décroissants avec la cellule.
+        let mut arbres = simulate::etat::EtatArbres::vide();
+        for (i, c) in e.cellules.iter().enumerate() {
+            if i % 2 == 0 {
+                let numero = 1000 - *c;
+                arbres.numero.push(numero);
+                arbres.tree_id.push(format!("t{numero}"));
+                arbres.espece.push("03".to_string());
+                arbres.espece_packee.push(1);
+                arbres.cellule.push(*c);
+                arbres.x.push(0.0);
+                arbres.y.push(0.0);
+                arbres.d130.push(10.0);
+                arbres.h.push(10.0);
+                arbres.vivant.push(true);
+            }
+        }
+        e.arbres = arbres;
+        simulate::massif_disque::ecrire(&racine, 2030, d, &e, "k").unwrap();
+    }
+    let f = decoupage.fenetre(&dalles[0]);
+    let (arbres, _, _) = simulate::massif_disque::fenetre(&racine, 2030, &dalles, &f, 8, &[4, 2], "k").unwrap();
+    assert!(arbres.len() > 4, "arbres de deux dalles");
+    let cles: Vec<(u64, u64)> = (0..arbres.len()).map(|r| (arbres.cellule[r], arbres.numero[r])).collect();
+    let mut triees = cles.clone();
+    triees.sort();
+    assert_eq!(cles, triees);
+    assert!(arbres.cellule.iter().all(|c| (*c as usize) < f.hauteur * f.largeur), "cellules locales de la fenêtre");
+    let _ = std::fs::remove_dir_all(&racine);
+}
+
+/// MESURE (pas un test : `#[ignore]`) de la mémoire des années du niveau massif, d'un seul tenant ou par dalles, sur une grille de
+/// `MASSIF_N` × `MASSIF_N` cellules (400 par défaut) à `MASSIF_ARBRES` arbres par cellule (12) ; `MASSIF_COTE` = 0 : d'un seul
+/// tenant. Lancer chaque cas dans son propre processus, avec `SIMULATE_MESURE_PIC_ANNEES=1`, par `bench/m5/mesure_massif_dalles.sh`.
+#[test]
+#[ignore]
+fn mesure_de_la_memoire_du_massif() {
+    use simulate::alea::{u, Sorte};
+    use simulate::etat::{ArbreNouveau, EtatArbres};
+    let lire = |nom: &str, defaut: usize| std::env::var(nom).ok().and_then(|v| v.parse().ok()).unwrap_or(defaut);
+    let (n, par_cellule, cote) = (lire("MASSIF_N", 400), lire("MASSIF_ARBRES", 12), lire("MASSIF_COTE", 0));
+    let mut entrees = zone_massif(lire("MASSIF_ANNEES", 3) as u32, if cote == 0 { None } else { Some(cote) });
+    let cellules = n * n;
+    entrees.grille = simulate::grille::Grille { largeur: n, hauteur: n, origine_x: X0, origine_y: Y0, pas: 20.0, valide: vec![true; cellules] };
+    let c = &mut entrees.couches;
+    c.h0.clear();
+    c.chm_date.clear();
+    c.h_pot.clear();
+    c.trophic.clear();
+    c.hydric.clear();
+    c.bioclim.clear();
+    c.ser.clear();
+    for i in 0..cellules {
+        c.h0.push(9.0 + (i % 7) as f32 * 2.5);
+        c.chm_date.push(if i % 2 == 0 { 18_809.0 } else { 19_164.0 });
+        c.h_pot.push(24.0 + (i % 5) as f32 * 3.0);
+        c.trophic.push(3.5 + (i % 6) as f32 * 0.5);
+        c.hydric.push(-1.0);
+        c.bioclim.push(0.05);
+        c.ser.push(1);
+    }
+    let mut arbres = Vec::with_capacity(cellules * par_cellule);
+    for cellule in 0..cellules {
+        for k in 0..par_cellule {
+            let i = (cellule * par_cellule + k) as u64;
+            let (ux, uy, ud) = (u(7, 0, i, 1, Sorte::RecrueX), u(7, 0, i, 1, Sorte::RecrueY), u(7, 0, i, 2, Sorte::Mort));
+            let (colonne, ligne) = (cellule % n, cellule / n);
+            arbres.push(ArbreNouveau {
+                tree_id: format!("t{i:08}"),
+                espece: if colonne < n / 2 { "03" } else { "09" }.to_string(),
+                cellule: cellule as u64,
+                x: X0 + (colonne as f64 + ux * 0.999) * 20.0,
+                y: Y0 - (ligne as f64 + uy * 0.999) * 20.0,
+                d130: 8.0 + ud * 45.0,
+                h: 7.0 + ud * 18.0,
+            });
+        }
+    }
+    entrees.arbres = EtatArbres::depuis_initiaux(arbres).unwrap();
+    let dossier = dossier_neuf("massif-mesure");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let debut = std::time::Instant::now();
+    let bilan = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(2), &dossier.join("sim")).unwrap();
+    eprintln!(
+        "MESURE n={n} arbres/cellule={par_cellule} cote={cote} durée={:.1}s estimation_des_années={} pic_du_processus={:?}",
+        debut.elapsed().as_secs_f64(),
+        bilan.memoire_maximale,
+        simulate::sorties::pic_memoire_residente()
+    );
+    let _ = std::fs::remove_dir_all(&dossier);
+}

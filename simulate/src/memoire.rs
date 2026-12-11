@@ -283,3 +283,64 @@ pub fn estimer_ser_annees_par_dalles(besoin: &BesoinSer, cote: u64, bande: u64) 
         Erreur::memoire_insuffisante("besoin de mémoire par dalles hors de portée (plus de 2^64 octets)".to_string())
     })
 }
+
+/// Ce qu'il faut savoir pour estimer la mémoire des **années** du niveau massif calculé par dalles (mission 223).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BesoinMassifDalles {
+    /// Arbres de l'état initial (t0 reste en mémoire pendant les années : entrées).
+    pub arbres: u64,
+    pub texte_par_arbre: u64,
+    pub cellules_grille: u64,
+    /// Somme, sur les essences candidates, de leurs classes de semis.
+    pub classes_de_semis: u64,
+    /// Bandes de potentialité par cellule (couche `site_potential`).
+    pub bandes: u64,
+    /// Octets de travail de la FFT et des spectres d'UNE fenêtre ([`crate::dispersion::PlanDispersion`]).
+    pub octets_fft_fenetre: u64,
+}
+
+/// Octets par cellule de la grille entière toujours en mémoire : couches lues (7 valeurs f32), couches du moteur (comme
+/// `sorties::estimer_memoire`) et potentialités par bande (f64).
+fn octets_de_couches_par_cellule(bandes: u64) -> u64 {
+    7 * OCTETS_PAR_VALEUR_RASTER + (8 * 8 + 1 + std::mem::size_of::<String>() as u64 + 8) + 8 * bandes
+}
+
+/// L'estimation de mémoire des **années** du niveau massif (`recruitment: cohorts`) calculé par dalles de côté `cote`, bande de
+/// `bande` cellules : l'état des arbres et des semis est sur disque ; en mémoire restent les couches de la grille entière et
+/// l'état initial (entrées), plus UNE fenêtre ((cote + 2 × bande)² cellules au plus) : ses arbres (la part des arbres de la
+/// grille proportionnelle à sa surface, bornée par tous), deux copies, les tampons d'écriture, ses semis (deux copies), ses
+/// champs f64 et sa FFT. **Prudente** : le total est multiplié par [`MARGE_PAR_DALLES`] (pas encore recalée sur une mesure du
+/// massif : voir le plan, mission 223).
+pub fn estimer_massif_annees_par_dalles(besoin: &BesoinMassifDalles, cote: u64, bande: u64) -> Result<u64, Erreur> {
+    let trop = || Erreur::memoire_insuffisante("besoin de mémoire du massif par dalles hors de portée (plus de 2^64 octets)".to_string());
+    let cote_fenetre = cote.saturating_add(bande.saturating_mul(2));
+    let cellules_fenetre = cote_fenetre.saturating_mul(cote_fenetre).min(besoin.cellules_grille);
+    let arbres_fenetre = if besoin.cellules_grille == 0 {
+        0
+    } else {
+        let part = u128::from(besoin.arbres) * u128::from(cellules_fenetre) / u128::from(besoin.cellules_grille);
+        // Une fenêtre peut être plus dense que la moyenne : on compte le double, borné par tous les arbres.
+        u64::try_from(part).unwrap_or(u64::MAX).saturating_mul(2).saturating_add(1).min(besoin.arbres.max(1))
+    };
+    let par_arbre = u128::from(OCTETS_FIXES_PAR_ARBRE + besoin.texte_par_arbre);
+    let par_arbre_ecrit = u128::from(2_u64 * 8) + par_arbre;
+    // t0 est encore calculé d'un seul tenant : son état (entrées, copie, résultat) et ses semis restent en partie résidents pendant
+    // les années (l'allocateur ne les rend pas tous) : trois copies de l'état initial, deux des semis de toute la grille.
+    let etat_initial = 3 * u128::from(besoin.arbres) * par_arbre + u128::from(besoin.cellules_grille) * u128::from(2 * 8 * besoin.classes_de_semis);
+    let arbres = u128::from(arbres_fenetre) * (u128::from(COPIES_ETAT) * par_arbre + par_arbre_ecrit);
+    let semis = u128::from(cellules_fenetre) * u128::from(2 * 8 * besoin.classes_de_semis);
+    let champs = u128::from(cellules_fenetre) * u128::from(octets_de_couches_par_cellule(besoin.bandes) + 5 * 8);
+    let couches = u128::from(besoin.cellules_grille) * u128::from(octets_de_couches_par_cellule(besoin.bandes));
+    let total = (etat_initial + arbres + semis + champs + couches + u128::from(besoin.octets_fft_fenetre)) * u128::from(MARGE_PAR_DALLES);
+    u64::try_from(total).map_err(|_| trop())
+}
+
+/// Octets d'une année d'état du massif sur disque (borne haute : un arbre et ses textes, deux fois pour les recrues, plus les
+/// cellules et leurs semis).
+pub fn octets_etat_sur_disque(arbres: u64, texte_par_arbre: u64, cellules: u64, classes_de_semis: u64) -> u64 {
+    let par_arbre = OCTETS_FIXES_PAR_ARBRE + texte_par_arbre + 8;
+    arbres
+        .saturating_mul(2)
+        .saturating_mul(par_arbre)
+        .saturating_add(cellules.saturating_mul(8 + 8 + 8 + 8 * classes_de_semis))
+}

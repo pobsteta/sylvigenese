@@ -14,10 +14,11 @@
 //!
 //! # Limites
 //!
-//! - État en mémoire : l'état des arbres et des semis de toute la grille reste en mémoire, donc `tiling_cells` ne réduit pas encore
-//!   la mémoire du massif. Le pas par dalles est branché sur `simuler_et_ecrire` (`sorties::boucle`, mode cohorts) ; l'état sur
-//!   disque et la reprise ne sont pas codés pour le niveau massif.
-//! - Chaque fenêtre balaie tous les arbres de l'état pour trouver les siens : correct, pas encore économe.
+//! - Cette version garde l'état de toute la grille **en mémoire** : elle sert de référence aux tests (l'invariance contre le
+//!   seul tenant) et de base à [`crate::massif_disque`], qui range l'état des arbres et des semis sur disque, dalle par dalle,
+//!   avec la reprise ; c'est ce dernier que `tiling_cells` met en œuvre (mission 223). Seule la préparation de la fenêtre
+//!   ([`fenetre_statique`]) leur est commune.
+//! - Dans cette version de référence, chaque fenêtre balaie tous les arbres de l'état ; la version sur disque les indexe par dalle.
 //! - `valeurs_mises_a_zero` est la somme des fenêtres, non invariante (exception de la spec, comme au niveau SER).
 
 use crate::catalogue::{Decoupage, Fenetre};
@@ -50,15 +51,20 @@ struct FenetreMassif {
     regeneration: Regeneration,
 }
 
-fn preparer_fenetre_massif(
-    etat: &EtatArbres,
+/// Ce qui ne change pas d'une année à l'autre dans une fenêtre : couches rognées, identités globales, cœur, plan de dispersion.
+pub(crate) struct FenetreStatique {
+    pub cellules: Cellules,
+    pub globales: Vec<usize>,
+    pub est_coeur: Vec<bool>,
+    pub regeneration: Regeneration,
+}
+
+pub(crate) fn fenetre_statique(
     cellules: &Cellules,
-    hdom: &EtatCellules,
-    semis: &EtatSemis,
     regeneration: &Regeneration,
     dalle: &crate::catalogue::Dalle,
     fenetre: &Fenetre,
-) -> Result<FenetreMassif, Erreur> {
+) -> Result<FenetreStatique, Erreur> {
     let g = &cellules.geometrie;
     let mut globales = Vec::with_capacity(fenetre.hauteur * fenetre.largeur);
     let mut est_coeur = Vec::with_capacity(globales.capacity());
@@ -97,6 +103,31 @@ fn preparer_fenetre_massif(
         bande_par_essence: cellules.bande_par_essence.clone(),
         identifiants_globaux: Some(globales.iter().map(|c| *c as u64).collect()),
     };
+    let plan = PlanDispersion::nouveau(fenetre.largeur, fenetre.hauteur, regeneration.plan.demi_largeur)?;
+    let mut spectres = Vec::with_capacity(regeneration.noyaux.len());
+    for noyau in &regeneration.noyaux {
+        spectres.push(plan.spectre(noyau)?);
+    }
+    let mut regeneration_fenetre = regeneration.clone();
+    regeneration_fenetre.plan = plan;
+    regeneration_fenetre.spectres = spectres;
+    regeneration_fenetre.decoupage = None;
+    regeneration_fenetre.maximum_impose = None;
+    Ok(FenetreStatique { cellules: cellules_fenetre, globales, est_coeur, regeneration: regeneration_fenetre })
+}
+
+fn preparer_fenetre_massif(
+    etat: &EtatArbres,
+    cellules: &Cellules,
+    hdom: &EtatCellules,
+    semis: &EtatSemis,
+    regeneration: &Regeneration,
+    dalle: &crate::catalogue::Dalle,
+    fenetre: &Fenetre,
+) -> Result<FenetreMassif, Erreur> {
+    let FenetreStatique { cellules: cellules_fenetre, globales, est_coeur, regeneration: regeneration_fenetre } =
+        fenetre_statique(cellules, regeneration, dalle, fenetre)?;
+    let rogner = |v: &Vec<f64>| globales.iter().map(|c| v[*c]).collect::<Vec<f64>>();
     // Les arbres de la fenêtre, avec la cellule de la fenêtre ; le numéro (identité) est celui de la grille entière.
     let mut locale_de = std::collections::HashMap::with_capacity(globales.len());
     for (locale, globale) in globales.iter().enumerate() {
@@ -125,16 +156,6 @@ fn preparer_fenetre_massif(
         }
         densites.push(d);
     }
-    let plan = PlanDispersion::nouveau(fenetre.largeur, fenetre.hauteur, regeneration.plan.demi_largeur)?;
-    let mut spectres = Vec::with_capacity(regeneration.noyaux.len());
-    for noyau in &regeneration.noyaux {
-        spectres.push(plan.spectre(noyau)?);
-    }
-    let mut regeneration_fenetre = regeneration.clone();
-    regeneration_fenetre.plan = plan;
-    regeneration_fenetre.spectres = spectres;
-    regeneration_fenetre.decoupage = None;
-    regeneration_fenetre.maximum_impose = None;
     Ok(FenetreMassif {
         cellules: cellules_fenetre,
         h_dom: EtatCellules { h_dom: rogner(&hdom.h_dom) },

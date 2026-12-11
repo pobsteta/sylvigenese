@@ -558,7 +558,9 @@ pub fn simuler_et_ecrire(
     }
     memoire::verifier(memoire_estimee, lancement.memoire_disponible)?;
 
-    if dossier.exists() {
+    // Un dossier existant n'est accepté que pour reprendre un calcul par dalles interrompu : il garde son `etat_dalles`.
+    let reprise_possible = entrees.tuiles_cote.is_some() && dossier.join("etat_dalles").is_dir();
+    if dossier.exists() && !reprise_possible {
         return Err(Erreur::interne(format!(
             "le dossier de sortie {} existe déjà",
             dossier.display()
@@ -631,6 +633,10 @@ fn boucle(
     dossier: &Path,
 ) -> Result<(Comptes, Vec<Signalement>, u64, u64), Erreur> {
     let reglages = &entrees.reglages;
+    // Massif par dalles (mission 223) : `tiling_cells` pose le côté, l'état des arbres et des semis est sur disque.
+    if let (Some(regeneration), Some(cote)) = (regeneration, entrees.tuiles_cote) {
+        return crate::massif_disque::boucle_sur_disque(entrees, cellules, modeles, regeneration, lancement, dossier, cote);
+    }
     let mut memoire_maximale: u64 = 0;
     let mut comptes = Comptes::default();
     let mut signalements: Vec<Signalement> = Vec::new();
@@ -653,6 +659,8 @@ fn boucle(
     let resume_t0 = resume_semis(modeles, regeneration, semis_courants.as_ref());
     lignes += ecrire_annee(dossier, reglages.t0, &resultat, &cellules.geometrie, resume_t0.as_ref())?;
     let (mut etat, mut hdom) = absorber(resultat, &mut comptes, &mut signalements);
+    // Mesure du pic des seules années, à la demande (`SIMULATE_MESURE_PIC_ANNEES`), comme au niveau SER.
+    let mesure_des_annees = crate::ser::commencer_la_mesure_du_pic_des_annees();
 
     for rang in 1..=reglages.years {
         let annee = reglages.t0 + rang as i32;
@@ -668,33 +676,6 @@ fn boucle(
             injecter_nan(&mut etat);
         }
         let resultat = match (regeneration, semis_courants.as_ref()) {
-            // Massif par dalles (étape 9) : `tiling_cells` pose le côté ; l'état de toute la grille reste en mémoire (limite).
-            (Some(regeneration), Some(semis_debut)) if entrees.tuiles_cote.is_some() => {
-                let cote = entrees.tuiles_cote.unwrap_or(1);
-                let bande = regeneration.plan.demi_largeur.max(1);
-                let r = crate::massif_dalles::pas_annuel_cohortes_par_dalles(
-                    &etat,
-                    cellules,
-                    &hdom,
-                    modeles,
-                    reglages.seed,
-                    annee,
-                    regeneration,
-                    semis_debut,
-                    cote,
-                    bande,
-                )?;
-                let (hcb, cw) = pas::houppiers(&r.etat, modeles)?;
-                semis_courants = Some(r.semis);
-                ResultatPas {
-                    etat: r.etat,
-                    hcb,
-                    cw,
-                    cellules: EtatCellules { h_dom: r.h_dom },
-                    comptes: r.comptes,
-                    signalements: r.signalements,
-                }
-            }
             (Some(regeneration), Some(semis_debut)) => {
                 let (resultat, semis_fin) = pas::pas_annuel_cohortes(
                     &etat,
@@ -722,6 +703,11 @@ fn boucle(
                 reglages.years,
                 etat.vivant.iter().filter(|v| **v).count()
             );
+        }
+    }
+    if mesure_des_annees {
+        if let Some(pic) = crate::ser::pic_de_memoire_residente_octets() {
+            eprintln!("[simulate] niveau massif d'un seul tenant : pic de mémoire résidente des années : {pic} octets");
         }
     }
     Ok((comptes, signalements, lignes, memoire_maximale))
@@ -772,7 +758,7 @@ fn absorber(
 }
 
 /// Option de test `--inject-nan` : le d130 du premier arbre de l'état devient NaN.
-fn injecter_nan(etat: &mut EtatArbres) {
+pub(crate) fn injecter_nan(etat: &mut EtatArbres) {
     if let Some(d130) = etat.d130.first_mut() {
         *d130 = f64::NAN;
     }
@@ -955,7 +941,7 @@ pub fn ajouter_signalements_de_zone(
 // ------------------------------------------------------------------------------------------
 // Parquet
 
-fn creer_dossier(dossier: &Path) -> Result<(), Erreur> {
+pub(crate) fn creer_dossier(dossier: &Path) -> Result<(), Erreur> {
     fs::create_dir_all(dossier).map_err(|e| {
         Erreur::interne(format!(
             "dossier {} impossible à créer : {e}",
@@ -970,7 +956,7 @@ fn proprietes() -> WriterProperties {
         .build()
 }
 
-fn ecrire_lot(chemin: &Path, lot: RecordBatch) -> Result<(), Erreur> {
+pub(crate) fn ecrire_lot(chemin: &Path, lot: RecordBatch) -> Result<(), Erreur> {
     let echec =
         |e: String| Erreur::interne(format!("écriture de {} impossible : {e}", chemin.display()));
     let fichier = File::create(chemin).map_err(|e| echec(e.to_string()))?;
@@ -992,7 +978,7 @@ fn ecrire_texte(chemin: &Path, texte: &str) -> Result<(), Erreur> {
 }
 
 /// Écrit les partitions `trees` et `cells` d'une année ; rend le nombre d'arbres écrits.
-fn ecrire_annee(
+pub(crate) fn ecrire_annee(
     dossier: &Path,
     annee: i32,
     resultat: &ResultatPas,
@@ -1013,6 +999,48 @@ fn ecrire_annee(
         table_cellules_avec_semis(&resultat.etat, &resultat.cellules.h_dom, geometrie, semis)?,
     )?;
     Ok(resultat.etat.len() as u64)
+}
+
+/// Écrit, pour une **dalle** du niveau massif (mission 223), ses fichiers `trees/year=<année>/part-<dalle>-00000.parquet` et
+/// `cells/year=<année>/…` : les arbres du cœur (morts de l'année compris) rangés par (cellule, numéro), avec `hcb` et `cw`, et
+/// les lignes (cellule, essence). `cellules` : les `cell_id` globaux des cellules du cœur ; `h_dom` et `semis` : leur H_dom et leurs
+/// semis, dans le même ordre. Un fichier est écrit même sans ligne (une dalle sans arbre). Rend le nombre de lignes d'arbres.
+#[allow(clippy::too_many_arguments)]
+pub fn ecrire_annee_massif_dalle(
+    dossier: &Path,
+    annee: i32,
+    numero_de_dalle: usize,
+    etat: &EtatArbres,
+    hcb: &[f64],
+    cw: &[f64],
+    cellules: &[u64],
+    h_dom: &[f64],
+    modeles: &Modeles,
+    regeneration: &Regeneration,
+    semis_du_coeur: &EtatSemis,
+    geometrie: &GeometrieGrille,
+) -> Result<u64, Erreur> {
+    let partition = format!("year={annee}");
+    let dossier_arbres = dossier.join("trees").join(&partition);
+    let dossier_cellules = dossier.join("cells").join(&partition);
+    creer_dossier(&dossier_arbres)?;
+    creer_dossier(&dossier_cellules)?;
+    let nom = nom_de_partie_dalle(numero_de_dalle, 0);
+    let resultat = ResultatPas {
+        etat: etat.clone(),
+        hcb: hcb.to_vec(),
+        cw: cw.to_vec(),
+        cellules: EtatCellules { h_dom: Vec::new() },
+        comptes: Comptes::default(),
+        signalements: Vec::new(),
+    };
+    ecrire_lot(&dossier_arbres.join(&nom), table_arbres(&resultat)?)?;
+    // Le résumé des semis est calculé sur les seules cellules du cœur (rang local), puis remis en `cell_id` global.
+    let local = resume_semis(modeles, Some(regeneration), Some(semis_du_coeur)).unwrap_or_default();
+    let resume: ResumeSemis = local.into_iter().map(|((c, e), v)| ((cellules[c as usize], e), v)).collect();
+    let h_dom_de = |cellule: u64| cellules.binary_search(&cellule).ok().map(|i| h_dom[i]);
+    ecrire_lot(&dossier_cellules.join(&nom), table_cellules_selon(etat, &h_dom_de, geometrie, Some(&resume))?)?;
+    Ok(etat.len() as u64)
 }
 
 /// La table `sim.trees` d'une année (sans la colonne `year`, portée par la partition).
@@ -1097,6 +1125,17 @@ pub fn table_cellules_avec_semis(
     geometrie: &GeometrieGrille,
     semis: Option<&ResumeSemis>,
 ) -> Result<RecordBatch, Erreur> {
+    table_cellules_selon(etat, &|cellule| h_dom.get(cellule as usize).copied(), geometrie, semis)
+}
+
+/// Comme [`table_cellules_avec_semis`], la H_dom d'une cellule (`cell_id` global) étant donnée par `h_dom_de` : le niveau massif par
+/// dalles n'a que celle des cellules de sa dalle.
+pub fn table_cellules_selon(
+    etat: &EtatArbres,
+    h_dom_de: &dyn Fn(u64) -> Option<f64>,
+    geometrie: &GeometrieGrille,
+    semis: Option<&ResumeSemis>,
+) -> Result<RecordBatch, Erreur> {
     let aire_ha = geometrie.aire_cellule_ha();
     let lignes = resumer_cellules(etat);
     let mut cell_id: Vec<i64> = Vec::with_capacity(lignes.len());
@@ -1108,7 +1147,7 @@ pub fn table_cellules_avec_semis(
     let mut semis_ha: Vec<f64> = Vec::new();
     let mut semis_h: Vec<Option<f64>> = Vec::new();
     for ((cellule, code), ligne) in lignes {
-        h_dom_m.push(h_dom.get(cellule as usize).copied().filter(|h| h.is_finite()));
+        h_dom_m.push(h_dom_de(cellule).filter(|h| h.is_finite()));
         if let Some(resume) = semis {
             match resume.get(&(cellule, code.clone())) {
                 Some((densite, hauteur)) => {

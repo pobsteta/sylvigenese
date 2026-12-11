@@ -210,6 +210,57 @@ impl EtatArbres {
         self.vivant.truncate(garde);
     }
 
+    /// Vérifie seulement que toutes les colonnes ont la même longueur. Code 1 sinon.
+    pub fn verifier_les_colonnes(&self) -> Result<(), Erreur> {
+        let n = self.numero.len();
+        let egales = [
+            self.tree_id.len(),
+            self.espece.len(),
+            self.espece_packee.len(),
+            self.cellule.len(),
+            self.x.len(),
+            self.y.len(),
+            self.d130.len(),
+            self.h.len(),
+            self.vivant.len(),
+        ]
+        .iter()
+        .all(|l| *l == n);
+        if egales {
+            Ok(())
+        } else {
+            Err(Erreur::interne("état des arbres : colonnes de longueurs différentes".to_string()))
+        }
+    }
+
+    /// Les rangs des arbres, triés par (cellule, numéro) : l'ordre d'un état d'un seul tenant.
+    pub fn rangs_par_cellule_et_numero(&self) -> Vec<usize> {
+        let mut ordre: Vec<usize> = (0..self.len()).collect();
+        ordre.sort_by_key(|r| (self.cellule[*r], self.numero[*r]));
+        ordre
+    }
+
+    /// Les arbres de rangs `rangs`, dans cet ordre.
+    pub fn extraire(&self, rangs: &[usize]) -> EtatArbres {
+        EtatArbres {
+            numero: rangs.iter().map(|r| self.numero[*r]).collect(),
+            tree_id: rangs.iter().map(|r| self.tree_id[*r].clone()).collect(),
+            espece: rangs.iter().map(|r| self.espece[*r].clone()).collect(),
+            espece_packee: rangs.iter().map(|r| self.espece_packee[*r]).collect(),
+            cellule: rangs.iter().map(|r| self.cellule[*r]).collect(),
+            x: rangs.iter().map(|r| self.x[*r]).collect(),
+            y: rangs.iter().map(|r| self.y[*r]).collect(),
+            d130: rangs.iter().map(|r| self.d130[*r]).collect(),
+            h: rangs.iter().map(|r| self.h[*r]).collect(),
+            vivant: rangs.iter().map(|r| self.vivant[*r]).collect(),
+        }
+    }
+
+    /// Une copie rangée par (cellule, numéro).
+    pub fn range_par_cellule_et_numero(&self) -> EtatArbres {
+        self.extraire(&self.rangs_par_cellule_et_numero())
+    }
+
     /// Vérifie les invariants : colonnes de même longueur, numéros strictement croissants et
     /// inférieurs au prochain, `tree_id` uniques. Code 1 sinon (anomalie du programme).
     pub fn verifier(&self) -> Result<(), Erreur> {
