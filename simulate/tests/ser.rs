@@ -1547,6 +1547,48 @@ fn une_relance_sous_une_autre_cle_ne_melange_pas_les_sorties_de_la_tentative_pre
     let _ = std::fs::remove_dir_all(&coupe);
 }
 
+/// `sim/catalogue.json` (un index par zone) : absent sans `tiling_cells` ; écrit à la fin du calcul par dalles (dalles finies,
+/// années écrites, clé) ; après une coupure, il existe avec des dalles non finies, et la reprise le tient à jour.
+#[test]
+fn le_catalogue_de_zone_est_ecrit_a_la_fin_et_tenu_a_jour_a_la_reprise() {
+    let lire = |sim: &std::path::Path| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(sim.join("catalogue.json")).expect("sim/catalogue.json")).unwrap()
+    };
+    let dossier = dossier_neuf("ser-catalogue-zone");
+    std::fs::create_dir_all(&dossier).unwrap();
+    // Sans la clé : pas d'index.
+    let seul = zone_ser(3, 1, &dossier);
+    simulate::sorties::simuler_et_ecrire(&seul, &lancement(1), &dossier.join("sim-seul")).unwrap();
+    assert!(!dossier.join("sim-seul").join("catalogue.json").exists());
+    // Coupure avant l'année 3 : l'index existe, dalles non finies, années complètes seulement.
+    let sim = dossier.join("sim");
+    let mut e = zone_ser(5, 1, &dossier);
+    e.tuiles_cote = Some(3);
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&e, &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, None);
+    let coupe = lire(&sim);
+    assert_eq!(coupe["complete"], false);
+    assert!(coupe["tiles"].as_array().unwrap().iter().all(|t| t["done"] == false));
+    // Reprise : l'index est tenu à jour, dalles finies, toutes les années écrites, même clé.
+    simulate::sorties::simuler_et_ecrire(&e, &lancement(1), &sim).unwrap();
+    let fin = lire(&sim);
+    assert_eq!(fin["complete"], true);
+    assert_eq!(fin["key"], coupe["key"], "la clé de l'index est celle de la reprise");
+    assert_eq!(fin["tile_cells"], 3);
+    assert_eq!(fin["schema_version"], 1);
+    let ecrites = ser::annees_ecrites(T0, 5, 1);
+    let annees: Vec<i64> = fin["years_written"].as_array().unwrap().iter().map(|a| a.as_i64().unwrap()).collect();
+    assert_eq!(annees, ecrites.iter().map(|a| *a as i64).collect::<Vec<_>>());
+    let tuiles = fin["tiles"].as_array().unwrap();
+    let (l, h) = (fin["grid_width"].as_u64().unwrap(), fin["grid_height"].as_u64().unwrap());
+    assert_eq!(tuiles.len() as u64, l.div_ceil(3) * h.div_ceil(3));
+    assert!(tuiles.iter().all(|t| t["done"] == true));
+    let aire: u64 = tuiles.iter().map(|t| t["hauteur"].as_u64().unwrap() * t["largeur"].as_u64().unwrap()).sum();
+    assert_eq!(aire, l * h, "les emprises recouvrent la grille");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
 /// Avec `tiling_cells` (niveau SER), la garde de lancement compare à la mémoire disponible l'estimation PAR DALLES, non celle
 /// d'un seul tenant : entre les deux estimations, le calcul d'un seul tenant et le calcul par dalles ne sont pas refusés ensemble.
 #[test]

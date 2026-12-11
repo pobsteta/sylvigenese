@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sylvigenese:sim-catalogue",
+  "title": "sim/catalogue.json (simulate, calcul par dalles)",
+  "description": "Index des dalles du calcul par dalles d'UNE zone (mission 210, plan docs/plans/c20-catalogue-de-dalles.md) : clé du calcul (la même que celle de la reprise), version du moteur, côté et bande, liste des dalles (emprise du cœur en cellules, état done), années écrites. Un index par zone : aucun partage entre zones ni entre SER (reporté, décision de Pascal du 11/12/2026). Écrit au départ ou à la reprise (complete = false) puis à la fin du calcul (complete = true). Présent seulement avec simulate.regeneration.tiling_cells.",
+  "x-schema-version": "0.1",
+  "type": "object",
+  "required": ["schema_version", "key", "version", "tile_cells", "band_cells", "grid_width", "grid_height", "years_written", "complete", "tiles"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "key": {"description": "clé du calcul (SHA-256 en hexadécimal minuscule)", "type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "version": {"description": "version du moteur simulate qui a écrit l'index", "type": "string", "minLength": 1},
+    "tile_cells": {"description": "côté des dalles, en cellules", "type": "integer", "minimum": 1},
+    "band_cells": {"description": "demi-largeur de la bande d'échange, en cellules", "type": "integer", "minimum": 0},
+    "grid_width": {"type": "integer", "minimum": 1},
+    "grid_height": {"type": "integer", "minimum": 1},
+    "years_written": {"description": "années dont les sorties sont écrites et complètes", "type": "array", "items": {"type": "integer"}, "uniqueItems": true},
+    "complete": {"description": "vrai quand toutes les dalles sont finies", "type": "boolean"},
+    "tiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["index", "ligne", "colonne", "hauteur", "largeur", "done"],
+        "additionalProperties": false,
+        "properties": {
+          "index": {"type": "integer", "minimum": 0},
+          "ligne": {"type": "integer", "minimum": 0},
+          "colonne": {"type": "integer", "minimum": 0},
+          "hauteur": {"type": "integer", "minimum": 1},
+          "largeur": {"type": "integer", "minimum": 1},
+          "done": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

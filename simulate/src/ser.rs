@@ -2269,6 +2269,10 @@ fn boucle_par_dalles_et_reprise(
         };
         ranger_le_resultat(racine, t0, &cle_du_calcul, &initial)?;
     }
+    // Index de la zone (`sim/catalogue.json`) : écrit au départ ou à la reprise (dalles non finies, années déjà complètes).
+    let decoupage_de_l_index = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?;
+    let deja_ecrites: Vec<i32> = ecrites.iter().copied().filter(|a| *a <= derniere).collect();
+    crate::catalogue::ecrire_le_catalogue_de_zone(dossier, &cle_du_calcul, env!("CARGO_PKG_VERSION"), &decoupage_de_l_index, &deja_ecrites, false)?;
     rendre_la_memoire_liberee();
     let annees_estimees = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, bande as u64)?;
     eprintln!(
@@ -2310,6 +2314,7 @@ fn boucle_par_dalles_et_reprise(
             eprintln!("[simulate] niveau SER par dalles : pic de mémoire résidente des années : {pic} octets");
         }
     }
+    crate::catalogue::ecrire_le_catalogue_de_zone(dossier, &cle_du_calcul, env!("CARGO_PKG_VERSION"), &decoupage_de_l_index, ecrites, true)?;
     Ok((comptes, signalements, totaux, memoire_maximale))
 }
 

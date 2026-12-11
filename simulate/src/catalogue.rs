@@ -23,7 +23,10 @@
 //!   deux années) et la clé `simulate.tiling.memory_ceiling_gb` (contre l'estimation prudente `memoire::estimer_ser_annees_par_dalles`).
 //!   [`cote_de_dalle`] et [`octets_de_dalle`] ne sont toujours pas des gardes : la taille de dalle est celle de `tiling_cells`.
 //! - **Niveau massif** : son état sur disque et sa reprise ne sont pas codés.
-//! - **Pas codé** : l'index `sim/catalogue.json` partagé par SER ; la mesure de C20.
+//! - **Index par zone** : [`ecrire_le_catalogue_de_zone`] écrit `sim/catalogue.json` (liste des dalles, clé, version, années écrites),
+//!   au départ ou à la reprise d'un calcul par dalles (dalles non finies) puis à sa fin (dalles finies). **Un index par zone,
+//!   sans partage entre zones** : le catalogue partagé par SER est reporté à une mission à part (décision de Pascal du 11/12/2026).
+//! - **Pas codé** : la mesure de C20.
 //!
 //! Étape du BRIEF codée ici : BRIEF §7, point 1, « arrivée des graines », pour une grille trop grande
 //! pour tenir en mémoire (C20 à 20 m : 74,95 M de cellules).
@@ -583,4 +586,81 @@ where
     }
     supprimer_annee_precedente(&precedente, &suivantes, cle)?;
     Ok(())
+}
+
+/// Une dalle de l'index `sim/catalogue.json`.
+#[derive(serde::Serialize)]
+struct DalleDeLIndex {
+    /// Numéro de la dalle : ligne de dalles × nombre de colonnes de dalles + colonne de dalles.
+    index: usize,
+    /// Emprise du cœur, en cellules de la grille (ligne et colonne du premier coin, hauteur, largeur).
+    ligne: usize,
+    colonne: usize,
+    hauteur: usize,
+    largeur: usize,
+    /// Vrai quand la dalle a été calculée jusqu'à la dernière année du calcul (état `.done` de cette année).
+    done: bool,
+}
+
+/// L'index `sim/catalogue.json` d'une zone (contrat `simulate.catalogue`).
+#[derive(serde::Serialize)]
+struct IndexDeZone {
+    schema_version: u32,
+    /// Clé des entrées et du calcul ([`cle_de_reprise`]) : la même que celle de la reprise.
+    key: String,
+    /// Version du moteur qui a écrit l'index.
+    version: String,
+    /// Côté des dalles, en cellules.
+    tile_cells: usize,
+    /// Demi-largeur de la bande d'échange, en cellules.
+    band_cells: usize,
+    grid_width: usize,
+    grid_height: usize,
+    /// Années dont les sorties sont écrites et complètes.
+    years_written: Vec<i32>,
+    /// Vrai quand toutes les dalles sont finies.
+    complete: bool,
+    tiles: Vec<DalleDeLIndex>,
+}
+
+/// Écrit (atomiquement) l'index `sim/catalogue.json` **de la zone** : un index par zone, aucun partage entre zones. À appeler au
+/// départ ou à la reprise d'un calcul (`finies = false` : les dalles ne sont pas finies, `annees_ecrites` ne contient que les
+/// années déjà complètes) et à la fin (`finies = true`).
+pub fn ecrire_le_catalogue_de_zone(
+    dossier_sim: &Path,
+    cle: &str,
+    version: &str,
+    decoupage: &Decoupage,
+    annees_ecrites: &[i32],
+    finies: bool,
+) -> Result<(), Erreur> {
+    let colonnes_de_dalles = decoupage.largeur.div_ceil(decoupage.cote);
+    let tiles = decoupage
+        .dalles()
+        .iter()
+        .map(|d| DalleDeLIndex {
+            index: d.ligne_de_dalles * colonnes_de_dalles + d.colonne_de_dalles,
+            ligne: d.ligne,
+            colonne: d.colonne,
+            hauteur: d.hauteur,
+            largeur: d.largeur,
+            done: finies,
+        })
+        .collect();
+    let index = IndexDeZone {
+        schema_version: 1,
+        key: cle.to_string(),
+        version: version.to_string(),
+        tile_cells: decoupage.cote,
+        band_cells: decoupage.demi_largeur,
+        grid_width: decoupage.largeur,
+        grid_height: decoupage.hauteur,
+        years_written: annees_ecrites.to_vec(),
+        complete: finies,
+        tiles,
+    };
+    let texte = serde_json::to_vec_pretty(&index).map_err(|e| Erreur::interne(format!("catalogue.json : {e}")))?;
+    fs::create_dir_all(dossier_sim).map_err(|e| Erreur::interne(format!("catalogue.json : {}: {e}", dossier_sim.display())))?;
+    ecrire_atomique(&dossier_sim.join("catalogue.json"), &texte)
+        .map_err(|e| Erreur::interne(format!("catalogue.json : {e}")))
 }

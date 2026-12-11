@@ -313,6 +313,13 @@ contracts:
     kind: json
     schema: json/run.schema.json
     paths: [sim/run.json]
+  # index des dalles du calcul par dalles d'une zone (mission 210) ; seulement avec simulate.regeneration.tiling_cells
+  simulate.catalogue:
+    aliases: [sim_catalogue]
+    kind: json
+    schema: json/catalogue_sim.schema.json
+    paths: [sim/catalogue.json]
+    required: false
   simulate.flags:
     aliases: [sim_flags, flags]
     kind: parquet
