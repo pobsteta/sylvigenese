@@ -2110,6 +2110,16 @@ fn verifier_les_gardes_du_calcul_par_dalles(moteur: &Moteur, dossier: &Path, cot
     crate::catalogue::verifier_disque_pour(crate::catalogue::disque_libre_octets(dossier)?, 2 * par_annee, dossier)
 }
 
+/// Vrai si un essai a demandé la coupure juste avant l'année (partagé avec le niveau massif).
+pub(crate) fn interruption_avant_demandee(dossier: &Path, annee: i32) -> bool {
+    INTERRUPTION_AVANT_L_ANNEE.lock().unwrap().contains(&(dossier.to_path_buf(), annee))
+}
+
+/// Vrai si un essai a demandé la coupure après le rangement du résultat de l'année.
+pub(crate) fn interruption_apres_demandee(dossier: &Path, annee: i32) -> bool {
+    INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap().contains(&(dossier.to_path_buf(), annee))
+}
+
 static INTERRUPTION_AVANT_L_ANNEE: std::sync::Mutex<Vec<(PathBuf, i32)>> = std::sync::Mutex::new(Vec::new());
 
 /// Pour les tests : le calcul par dalles qui écrit dans `dossier` s'arrête sur erreur juste avant l'année donnée (coupure
@@ -2252,7 +2262,7 @@ fn boucle_par_dalles_et_reprise(
         // On repart de t0 (rien à reprendre : autre clé ou état incomplet) : l'état ET les sorties de la tentative précédente sont
         // retirés, sinon des fichiers d'un autre découpage se mêleraient aux nouveaux (`cohorts/`, `cells/`).
         let _ = std::fs::remove_dir_all(racine);
-        for sous in ["cohorts", "cells"] {
+        for sous in ["trees", "cohorts", "cells"] {
             let _ = std::fs::remove_dir_all(dossier.join(sous));
         }
         let initial = match etat {
@@ -2323,7 +2333,7 @@ fn boucle_par_dalles_et_reprise(
 /// après t0, et sa valeur en fin d'années est écrite sur stderr. **Sans la variable (cas par défaut, avec ou sans
 /// `tiling_cells`), rien n'est remis à zéro** : `memory_peak_rss_bytes` de `run.json` reste le pic de tout le processus
 /// (contrat `run.schema.json`, critère M5a). Avec la variable, ce champ ne couvre plus que les années : mesure seulement.
-fn commencer_la_mesure_du_pic_des_annees() -> bool {
+pub(crate) fn commencer_la_mesure_du_pic_des_annees() -> bool {
     if std::env::var_os("SIMULATE_MESURE_PIC_ANNEES").is_none() {
         return false;
     }
@@ -2333,7 +2343,7 @@ fn commencer_la_mesure_du_pic_des_annees() -> bool {
 
 /// Le pic de mémoire résidente du processus depuis le dernier remise à zéro (`VmHWM` de `/proc/self/status`), en octets ;
 /// `None` hors de Linux.
-fn pic_de_memoire_residente_octets() -> Option<u64> {
+pub(crate) fn pic_de_memoire_residente_octets() -> Option<u64> {
     let statut = std::fs::read_to_string("/proc/self/status").ok()?;
     let ligne = statut.lines().find(|l| l.starts_with("VmHWM:"))?;
     let ko: u64 = ligne.split_whitespace().nth(1)?.parse().ok()?;
