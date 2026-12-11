@@ -1116,6 +1116,61 @@ pub struct Entrees {
     pub ser: Option<EntreesSer>,
     /// Côté des dalles de la convolution des graines (`simulate.regeneration.tiling_cells`) ; `None` : un seul tenant.
     pub tuiles_cote: Option<usize>,
+    /// Empreinte SHA-256 des fichiers d'entrée de la zone ([`empreinte_des_fichiers`]) : un des éléments de la clé de reprise
+    /// et du catalogue partagé par SER. Vide si les entrées ne viennent pas de fichiers (essais).
+    pub empreinte_des_fichiers: String,
+}
+
+/// Empreinte SHA-256 (hexadécimal) des fichiers d'entrée d'une zone : les fichiers du dossier (`*.tif`, `*.csv`, `*.yml`,
+/// `cohorts_init.parquet`) puis ceux de `params/` et de `trees_init/`, pris dans l'ordre des noms, chacun par son nom relatif et
+/// son contenu (lu en flux). Les sorties (`sim*`) et les données brutes (`ifn/`) n'y entrent pas. Une entrée modifiée change l'empreinte.
+pub fn empreinte_des_fichiers(dossier_zone: &Path) -> Result<String, Erreur> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut fichiers: Vec<PathBuf> = Vec::new();
+    let lire = |d: &Path| -> Result<Vec<PathBuf>, Erreur> {
+        let mut v: Vec<PathBuf> = std::fs::read_dir(d)
+            .map_err(|e| Erreur::entree_refusee(format!("{} : {e}", d.display())))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_file())
+            .collect();
+        v.sort();
+        Ok(v)
+    };
+    for p in lire(dossier_zone)? {
+        let nom = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if matches!(ext, "tif" | "csv" | "yml") || nom == "cohorts_init.parquet" {
+            fichiers.push(p);
+        }
+    }
+    for sous in ["params", "trees_init"] {
+        let d = dossier_zone.join(sous);
+        if d.is_dir() {
+            fichiers.extend(lire(&d)?);
+        }
+    }
+    let mut hache = Sha256::new();
+    let mut tampon = vec![0_u8; 1 << 20];
+    for p in &fichiers {
+        let relatif = p.strip_prefix(dossier_zone).unwrap_or(p).display().to_string();
+        hache.update(relatif.as_bytes());
+        hache.update([0_u8]);
+        let mut f = File::open(p).map_err(|e| Erreur::entree_refusee(format!("{} : {e}", p.display())))?;
+        loop {
+            let n = f.read(&mut tampon).map_err(|e| Erreur::entree_refusee(format!("{} : {e}", p.display())))?;
+            if n == 0 {
+                break;
+            }
+            hache.update(&tampon[..n]);
+        }
+        hache.update([0_u8]);
+    }
+    let mut texte = String::with_capacity(64);
+    for octet in hache.finalize().iter() {
+        texte.push_str(&format!("{octet:02x}"));
+    }
+    Ok(texte)
 }
 
 impl Entrees {
@@ -1246,6 +1301,7 @@ impl Entrees {
             regeneration,
             ser,
             tuiles_cote,
+            empreinte_des_fichiers: empreinte_des_fichiers(dossier_zone)?,
         })
     }
 }

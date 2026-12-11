@@ -357,6 +357,7 @@ pub fn zone_d_essai(years: u32) -> Entrees {
         regeneration: Vec::new(),
         ser: None,
         tuiles_cote: None,
+        empreinte_des_fichiers: String::new(),
     }
 }
 

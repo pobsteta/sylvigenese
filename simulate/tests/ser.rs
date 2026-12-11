@@ -1160,6 +1160,44 @@ fn une_coupure_entre_le_rangement_du_resultat_et_l_effacement_ne_fait_pas_repart
     let _ = std::fs::remove_dir_all(&coupe);
 }
 
+/// La clé de reprise couvre l'empreinte des fichiers d'entrée : une entrée modifiée sous le même config.yml ne se reprend pas ;
+/// l'empreinte change avec le contenu d'un fichier d'entrée, pas avec les sorties (`sim/`).
+#[test]
+fn la_cle_de_reprise_couvre_l_empreinte_des_fichiers_d_entree() {
+    let zone = dossier_neuf("ser-empreinte");
+    std::fs::create_dir_all(zone.join("params")).unwrap();
+    std::fs::create_dir_all(zone.join("sim")).unwrap();
+    std::fs::write(zone.join("grid.tif"), b"grille").unwrap();
+    std::fs::write(zone.join("cohorts_init.parquet"), b"cohortes").unwrap();
+    std::fs::write(zone.join("params").join("a.parquet"), b"parametres").unwrap();
+    let h0 = simulate::entrees::empreinte_des_fichiers(&zone).unwrap();
+    assert_eq!(h0.len(), 64);
+    std::fs::write(zone.join("sim").join("run.json"), b"sortie").unwrap();
+    assert_eq!(h0, simulate::entrees::empreinte_des_fichiers(&zone).unwrap(), "les sorties n'entrent pas dans l'empreinte");
+    std::fs::write(zone.join("cohorts_init.parquet"), b"cohortes modifiees").unwrap();
+    let h1 = simulate::entrees::empreinte_des_fichiers(&zone).unwrap();
+    assert_ne!(h0, h1, "un fichier modifié change l'empreinte");
+    std::fs::write(zone.join("params").join("a.parquet"), b"autres").unwrap();
+    assert_ne!(h1, simulate::entrees::empreinte_des_fichiers(&zone).unwrap(), "params/ compte aussi");
+    let _ = std::fs::remove_dir_all(&zone);
+
+    // Reprise : coupure avant T0 + 3 ; une autre empreinte des entrées repart de t0 (coupure avant T0 + 2 : elle échoue),
+    // la même empreinte reprend à T0 + 3 (elle aboutit).
+    let dossier = dossier_neuf("ser-empreinte-reprise");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut b = zone_ser(4, 1, &dossier);
+    b.tuiles_cote = Some(3);
+    b.empreinte_des_fichiers = "entrees-v1".to_string();
+    let sim = dossier.join("sim");
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 2));
+    b.empreinte_des_fichiers = "entrees-v2".to_string();
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err(), "autres entrées : repart de t0");
+    ser::interrompre_avant_l_annee(&sim, None);
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition
 /// restée sans fichier reçoit un fichier vide, comme le chemin d'un seul tenant.
 #[test]

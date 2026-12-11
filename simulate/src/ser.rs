@@ -2043,21 +2043,29 @@ fn boucle_par_dalles(
     resultat
 }
 
-static INTERRUPTION_AVANT_L_ANNEE: std::sync::Mutex<Option<(PathBuf, i32)>> = std::sync::Mutex::new(None);
+static INTERRUPTION_AVANT_L_ANNEE: std::sync::Mutex<Vec<(PathBuf, i32)>> = std::sync::Mutex::new(Vec::new());
 
 /// Pour les tests : le calcul par dalles qui écrit dans `dossier` s'arrête sur erreur juste avant l'année donnée (coupure
 /// simulée) ; `None` la lève. Liée au dossier, elle ne touche pas les calculs des autres tests.
 #[doc(hidden)]
 pub fn interrompre_avant_l_annee(dossier: &Path, annee: Option<i32>) {
-    *INTERRUPTION_AVANT_L_ANNEE.lock().unwrap() = annee.map(|a| (dossier.to_path_buf(), a));
+    let mut liste = INTERRUPTION_AVANT_L_ANNEE.lock().unwrap();
+    liste.retain(|(d, _)| d != dossier);
+    if let Some(a) = annee {
+        liste.push((dossier.to_path_buf(), a));
+    }
 }
 
-static INTERRUPTION_APRES_LE_RANGEMENT: std::sync::Mutex<Option<(PathBuf, i32)>> = std::sync::Mutex::new(None);
+static INTERRUPTION_APRES_LE_RANGEMENT: std::sync::Mutex<Vec<(PathBuf, i32)>> = std::sync::Mutex::new(Vec::new());
 
 /// Pour les tests : coupure simulée entre le rangement du résultat de l'année et l'effacement de l'année précédente.
 #[doc(hidden)]
 pub fn interrompre_apres_le_rangement(dossier: &Path, annee: Option<i32>) {
-    *INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap() = annee.map(|a| (dossier.to_path_buf(), a));
+    let mut liste = INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap();
+    liste.retain(|(d, _)| d != dossier);
+    if let Some(a) = annee {
+        liste.push((dossier.to_path_buf(), a));
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -2125,8 +2133,13 @@ fn boucle_par_dalles_et_reprise(
     let g = &moteur.entrees.grille;
     let dalles = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?.dalles();
     // Clé du calcul : empreinte de `config.yml` (paramètres, scénario, années, côté), version du moteur, t0 et côté de dalle.
-    // Les fichiers d'entrée eux-mêmes ne sont pas hachés ici (étape 4 du plan : clé du catalogue partagé par SER).
-    let cle_du_calcul = crate::catalogue::cle_de_reprise(config_sha256, env!("CARGO_PKG_VERSION"), &format!("t0={t0}"), cote);
+    // Les fichiers d'entrée y sont hachés (`empreinte_des_fichiers`) : c'est aussi la clé du catalogue partagé par SER.
+    let cle_du_calcul = crate::catalogue::cle_de_reprise(
+        config_sha256,
+        env!("CARGO_PKG_VERSION"),
+        &format!("t0={t0};fichiers={}", moteur.entrees.empreinte_des_fichiers),
+        cote,
+    );
     let mut derniere = t0;
     let reprise = if racine.exists() { lire_la_reprise(racine, &dalles, t0, reglages.years, cote, &cle_du_calcul) } else { None };
     let nombre_de_dalles = dalles.len();
@@ -2169,7 +2182,7 @@ fn boucle_par_dalles_et_reprise(
     let mesure_des_annees = commencer_la_mesure_du_pic_des_annees();
     for rang in (derniere - t0 + 1)..=(reglages.years as i32) {
         let annee = t0 + rang;
-        if INTERRUPTION_AVANT_L_ANNEE.lock().unwrap().as_ref() == Some(&(dossier.to_path_buf(), annee)) {
+        if INTERRUPTION_AVANT_L_ANNEE.lock().unwrap().contains(&(dossier.to_path_buf(), annee)) {
             return Err(Erreur::interne(format!("interruption demandée avant l'année {annee} (essai)")));
         }
         let debut_pas = Instant::now();
@@ -2180,7 +2193,7 @@ fn boucle_par_dalles_et_reprise(
         }
         ranger_le_resultat(racine, annee, &cle_du_calcul, &resultat)?;
         // Le résultat est rangé AVANT d'effacer l'état de l'année précédente.
-        if INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap().as_ref() == Some(&(dossier.to_path_buf(), annee)) {
+        if INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap().contains(&(dossier.to_path_buf(), annee)) {
             return Err(Erreur::interne(format!("interruption demandée après le rangement de l'année {annee} (essai)")));
         }
         crate::catalogue::supprimer_annee_precedente(&racine.join((annee - 1).to_string()), &dossiers, &format!("e7c-{cote}-{annee}"))?;
