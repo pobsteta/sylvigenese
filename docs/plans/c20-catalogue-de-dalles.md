@@ -76,7 +76,25 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   de l'une n'est pas une dalle de l'autre), ou (b) si une décision de Pascal crée le lien massif → SER (le massif lirait des
   semenciers ou des cohortes calculés au niveau SER). **Je n'ai donc pas codé la lecture du catalogue partagé** (consigne : le dire
   avant de coder) ; question posée à Pascal.
-- **Reste** : niveau massif par dalles (non commencé, budget) ; catalogue partagé par SER (attend la réponse sur le lien) ;
+- **Étape 9 (reprise 14, 11/12/2026) : niveau massif (cohortes) par dalles, en mémoire.** Fait : `massif_dalles::pas_annuel_cohortes_par_dalles`
+  (fenêtre = cœur + bande max(K, 1) ; les cellules de la bande sont **non simulées** dans la fenêtre, comme la zone tampon : sources de
+  graines et de concurrence seulement ; maximum de |Q| de toute la grille imposé aux fenêtres par une première passe,
+  `pas::maxima_des_arrivees`). Identités : `Cellules::identifiants_globaux` garde le `cell_id` de la grille entière pour le numéro
+  d'arbre, le `tree_id` des recrues et le tirage du nombre de recrues (le §4 de ce plan avait déjà rendu l'identité indépendante d'un
+  compteur global) ; les signalements de fenêtre sont remis en `cell_id` global. Comptes : seuls les arbres et cellules de cœur
+  (`identifiants_globaux` posé : défaut inchangé). Branché dans `sorties::boucle` derrière `simulate.regeneration.tiling_cells`
+  (mode cohorts, niveau massif) ; **le chemin sans la clé est inchangé**. Preuve : tests `ser.rs` (arbres, identités, H_dom, semis,
+  comptes, signalements, 4 ans, dalles de 3 et de 4, sources inégales et seuil |Q| de 20 %) et de bout en bout (`trees/`, `cells/`,
+  `run.json`, `flags.parquet`) ; mutations détectées : bande K − 1, identité locale au lieu de globale, comptage des arbres de bande,
+  maximum de |Q| non imposé, bande du branchement. **Limites** : (1) l'état des arbres et des semis de toute la grille reste en
+  mémoire, **la clé ne réduit donc pas encore la mémoire du massif** ; je n'ai pas écrit d'estimation « par dalles » du massif :
+  sans état sur disque elle n'aurait pas d'objet, et Marsannay n'a pas de zone massif en mode cohorts à mesurer ; (2) pas d'état
+  sur disque ni de reprise pour le massif : la mécanique du SER (`etat_dalles.rs`) suppose un état de taille fixe par cellule
+  (tiges par classe), alors que celui des arbres est de longueur variable par cellule (numéro, identifiant, position) : il faut
+  un format d'état d'arbres par dalle, des arbres qui changent de cellule d'une année à l'autre (ils restent dans la leur ici) et
+  le rangement des recrues ; (3) chaque fenêtre balaie tous les arbres (à indexer par dalle avant C20) ; (4) `valeurs_mises_a_zero`
+  n'est pas invariante (exception de la spec).
+- **Reste** : état sur disque et reprise du massif ; catalogue partagé par SER (attend la réponse sur le lien) ;
   `sim/catalogue.json` ; mesure de C20.
 - **Mesure après l'étape 8, Marsannay 20 m (cohortes PROVISOIRES, dalles de 64, 3 ans, 2 fils, 11/12/2026)** : sorties identiques au
   seul tenant (260 670 puis 312 804 lignes de `cohorts/`, 52 134 puis 53 288 de `cells/`, recrues 39 186, morts 20 070, cellules mêlées
