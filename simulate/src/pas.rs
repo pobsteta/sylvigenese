@@ -105,9 +105,21 @@ pub struct Cellules {
     pub nombre_bandes: usize,
     /// Table explicite essence → bande (rang à partir de 0), exigée s'il y a plusieurs bandes (T4).
     pub bande_par_essence: Vec<(String, usize)>,
+    /// Calcul par dalles du niveau massif : le `cell_id` de la **grille entière** de chaque cellule de la fenêtre. Les identités
+    /// (numéro d'arbre, `tree_id` des recrues, tirages du nombre de recrues) en dépendent : elles ne doivent pas changer avec
+    /// le découpage. `None` : les cellules sont celles de la grille entière.
+    pub identifiants_globaux: Option<Vec<u64>>,
 }
 
 impl Cellules {
+    /// Le `cell_id` de la grille entière de la cellule `cellule` (elle-même sans découpage).
+    pub fn identifiant_global(&self, cellule: usize) -> u64 {
+        match &self.identifiants_globaux {
+            Some(ids) => ids[cellule],
+            None => cellule as u64,
+        }
+    }
+
     /// Vérifie les longueurs et la table des bandes. Code 2 sinon.
     pub fn verifier(&self) -> Result<(), Erreur> {
         let n = self.geometrie.nombre_cellules();
@@ -423,6 +435,37 @@ fn avec_contexte(erreur: Erreur, annee: i32, entite: &str) -> Erreur {
     }
 }
 
+/// Le maximum de |Q| (arrivées de graines après convolution) de chaque essence candidate sur les cellules `coeur`, pour l'état
+/// figé `etat` : première passe du calcul par dalles du niveau massif (le maximum de toute la grille, imposé ensuite aux fenêtres
+/// par [`Regeneration::maximum_impose`], est le maximum des maxima des cœurs).
+pub fn maxima_des_arrivees(
+    etat: &EtatArbres,
+    cellules: &Cellules,
+    modeles: &Modeles,
+    regeneration: &Regeneration,
+    coeur: &[bool],
+) -> Result<Vec<f64>, Erreur> {
+    let geometrie = &cellules.geometrie;
+    let n = geometrie.nombre_cellules();
+    let index = concurrence::indexer(etat, geometrie)?;
+    let essence_de = essences_des_arbres(etat, modeles)?;
+    let mut maxima = vec![0.0_f64; modeles.candidates.len()];
+    for (rang_candidat, essence) in modeles.candidates.iter().enumerate() {
+        let p = &regeneration.parametres[rang_candidat];
+        let graines = graines_produites(etat, &index, &essence_de, *essence, p, n);
+        if !graines.iter().any(|g| *g > 0.0) {
+            continue;
+        }
+        let recu = regeneration.plan.convoluer(&graines, &regeneration.spectres[rang_candidat])?;
+        for cellule in 0..n {
+            if coeur[cellule] {
+                maxima[rang_candidat] = maxima[rang_candidat].max(recu[cellule].abs());
+            }
+        }
+    }
+    Ok(maxima)
+}
+
 // ------------------------------------------------------------------------------------------
 // Résultat d'un pas
 
@@ -599,6 +642,10 @@ fn bilan_cellules(
     signalements: &mut Vec<Signalement>,
 ) {
     for cellule in 0..avancees.len() {
+        // Calcul par dalles : les cellules de la bande d'échange ne comptent pas (elles sont comptées dans la dalle voisine).
+        if cellules.identifiants_globaux.is_some() && !cellules.simulee[cellule] {
+            continue;
+        }
         if resumes[cellule].melee {
             comptes.cellules_melees += 1;
         }
@@ -975,7 +1022,7 @@ fn compter_recrues(
         let n = recrutement::nombre_de_recrues(
             graine,
             annee,
-            cellule as u64,
+            cellules.identifiant_global(cellule),
             &modele.espece,
             modele.packee,
             lambda,
@@ -1024,14 +1071,14 @@ fn creer_recrues(
         )
         .map_err(|e| avec_contexte(e, annee, &entite))?;
         for _ in 0..*n {
-            let numero = identite(cellule as u64, annee, rang_dans_cellule);
+            let numero = identite(cellules.identifiant_global(cellule), annee, rang_dans_cellule);
             let (x, y) =
                 recrutement::position(graine, annee, numero, modele.packee, x_ouest, y_nord, cote);
             recrues.push((
                 numero,
                 *essence,
                 ArbreNouveau {
-                    tree_id: recrutement::tree_id_recrue(cellule as u64, annee, rang_dans_cellule),
+                    tree_id: recrutement::tree_id_recrue(cellules.identifiant_global(cellule), annee, rang_dans_cellule),
                     espece: modele.espece.clone(),
                     cellule: cellule as u64,
                     x,
@@ -1136,6 +1183,10 @@ fn debut_du_pas(
         nouvel.d130[rang] = arbre.d130;
         nouvel.h[rang] = arbre.h;
         nouvel.vivant[rang] = !arbre.mort;
+        // Calcul par dalles : seuls les arbres des cellules de cœur sont comptés.
+        if cellules.identifiants_globaux.is_some() && !cellules.simulee[etat.cellule[rang] as usize] {
+            continue;
+        }
         comptes.sorties_domaine.ajouter(&arbre.sorties);
         if concurrences[rang].au_bord {
             comptes.disques_au_bord += 1;
@@ -1759,7 +1810,7 @@ pub fn pas_annuel_cohortes(
                 let demandees = recrutement::nombre_de_recrues(
                     graine,
                     annee,
-                    cellule as u64,
+                    cellules.identifiant_global(cellule),
                     &modele.espece,
                     modele.packee,
                     lambda,

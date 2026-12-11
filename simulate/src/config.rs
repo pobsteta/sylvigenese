@@ -46,6 +46,8 @@ pub struct Reglages {
     pub regeneration: Option<BlocRegeneration>,
     /// Réglages du niveau SER (exigés si `level: ser`, ADR 0006).
     pub ser: Option<BlocSer>,
+    /// Réglages du calcul par dalles (facultatifs).
+    pub tiling: Option<BlocTiling>,
 }
 
 /// Le bloc `simulate.ser` de config.yml (réglages numériques du niveau SER, ADR 0006).
@@ -65,6 +67,14 @@ pub struct ReglagesSer {
     pub classes: usize,
     /// Une année écrite sur `pas_ecriture` (au moins 1), plus t0 et la dernière.
     pub pas_ecriture: u32,
+}
+
+/// Le bloc `simulate.tiling` de config.yml.
+#[derive(Debug, Deserialize)]
+pub struct BlocTiling {
+    /// Plafond de mémoire (Go) du calcul par dalles : si l'estimation prudente des années par dalles le dépasse, rien n'est lancé
+    /// (code 4). Absent : pas de plafond.
+    pub memory_ceiling_gb: Option<f64>,
 }
 
 /// Le bloc `simulate.regeneration` de config.yml (réglages numériques, non écologiques).

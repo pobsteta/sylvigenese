@@ -509,7 +509,7 @@ pub struct EtatSer {
 }
 
 /// Les totaux de la simulation qui sont des espérances (tiges, et non arbres) : recrues et morts.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TotauxSer {
     /// Σ recrues/ha × aire de la cellule.
     pub recrues: f64,
@@ -929,6 +929,7 @@ pub fn initialiser_t0(moteur: &Moteur, tiges: Vec<f32>, t0: i32) -> Result<(Etat
             for (i, h) in h_bloc.iter_mut().enumerate() {
                 let rang = numero * CELLULES_PAR_BLOC + i;
                 let cellule = moteur.foret.cellule_de_rang[rang] as usize;
+                let mut bilan_cellule = BilanBloc::default();
                 let (h_fin, couvert) = etape_cellule(
                     moteur,
                     &tiges_bloc[i * sk..(i + 1) * sk],
@@ -937,8 +938,12 @@ pub fn initialiser_t0(moteur: &Moteur, tiges: Vec<f32>, t0: i32) -> Result<(Etat
                     t0,
                     Some(t0),
                     &mut ba,
-                    &mut bloc,
+                    &mut bilan_cellule,
                 )?;
+                // Par dalles : seules les cellules de cœur comptent (celles de la bande le sont dans la dalle voisine).
+                if moteur.compte(numero * CELLULES_PAR_BLOC + i) {
+                    bloc.ajouter(bilan_cellule);
+                }
                 *h = h_fin;
                 couvert_bloc[i] = couvert;
             }
@@ -1028,7 +1033,7 @@ pub fn initialiser_t0(moteur: &Moteur, tiges: Vec<f32>, t0: i32) -> Result<(Etat
 // Le pas annuel
 
 /// Ce que rend un pas : comptes, signalements (cellules, puis trouées), totaux en espérance.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ResultatPasSer {
     pub comptes: Comptes,
     pub signalements: Vec<Signalement>,
@@ -1446,10 +1451,19 @@ pub fn simuler_et_ecrire(entrees: &Entrees, lancement: &Lancement, dossier: &Pat
     let moteur = Moteur::preparer(entrees, donnees)?;
 
     // Avant toute lecture des cohortes et toute écriture : la mémoire (T7).
-    let memoire_estimee = memoire::estimer_ser(&moteur.besoin())?;
+    // Avec `tiling_cells`, l'état de la grille entière n'est pas en mémoire : la garde compare l'estimation PRUDENTE des années par
+    // dalles (qui couvre t0, lu par dalles) à la mémoire disponible, non celle d'un seul tenant (C20 serait refusé à tort).
+    let memoire_estimee = match entrees.tuiles_cote {
+        Some(cote) if lancement.inject_nan != Some(reglages.t0) => {
+            memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, moteur.regeneration.plan.demi_largeur as u64)?
+        }
+        _ => memoire::estimer_ser(&moteur.besoin())?,
+    };
     memoire::verifier(memoire_estimee, lancement.memoire_disponible)?;
 
-    if dossier.exists() {
+    // Un dossier existant n'est accepté que pour reprendre un calcul par dalles interrompu : il garde son `etat_dalles`.
+    let reprise_possible = entrees.tuiles_cote.is_some() && dossier.join("etat_dalles").is_dir();
+    if dossier.exists() && !reprise_possible {
         return Err(Erreur::interne(format!("le dossier de sortie {} existe déjà", dossier.display())));
     }
     std::fs::create_dir_all(dossier)
@@ -1518,6 +1532,15 @@ fn boucle(
     let mut memoire_maximale = memoire_estimee;
 
     let debut = Instant::now();
+    // Avec `tiling_cells`, l'état de t0 est lu et calculé dalle par dalle : l'état de toute la grille n'est jamais en mémoire.
+    // (Seule exception : `--inject-nan` à t0, qui a besoin de l'état entier.)
+    if let Some(cote) = moteur.entrees.tuiles_cote {
+        if lancement.inject_nan != Some(t0) {
+            return boucle_par_dalles(
+                moteur, donnees, dossier, &lancement.config_sha256, None, comptes, signalements, totaux, &ecrites, cote, memoire_maximale,
+            );
+        }
+    }
     let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
     let valeurs = moteur.valeurs_etat();
     let mut tiges: Vec<f32> = Vec::new();
@@ -1540,7 +1563,9 @@ fn boucle(
     comptes.ajouter(&comptes_t0);
     signalements.extend(signalements_t0);
     if let Some(cote) = moteur.entrees.tuiles_cote {
-        return boucle_par_dalles(moteur, donnees, dossier, etat, comptes, signalements, totaux, &ecrites, cote, memoire_maximale);
+        return boucle_par_dalles(
+            moteur, donnees, dossier, &lancement.config_sha256, Some(etat), comptes, signalements, totaux, &ecrites, cote, memoire_maximale,
+        );
     }
     let calcul_t0 = debut.elapsed().as_secs_f64();
     let debut_ecriture = Instant::now();
@@ -1825,7 +1850,9 @@ pub fn pas_annuel_par_dalles_sans_garde(
         let mut etat_fenetre = etat_de_la_fenetre(etat, &f, sk);
         let resultat = pas_annuel(&m, &mut etat_fenetre, annee)?;
         bilan.comptes.ajouter(&resultat.comptes);
-        bilan.signalements.extend(resultat.signalements);
+        let mut signalements_fenetre = resultat.signalements;
+        globaliser_les_signalements(&mut signalements_fenetre, &f.cellules_globales);
+        bilan.signalements.extend(signalements_fenetre);
         bilan.totaux.recrues += resultat.totaux.recrues;
         bilan.totaux.morts += resultat.totaux.morts;
         for (local, global) in f.rang_global.iter().enumerate() {
@@ -1895,6 +1922,23 @@ fn terminer_dalle(
     Ok(())
 }
 
+/// Les signalements d'une fenêtre portent le `cell_id` **de la fenêtre** ; on les remet dans la numérotation de la grille entière
+/// (`cellules_globales[local]`), comme d'un seul tenant.
+#[doc(hidden)]
+pub fn globaliser_les_signalements(signalements: &mut [Signalement], cellules_globales: &[usize]) {
+    for signalement in signalements.iter_mut() {
+        // Seules les sortes de cellule : un `tree_id` écrit en chiffres n'est pas un numéro de cellule.
+        if !controles::sorte_de_cellule(&signalement.sorte) {
+            continue;
+        }
+        if let Ok(local) = signalement.entite.parse::<usize>() {
+            if let Some(globale) = cellules_globales.get(local) {
+                signalement.entite = globale.to_string();
+            }
+        }
+    }
+}
+
 fn numero_de_dalle(dalle: &crate::catalogue::Dalle, decoupage: &crate::catalogue::Decoupage) -> usize {
     dalle.ligne_de_dalles * decoupage.largeur.div_ceil(decoupage.cote) + dalle.colonne_de_dalles
 }
@@ -1913,6 +1957,23 @@ pub fn pas_annuel_par_dalles_disque(
     bande: usize,
     sorties: Option<&Path>,
 ) -> Result<ResultatPasSer, Erreur> {
+    let (resultat, dossiers) = pas_par_dalles_sans_effacement(moteur, donnees, racine, annee, cote, bande, sorties)?;
+    crate::catalogue::supprimer_annee_precedente(&racine.join((annee - 1).to_string()), &dossiers, &format!("e7c-{cote}-{annee}"))?;
+    Ok(resultat)
+}
+
+/// Le pas de [`pas_annuel_par_dalles_disque`] **sans** effacer l'année `annee − 1` : rend le résultat et les dossiers des
+/// dalles de `annee`. La boucle range d'abord le résultat de l'année, puis efface `annee − 1` : une coupure entre les deux
+/// laisse un état que la reprise sait lire.
+fn pas_par_dalles_sans_effacement(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    racine: &Path,
+    annee: i32,
+    cote: usize,
+    bande: usize,
+    sorties: Option<&Path>,
+) -> Result<(ResultatPasSer, Vec<PathBuf>), Erreur> {
     let demi_largeur = moteur.regeneration.plan.demi_largeur;
     if bande < demi_largeur {
         return Err(Erreur::entree_refusee(format!(
@@ -1973,28 +2034,172 @@ pub fn pas_annuel_par_dalles_disque(
             crate::etat_dalles::fenetre(racine, annee - 1, &dalles, &fenetre, &f.rang_global, sk, &classes, &cle_avant)?;
         let resultat = pas_annuel(&m, &mut etat_fenetre, annee)?;
         bilan.comptes.ajouter(&resultat.comptes);
-        bilan.signalements.extend(resultat.signalements);
+        let mut signalements_fenetre = resultat.signalements;
+        globaliser_les_signalements(&mut signalements_fenetre, &f.cellules_globales);
+        bilan.signalements.extend(signalements_fenetre);
         bilan.totaux.recrues += resultat.totaux.recrues;
         bilan.totaux.morts += resultat.totaux.morts;
         terminer_dalle(racine, annee, dalle, numero_de_dalle(dalle, &decoupage), &f, &m, &etat_fenetre, sk, &cle, sorties)?;
     }
-    crate::catalogue::supprimer_annee_precedente(&racine.join((annee - 1).to_string()), &dossiers, &cle)?;
-    Ok(ResultatPasSer {
-        comptes: bilan.comptes,
-        signalements: bilan.signalements,
-        totaux: bilan.totaux,
-    })
+    Ok((
+        ResultatPasSer {
+            comptes: bilan.comptes,
+            signalements: bilan.signalements,
+            totaux: bilan.totaux,
+        },
+        dossiers,
+    ))
 }
 
 /// La simulation du niveau SER avec `tiling_cells` : l'état de t0 est rangé sur disque par dalle (et écrit en sortie), libéré
 /// de la mémoire, puis chaque année se calcule dalle par dalle depuis le disque ([`pas_annuel_par_dalles_disque`]).
-/// **Limite** : la lecture des cohortes de t0 reste d'un seul tenant (l'état de t0 de toute la grille est en mémoire le temps
+/// Depuis l'étape 8, t0 est lu et calculé dalle par dalle ([`ecrire_etat_initial_par_dalles_depuis_le_fichier`]) : l'état de toute
+/// la grille n'est jamais en mémoire. Seule exception, `--inject-nan` à t0, qui passe par [`ecrire_etat_initial_par_dalles`] : la
+/// lecture reste d'un seul tenant (l'état de t0 de toute la grille est en mémoire le temps
 /// d'être réparti en dalles).
+///
+/// **Fin et reprise** (décision de Pascal du 11/12/2026) : `sim/etat_dalles` est effacé quand le calcul aboutit. Sur erreur
+/// (ou coupure), il est **conservé** et un message dit où il est ; relancer le même calcul (mêmes entrées, même
+/// `tiling_cells`) reprend après la dernière année complète, dont le résultat (comptes, signalements, totaux) est rangé
+/// dans `resultat-<année>.json`. Une clé différente (côté, t0, nombre d'années) ou un état incomplet : le calcul repart de t0.
 fn boucle_par_dalles(
     moteur: &Moteur,
     donnees: &EntreesSer,
     dossier: &Path,
-    etat: EtatSer,
+    config_sha256: &str,
+    etat: Option<EtatSer>,
+    comptes: Comptes,
+    signalements: Vec<Signalement>,
+    totaux: TotauxSer,
+    ecrites: &[i32],
+    cote: usize,
+    memoire_maximale: u64,
+) -> Result<(Comptes, Vec<Signalement>, TotauxSer, u64), Erreur> {
+    let racine = dossier.join("etat_dalles");
+    verifier_les_gardes_du_calcul_par_dalles(moteur, dossier, cote)?;
+    let resultat = boucle_par_dalles_et_reprise(moteur, donnees, dossier, &racine, config_sha256, etat, comptes, signalements, totaux, ecrites, cote, memoire_maximale);
+    if resultat.is_ok() {
+        let _ = std::fs::remove_dir_all(&racine);
+    } else if racine.exists() {
+        eprintln!(
+            "[simulate] niveau SER par dalles : arrêt sur erreur ; l'état par dalles est CONSERVÉ dans {} ; relancer le même \
+             calcul (mêmes entrées, même tiling_cells) le reprend après la dernière année complète",
+            racine.display()
+        );
+    }
+    resultat
+}
+
+/// Les gardes du lancement du calcul par dalles, avant toute écriture d'état : (1) le plafond de mémoire
+/// `simulate.tiling.memory_ceiling_gb`, s'il est donné, contre l'estimation **prudente** des années par dalles
+/// ([`memoire::estimer_ser_annees_par_dalles`]) ; (2) la place libre du disque contre l'état de deux années.
+fn verifier_les_gardes_du_calcul_par_dalles(moteur: &Moteur, dossier: &Path, cote: usize) -> Result<(), Erreur> {
+    let bande = moteur.regeneration.plan.demi_largeur;
+    if let Some(plafond) = moteur.entrees.plafond_memoire_octets {
+        let estimation = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, bande as u64)?;
+        if estimation > plafond {
+            return Err(Erreur::memoire_insuffisante(format!(
+                "niveau SER par dalles : l'estimation prudente de la mémoire des années ({estimation} octets, dalles de {cote} cellules) \
+                 dépasse simulate.tiling.memory_ceiling_gb ({plafond} octets) ; réduire tiling_cells ou relever le plafond, rien n'est lancé"
+            )));
+        }
+    }
+    let nf = moteur.foret.nombre() as u64;
+    let classes_semis: u64 = moteur.regeneration.parametres.iter().map(|p| p.classes() as u64).sum();
+    let par_annee = 4 * moteur.valeurs_etat() as u64 + nf * (8 + 8) + 8 * nf * classes_semis;
+    crate::catalogue::verifier_disque_pour(crate::catalogue::disque_libre_octets(dossier)?, 2 * par_annee, dossier)
+}
+
+static INTERRUPTION_AVANT_L_ANNEE: std::sync::Mutex<Vec<(PathBuf, i32)>> = std::sync::Mutex::new(Vec::new());
+
+/// Pour les tests : le calcul par dalles qui écrit dans `dossier` s'arrête sur erreur juste avant l'année donnée (coupure
+/// simulée) ; `None` la lève. Liée au dossier, elle ne touche pas les calculs des autres tests.
+#[doc(hidden)]
+pub fn interrompre_avant_l_annee(dossier: &Path, annee: Option<i32>) {
+    let mut liste = INTERRUPTION_AVANT_L_ANNEE.lock().unwrap();
+    liste.retain(|(d, _)| d != dossier);
+    if let Some(a) = annee {
+        liste.push((dossier.to_path_buf(), a));
+    }
+}
+
+static INTERRUPTION_APRES_LE_RANGEMENT: std::sync::Mutex<Vec<(PathBuf, i32)>> = std::sync::Mutex::new(Vec::new());
+
+/// Pour les tests : coupure simulée entre le rangement du résultat de l'année et l'effacement de l'année précédente.
+#[doc(hidden)]
+pub fn interrompre_apres_le_rangement(dossier: &Path, annee: Option<i32>) {
+    let mut liste = INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap();
+    liste.retain(|(d, _)| d != dossier);
+    if let Some(a) = annee {
+        liste.push((dossier.to_path_buf(), a));
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ResultatEnregistre {
+    cle: String,
+    resultat: ResultatPasSer,
+}
+
+fn chemin_du_resultat(racine: &Path, annee: i32) -> PathBuf {
+    racine.join(format!("resultat-{annee}.json"))
+}
+
+fn ranger_le_resultat(racine: &Path, annee: i32, cle: &str, resultat: &ResultatPasSer) -> Result<(), Erreur> {
+    let chemin = chemin_du_resultat(racine, annee);
+    let provisoire = chemin.with_extension("tmp");
+    let octets = serde_json::to_vec(&serde_json::json!({ "cle": cle, "resultat": resultat }))
+        .map_err(|e| Erreur::interne(format!("reprise : résultat de l'année {annee} : {e}")))?;
+    std::fs::write(&provisoire, octets).map_err(|e| Erreur::interne(format!("reprise : {} : {e}", provisoire.display())))?;
+    std::fs::rename(&provisoire, &chemin).map_err(|e| Erreur::interne(format!("reprise : {} : {e}", chemin.display())))
+}
+
+/// Les années déjà calculées d'un état conservé : `(dernière année complète, leurs résultats dans l'ordre)`, ou `None` si
+/// rien ne peut être repris (pas d'état, autre clé, état de la dernière année incomplet).
+fn lire_la_reprise(
+    racine: &Path,
+    dalles: &[crate::catalogue::Dalle],
+    t0: i32,
+    annees: u32,
+    cote: usize,
+    cle_du_calcul: &str,
+) -> Option<(i32, Vec<ResultatPasSer>)> {
+    let mut resultats = Vec::new();
+    let mut derniere = t0;
+    for annee in t0..=(t0 + annees as i32) {
+        let Ok(octets) = std::fs::read(chemin_du_resultat(racine, annee)) else {
+            if annee == t0 {
+                return None;
+            }
+            break;
+        };
+        let Ok(lu) = serde_json::from_slice::<ResultatEnregistre>(&octets) else {
+            if annee == t0 {
+                return None;
+            }
+            break;
+        };
+        if lu.cle != cle_du_calcul {
+            if annee == t0 {
+                return None;
+            }
+            break;
+        }
+        resultats.push(lu.resultat);
+        derniere = annee;
+    }
+    let cle_etat = format!("e7c-{cote}-{derniere}");
+    let complet = dalles.iter().all(|d| crate::catalogue::est_fait(&crate::catalogue::dossier_de_dalle(racine, derniere, d), &cle_etat));
+    if complet { Some((derniere, resultats)) } else { None }
+}
+
+fn boucle_par_dalles_et_reprise(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    dossier: &Path,
+    racine: &Path,
+    config_sha256: &str,
+    etat: Option<EtatSer>,
     mut comptes: Comptes,
     mut signalements: Vec<Signalement>,
     mut totaux: TotauxSer,
@@ -2005,28 +2210,94 @@ fn boucle_par_dalles(
     let reglages = &moteur.entrees.reglages;
     let t0 = reglages.t0;
     let bande = moteur.regeneration.plan.demi_largeur;
-    let racine = dossier.join("etat_dalles");
-    // L'état par dalles est effacé à la sortie, y compris sur erreur.
-    let _nettoyage = EffaceAuDrop(racine.clone());
-    let nombre_de_dalles = ecrire_etat_initial_par_dalles(moteur, donnees, &racine, Some(dossier), &etat, cote)?;
-    drop(etat);
+    let g = &moteur.entrees.grille;
+    let dalles = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?.dalles();
+    // Clé du calcul : empreinte de `config.yml` (paramètres, scénario, années, côté), version du moteur, t0 et côté de dalle.
+    // Les fichiers d'entrée y sont hachés (`empreinte_des_fichiers`) : c'est aussi la clé du catalogue partagé par SER.
+    let cle_du_calcul = crate::catalogue::cle_de_reprise(
+        config_sha256,
+        env!("CARGO_PKG_VERSION"),
+        &format!("t0={t0};fichiers={}", moteur.entrees.empreinte_des_fichiers),
+        cote,
+    );
+    let mut derniere = t0;
+    let reprise = if racine.exists() { lire_la_reprise(racine, &dalles, t0, reglages.years, cote, &cle_du_calcul) } else { None };
+    let nombre_de_dalles = dalles.len();
+    if let Some((annee_reprise, resultats)) = reprise {
+        eprintln!("[simulate] niveau SER par dalles : REPRISE après l'année {annee_reprise} (état conservé dans {})", racine.display());
+        // Les résultats rangés commencent à t0 : les cumuls reçus (t0 lu d'un seul tenant) sont remplacés. t0 n'est pas relu.
+        comptes = Comptes::default();
+        signalements = Vec::new();
+        totaux = TotauxSer::default();
+        for r in resultats {
+            comptes.ajouter(&r.comptes);
+            signalements.extend(r.signalements);
+            totaux.recrues += r.totaux.recrues;
+            totaux.morts += r.totaux.morts;
+        }
+        derniere = annee_reprise;
+        // Coupure entre le rangement du résultat et l'effacement de l'année précédente : on termine l'effacement.
+        if derniere > t0 {
+            let dossiers: Vec<PathBuf> = dalles.iter().map(|d| crate::catalogue::dossier_de_dalle(racine, derniere, d)).collect();
+            crate::catalogue::supprimer_annee_precedente(&racine.join((derniere - 1).to_string()), &dossiers, &format!("e7c-{cote}-{derniere}"))?;
+        }
+        // Les sorties des années à refaire (écrites en partie avant la coupure) sont retirées.
+        for annee in (derniere + 1)..=(t0 + reglages.years as i32) {
+            for sous in ["cohorts", "cells"] {
+                let _ = std::fs::remove_dir_all(dossier.join(sous).join(format!("year={annee}")));
+            }
+        }
+        drop(etat);
+    } else {
+        // On repart de t0 (rien à reprendre : autre clé ou état incomplet) : l'état ET les sorties de la tentative précédente sont
+        // retirés, sinon des fichiers d'un autre découpage se mêleraient aux nouveaux (`cohorts/`, `cells/`).
+        let _ = std::fs::remove_dir_all(racine);
+        for sous in ["cohorts", "cells"] {
+            let _ = std::fs::remove_dir_all(dossier.join(sous));
+        }
+        let initial = match etat {
+            Some(e) => {
+                ecrire_etat_initial_par_dalles(moteur, donnees, racine, Some(dossier), &e, cote)?;
+                ResultatPasSer { comptes: comptes.clone(), signalements: signalements.clone(), totaux: TotauxSer::default() }
+            }
+            None => {
+                let (_, initial) = ecrire_etat_initial_par_dalles_depuis_le_fichier(moteur, donnees, racine, Some(dossier), cote)?;
+                comptes.ajouter(&initial.comptes);
+                signalements.extend(initial.signalements.iter().cloned());
+                initial
+            }
+        };
+        ranger_le_resultat(racine, t0, &cle_du_calcul, &initial)?;
+    }
+    // Index de la zone (`sim/catalogue.json`) : écrit au départ ou à la reprise (dalles non finies, années déjà complètes).
+    let decoupage_de_l_index = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?;
+    let deja_ecrites: Vec<i32> = ecrites.iter().copied().filter(|a| *a <= derniere).collect();
+    crate::catalogue::ecrire_le_catalogue_de_zone(dossier, &cle_du_calcul, env!("CARGO_PKG_VERSION"), &decoupage_de_l_index, &deja_ecrites, false)?;
     rendre_la_memoire_liberee();
     let annees_estimees = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, bande as u64)?;
     eprintln!(
-        "[simulate] niveau SER par dalles : t0 = {t0} : {} dalles de côté {cote} écrites sur disque ; estimation des années \
-         {annees_estimees} octets (d'un seul tenant : {}) ; le pic de t0 reste celui d'un seul tenant",
-        nombre_de_dalles,
+        "[simulate] niveau SER par dalles : t0 = {t0} : {nombre_de_dalles} dalles de côté {cote} sur disque ; estimation des années \
+         {annees_estimees} octets, estimation prudente, t0 compris (d'un seul tenant : {})",
         memoire::estimer_ser(&moteur.besoin())?
     );
     let mesure_des_annees = commencer_la_mesure_du_pic_des_annees();
-    for rang in 1..=reglages.years {
-        let annee = t0 + rang as i32;
+    for rang in (derniere - t0 + 1)..=(reglages.years as i32) {
+        let annee = t0 + rang;
+        if INTERRUPTION_AVANT_L_ANNEE.lock().unwrap().contains(&(dossier.to_path_buf(), annee)) {
+            return Err(Erreur::interne(format!("interruption demandée avant l'année {annee} (essai)")));
+        }
         let debut_pas = Instant::now();
         let sortie = if ecrites.contains(&annee) { Some(dossier) } else { None };
-        let resultat = pas_annuel_par_dalles_disque(moteur, donnees, &racine, annee, cote, bande, sortie)?;
+        let (resultat, dossiers) = pas_par_dalles_sans_effacement(moteur, donnees, racine, annee, cote, bande, sortie)?;
         if sortie.is_some() {
             sorties::garantir_une_partition_non_vide(dossier, annee)?;
         }
+        ranger_le_resultat(racine, annee, &cle_du_calcul, &resultat)?;
+        // Le résultat est rangé AVANT d'effacer l'état de l'année précédente.
+        if INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap().contains(&(dossier.to_path_buf(), annee)) {
+            return Err(Erreur::interne(format!("interruption demandée après le rangement de l'année {annee} (essai)")));
+        }
+        crate::catalogue::supprimer_annee_precedente(&racine.join((annee - 1).to_string()), &dossiers, &format!("e7c-{cote}-{annee}"))?;
         comptes.ajouter(&resultat.comptes);
         signalements.extend(resultat.signalements);
         totaux.recrues += resultat.totaux.recrues;
@@ -2043,6 +2314,7 @@ fn boucle_par_dalles(
             eprintln!("[simulate] niveau SER par dalles : pic de mémoire résidente des années : {pic} octets");
         }
     }
+    crate::catalogue::ecrire_le_catalogue_de_zone(dossier, &cle_du_calcul, env!("CARGO_PKG_VERSION"), &decoupage_de_l_index, ecrites, true)?;
     Ok((comptes, signalements, totaux, memoire_maximale))
 }
 
@@ -2076,6 +2348,70 @@ impl Drop for EffaceAuDrop {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// L'état de t0 rangé sur disque par dalle **sans jamais tenir l'état de toute la grille** : pour chaque dalle, les cohortes de
+/// sa fenêtre sont lues dans `cohorts_init.parquet` ([`crate::entrees::lire_cohortes_filtrees`]), l'état de t0 de la fenêtre est
+/// calculé ([`initialiser_t0`], comptes et signalements des seules cellules de cœur) puis le cœur est écrit comme
+/// [`ecrire_etat_initial_par_dalles`]. Rend le nombre de dalles et les comptes et signalements de t0. Le fichier est relu une
+/// fois par dalle : on échange du temps de lecture contre la mémoire.
+pub fn ecrire_etat_initial_par_dalles_depuis_le_fichier(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    racine: &Path,
+    sorties: Option<&Path>,
+    cote: usize,
+) -> Result<(usize, ResultatPasSer), Erreur> {
+    let t0 = moteur.entrees.reglages.t0;
+    let g = &moteur.entrees.grille;
+    let bande = moteur.regeneration.plan.demi_largeur;
+    let decoupage = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?;
+    let sk = moteur.especes() * moteur.classes.nombre();
+    let codes: Vec<String> = moteur.modeles.essences.iter().map(|m| m.espece.clone()).collect();
+    let dalles = decoupage.dalles();
+    let cle = format!("e7c-{cote}-{t0}");
+    let mut total = ResultatPasSer::default();
+    for dalle in &dalles {
+        let fenetre = decoupage.fenetre(dalle);
+        let f = preparer_fenetre(moteur.entrees, donnees, dalle, &fenetre);
+        // Le fichier est lu (et contrôlé) même pour une fenêtre sans cellule forestière : mêmes refus que d'un seul tenant.
+        let mut rangs: crate::entrees::RangsDeLaFenetre = std::collections::HashMap::new();
+        for (rang, locale) in f.donnees.foret.cellule_de_rang.iter().enumerate() {
+            rangs.insert(f.cellules_globales[*locale as usize], rang);
+        }
+        let mut tiges = vec![entrees::ABSENTE; rangs.len() * sk];
+        entrees::lire_cohortes_filtrees(
+            &donnees.chemin_cohortes,
+            &moteur.entrees.grille,
+            &donnees.foret,
+            &codes,
+            moteur.classes.nombre(),
+            &mut tiges,
+            Some(&rangs),
+        )?;
+        if f.rang_global.is_empty() {
+            let vide = crate::etat_dalles::EtatDalle {
+                rangs: vec![],
+                h_dom: vec![],
+                tiges: vec![],
+                densites: moteur.regeneration.parametres.iter().map(|_| vec![]).collect(),
+            };
+            crate::etat_dalles::ecrire(racine, t0, dalle, &vide, sk, &cle)?;
+            continue;
+        }
+        let mut m = Moteur::preparer(&f.entrees, &f.donnees)?;
+        m.coeur = Some(f.est_coeur.clone());
+        let (etat_fenetre, comptes, signalements) = initialiser_t0(&m, tiges, t0)?;
+        total.comptes.ajouter(&comptes);
+        let mut signalements = signalements;
+        globaliser_les_signalements(&mut signalements, &f.cellules_globales);
+        total.signalements.extend(signalements);
+        terminer_dalle(racine, t0, dalle, numero_de_dalle(dalle, &decoupage), &f, &m, &etat_fenetre, sk, &cle, sorties)?;
+    }
+    if let Some(dossier) = sorties {
+        sorties::garantir_une_partition_non_vide(dossier, t0)?;
+    }
+    Ok((dalles.len(), total))
 }
 
 /// L'état de t0 de toute la grille réparti en fichiers de dalles sous `racine` (année t0) ; avec `sorties`, les lignes de t0

@@ -374,6 +374,14 @@ def biome():
             "sources": ["jeu fictif"]}
 
 
+def sim_catalogue_json():
+    return {"schema_version": 1, "key": "0123456789abcdef" * 4, "version": "2026.12.7", "tile_cells": 512,
+            "band_cells": 3, "grid_width": 700, "grid_height": 700, "years_written": [2025, 2030],
+            "complete": True,
+            "tiles": [{"index": 0, "ligne": 0, "colonne": 0, "hauteur": 512, "largeur": 512, "done": True},
+                      {"index": 1, "ligne": 0, "colonne": 512, "hauteur": 512, "largeur": 188, "done": True}]}
+
+
 def run_json():
     return {"schema_version": 1, "level": "massif", "seed": 42, "t0": 2025, "years": 100,
             "threads": 4, "memory_estimate_bytes": 123456789, "duration_s": 12.5,

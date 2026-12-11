@@ -685,10 +685,33 @@ pub fn lire_cohortes(
     classes: usize,
     tiges: &mut [f32],
 ) -> Result<u64, Erreur> {
+    lire_cohortes_filtrees(chemin, grille, foret, essences, classes, tiges, None)
+}
+
+/// Les cellules forestières d'une fenêtre : `cellule globale → rang dans la fenêtre`. Sert à lire les cohortes de t0 par dalles.
+pub type RangsDeLaFenetre = HashMap<usize, usize>;
+
+/// Comme [`lire_cohortes`], mais avec `fenetre` : seules les lignes des cellules de la fenêtre sont rangées dans `tiges`
+/// (de taille nombre de cellules forestières de la fenêtre × S × K, rangées par rang **dans la fenêtre**). Le fichier est
+/// quand même contrôlé en entier, avec les mêmes refus que [`lire_cohortes`] (cellule hors forêt, essence, classe, valeur,
+/// source) ; un doublon n'est vu que dans la fenêtre qui porte sa cellule.
+pub fn lire_cohortes_filtrees(
+    chemin: &Path,
+    grille: &Grille,
+    foret: &IndexForet,
+    essences: &[String],
+    classes: usize,
+    tiges: &mut [f32],
+    fenetre: Option<&RangsDeLaFenetre>,
+) -> Result<u64, Erreur> {
     let nom = chemin.display().to_string();
     let n = grille.nombre_cellules() as i64;
     let s = essences.len();
-    if tiges.len() != foret.nombre() * s * classes {
+    let attendu = match fenetre {
+        Some(rangs) => rangs.len(),
+        None => foret.nombre(),
+    };
+    if tiges.len() != attendu * s * classes {
         return Err(Erreur::interne(format!(
             "{nom} : état de {} valeurs pour {} cellules forestières, {s} essences et {classes} classes",
             tiges.len(),
@@ -751,6 +774,13 @@ pub fn lire_cohortes(
                 Some(texte) if !texte.is_empty() => {}
                 _ => return Err(vide("source", &nom, i)),
             }
+            let rang = match fenetre {
+                Some(rangs) => match rangs.get(&(cellule as usize)) {
+                    Some(r) => *r,
+                    None => continue,
+                },
+                None => rang,
+            };
             let place = (rang * s + espece) * classes + classe as usize;
             if tiges[place] != ABSENTE {
                 return Err(Erreur::entree_refusee(format!(
@@ -1116,6 +1146,78 @@ pub struct Entrees {
     pub ser: Option<EntreesSer>,
     /// Côté des dalles de la convolution des graines (`simulate.regeneration.tiling_cells`) ; `None` : un seul tenant.
     pub tuiles_cote: Option<usize>,
+    /// Empreinte SHA-256 des fichiers d'entrée de la zone ([`empreinte_des_fichiers`]) : un des éléments de la clé de reprise
+    /// et du catalogue partagé par SER. Vide si les entrées ne viennent pas de fichiers (essais) ou si `tiling_cells` n'est pas posé.
+    pub empreinte_des_fichiers: String,
+    /// Plafond de mémoire du calcul par dalles (`simulate.tiling.memory_ceiling_gb`), en octets ; `None` : pas de plafond.
+    pub plafond_memoire_octets: Option<u64>,
+}
+
+/// La clé `tiling_cells` n'a d'objet qu'en mode `cohorts` : en `ifn_direct` elle est ignorée. Rend le côté retenu et, quand la clé
+/// est ignorée, le message à écrire sur stderr.
+pub fn tuiles_retenues(tuiles_cote: Option<usize>, recrutement: &ModeRecrutement) -> (Option<usize>, Option<String>) {
+    match (tuiles_cote, recrutement) {
+        (Some(cote), ModeRecrutement::IfnDirect) => (
+            None,
+            Some(format!(
+                "[simulate] simulate.regeneration.tiling_cells = {cote} ignoré : le mode ifn_direct ne disperse pas de graines \
+                 (la clé ne sert qu'en mode cohorts)"
+            )),
+        ),
+        (cote, _) => (cote, None),
+    }
+}
+
+/// Empreinte SHA-256 (hexadécimal) des fichiers d'entrée d'une zone : les fichiers du dossier (`*.tif`, `*.csv`, `*.yml`,
+/// `cohorts_init.parquet`) puis ceux de `params/` et de `trees_init/`, pris dans l'ordre des noms, chacun par son nom relatif et
+/// son contenu (lu en flux). Les sorties (`sim*`) et les données brutes (`ifn/`) n'y entrent pas. Une entrée modifiée change l'empreinte.
+pub fn empreinte_des_fichiers(dossier_zone: &Path) -> Result<String, Erreur> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut fichiers: Vec<PathBuf> = Vec::new();
+    let lire = |d: &Path| -> Result<Vec<PathBuf>, Erreur> {
+        let mut v: Vec<PathBuf> = std::fs::read_dir(d)
+            .map_err(|e| Erreur::entree_refusee(format!("{} : {e}", d.display())))?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.is_file())
+            .collect();
+        v.sort();
+        Ok(v)
+    };
+    for p in lire(dossier_zone)? {
+        let nom = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+        if matches!(ext, "tif" | "csv" | "yml") || nom == "cohorts_init.parquet" {
+            fichiers.push(p);
+        }
+    }
+    for sous in ["params", "trees_init"] {
+        let d = dossier_zone.join(sous);
+        if d.is_dir() {
+            fichiers.extend(lire(&d)?);
+        }
+    }
+    let mut hache = Sha256::new();
+    let mut tampon = vec![0_u8; 1 << 20];
+    for p in &fichiers {
+        let relatif = p.strip_prefix(dossier_zone).unwrap_or(p).display().to_string();
+        hache.update(relatif.as_bytes());
+        hache.update([0_u8]);
+        let mut f = File::open(p).map_err(|e| Erreur::entree_refusee(format!("{} : {e}", p.display())))?;
+        loop {
+            let n = f.read(&mut tampon).map_err(|e| Erreur::entree_refusee(format!("{} : {e}", p.display())))?;
+            if n == 0 {
+                break;
+            }
+            hache.update(&tampon[..n]);
+        }
+        hache.update([0_u8]);
+    }
+    let mut texte = String::with_capacity(64);
+    for octet in hache.finalize().iter() {
+        texte.push_str(&format!("{octet:02x}"));
+    }
+    Ok(texte)
 }
 
 impl Entrees {
@@ -1188,15 +1290,23 @@ impl Entrees {
             .and_then(|bloc| bloc.tiling_cells)
             .map(|cote| cote as usize);
         // La convolution des graines n'existe qu'en mode `cohorts` : en `ifn_direct`, la clé n'a pas d'objet. On le dit.
-        let tuiles_cote = match (tuiles_cote, &recrutement) {
-            (Some(cote), ModeRecrutement::IfnDirect) => {
-                eprintln!(
-                    "[simulate] simulate.regeneration.tiling_cells = {cote} ignoré : le mode ifn_direct ne disperse pas de graines \
-                     (la clé ne sert qu'en mode cohorts)"
-                );
-                None
+        let (tuiles_cote, avertissement) = tuiles_retenues(tuiles_cote, &recrutement);
+        if let Some(message) = avertissement {
+            eprintln!("{message}");
+        }
+        let plafond_memoire_octets = match config
+            .simulate
+            .as_ref()
+            .and_then(|reglages| reglages.tiling.as_ref())
+            .and_then(|bloc| bloc.memory_ceiling_gb)
+        {
+            Some(go) if go.is_finite() && go > 0.0 => Some((go * 1e9) as u64),
+            Some(go) => {
+                return Err(Erreur::entree_refusee(format!(
+                    "config.yml : simulate.tiling.memory_ceiling_gb = {go} : un plafond de mémoire strictement positif est attendu"
+                )))
             }
-            (cote, _) => cote,
+            None => None,
         };
         let regeneration = match recrutement {
             ModeRecrutement::IfnDirect => Vec::new(),
@@ -1246,6 +1356,9 @@ impl Entrees {
             regeneration,
             ser,
             tuiles_cote,
+            // Calculée seulement quand `tiling_cells` sert (clé de reprise) : elle relit tous les fichiers d'entrée.
+            empreinte_des_fichiers: if tuiles_cote.is_some() { empreinte_des_fichiers(dossier_zone)? } else { String::new() },
+            plafond_memoire_octets,
         })
     }
 }

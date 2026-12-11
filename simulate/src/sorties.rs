@@ -212,6 +212,7 @@ pub fn cellules_depuis(grille: &Grille, couches: &Couches) -> Result<Cellules, E
         site_potential: memoire::reserver_f64(n, "couche site_potential")?,
         nombre_bandes: 1,
         bande_par_essence: Vec::new(),
+        identifiants_globaux: None,
     };
     for cellule in 0..n {
         if !grille.valide[cellule] {
@@ -667,6 +668,33 @@ fn boucle(
             injecter_nan(&mut etat);
         }
         let resultat = match (regeneration, semis_courants.as_ref()) {
+            // Massif par dalles (étape 9) : `tiling_cells` pose le côté ; l'état de toute la grille reste en mémoire (limite).
+            (Some(regeneration), Some(semis_debut)) if entrees.tuiles_cote.is_some() => {
+                let cote = entrees.tuiles_cote.unwrap_or(1);
+                let bande = regeneration.plan.demi_largeur.max(1);
+                let r = crate::massif_dalles::pas_annuel_cohortes_par_dalles(
+                    &etat,
+                    cellules,
+                    &hdom,
+                    modeles,
+                    reglages.seed,
+                    annee,
+                    regeneration,
+                    semis_debut,
+                    cote,
+                    bande,
+                )?;
+                let (hcb, cw) = pas::houppiers(&r.etat, modeles)?;
+                semis_courants = Some(r.semis);
+                ResultatPas {
+                    etat: r.etat,
+                    hcb,
+                    cw,
+                    cellules: EtatCellules { h_dom: r.h_dom },
+                    comptes: r.comptes,
+                    signalements: r.signalements,
+                }
+            }
             (Some(regeneration), Some(semis_debut)) => {
                 let (resultat, semis_fin) = pas::pas_annuel_cohortes(
                     &etat,

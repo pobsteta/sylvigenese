@@ -746,6 +746,8 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
     }
     let reference = &sorties[0];
     assert!(!resumes[0].1.is_empty(), "épreuve sans signalement : flags.parquet ne prouve rien");
+    assert!(resumes[0].1.iter().any(|l| !l.starts_with("2022|")), "épreuve sans signalement des années suivantes");
+    assert!(resumes[0].1.iter().any(|l| l.starts_with("2022|")), "épreuve sans signalement de t0");
     for (rang, autre) in sorties.iter().enumerate().skip(1) {
         assert_eq!(resumes[0].0, resumes[rang].0, "essai {rang} : run.json (hors valeurs mises à zéro et mesures de calcul)");
         assert_eq!(resumes[0].1, resumes[rang].1, "essai {rang} : flags.parquet");
@@ -1032,17 +1034,16 @@ fn l_etat_par_dalles_ne_garde_jamais_plus_de_deux_annees_sur_disque() {
     let _ = std::fs::remove_dir_all(&dossier);
 }
 
-/// `sim/etat_dalles` n'existe plus après une exécution par dalles ; le garde l'efface aussi sur erreur (sortie anticipée).
+/// `sim/etat_dalles` n'existe plus après une exécution par dalles qui aboutit ; le garde `EffaceAuDrop` reste disponible.
 #[test]
-fn l_etat_par_dalles_est_efface_en_fin_d_execution_et_sur_erreur() {
+fn l_etat_par_dalles_est_efface_quand_le_calcul_aboutit() {
     let dossier = dossier_neuf("ser-etat-efface");
     std::fs::create_dir_all(&dossier).unwrap();
     let mut entrees = zone_ser(2, 1, &dossier);
     entrees.tuiles_cote = Some(3);
     let sim = dossier.join("sim");
     simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
-    assert!(!sim.join("etat_dalles").exists(), "sim/etat_dalles doit être effacé en fin d'exécution");
-    // Le garde, qui fait ce travail quand la boucle sort sur erreur.
+    assert!(!sim.join("etat_dalles").exists(), "sim/etat_dalles doit être effacé quand le calcul aboutit");
     let a_effacer = dossier.join("a_effacer");
     std::fs::create_dir_all(a_effacer.join("2022")).unwrap();
     {
@@ -1050,6 +1051,593 @@ fn l_etat_par_dalles_est_efface_en_fin_d_execution_et_sur_erreur() {
     }
     assert!(!a_effacer.exists());
     let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Les sorties d'un calcul par dalles, rangées pour la comparaison : lignes triées de chaque année, `run.json` sans les
+/// mesures de calcul, lignes de `flags.parquet`.
+fn sorties_pour_comparaison(sim: &Path, annees: i32) -> (Vec<String>, serde_json::Value, Vec<String>) {
+    let mut par_annee = Vec::new();
+    for annee in T0..=T0 + annees {
+        let coh = lire_partition(&sim.join("cohorts").join(format!("year={annee}")));
+        let cel = lire_partition(&sim.join("cells").join(format!("year={annee}")));
+        par_annee.push(format!("{:?}", lignes_triees(&coh, &cel)));
+    }
+    let mut run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
+    retirer_les_champs_de_calcul(&mut run);
+    let flags = lire_parquet(&sim.join("flags.parquet"));
+    let mut lignes: Vec<String> = (0..entiers(&flags, "year").len())
+        .map(|r| format!("{}|{}|{}|{:?}", entiers(&flags, "year")[r], chaines(&flags, "entity")[r], chaines(&flags, "kind")[r], nombres(&flags, "value")[r]))
+        .collect();
+    lignes.sort();
+    (par_annee, run, lignes)
+}
+
+/// Décision de Pascal du 11/12/2026 : sur erreur, `sim/etat_dalles` est conservé ; relancer le même calcul reprend après la
+/// dernière année complète et donne les mêmes sorties qu'un calcul sans interruption. Coupure simulée avant l'année T0 + 3 sur
+/// 5 ans ; une autre clé (autre nombre d'années) ne reprend rien et repart de t0.
+#[test]
+fn l_etat_par_dalles_est_garde_sur_erreur_et_le_calcul_reprend_a_la_derniere_annee_complete() {
+    let continu = dossier_neuf("ser-reprise-continu");
+    let coupe = dossier_neuf("ser-reprise-coupe");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let mut a = zone_ser(5, 1, &continu);
+    a.tuiles_cote = Some(3);
+    simulate::sorties::simuler_et_ecrire(&a, &lancement(1), &continu.join("sim")).unwrap();
+
+    let mut b = zone_ser(5, 1, &coupe);
+    b.tuiles_cote = Some(3);
+    let sim = coupe.join("sim");
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    let essai = simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim);
+    ser::interrompre_avant_l_annee(&sim, None);
+    assert!(essai.is_err(), "la coupure simulée doit faire échouer le calcul");
+    assert!(sim.join("etat_dalles").exists(), "l'état par dalles doit être conservé sur erreur");
+    assert!(sim.join("etat_dalles").join(format!("resultat-{}.json", T0 + 2)).exists(), "résultat de la dernière année complète");
+    assert!(!sim.join("etat_dalles").join(format!("resultat-{}.json", T0 + 3)).exists());
+
+    // La reprise ne relit plus t0 : sans le fichier des cohortes de départ, elle aboutit quand même.
+    let cohortes = b.ser.as_ref().unwrap().chemin_cohortes.clone();
+    let mis_de_cote = cohortes.with_extension("parquet.absent");
+    std::fs::rename(&cohortes, &mis_de_cote).unwrap();
+    // Une sortie à moitié écrite de l'année à refaire (restes de la coupure) ne doit pas survivre à la reprise.
+    let reste = sim.join("cohorts").join(format!("year={}", T0 + 3)).join("reste-de-la-coupure.parquet");
+    std::fs::create_dir_all(reste.parent().unwrap()).unwrap();
+    std::fs::write(&reste, b"pas du parquet").unwrap();
+    simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).unwrap();
+    assert!(!reste.exists(), "les restes de l'année coupée doivent être retirés à la reprise");
+    std::fs::rename(&mis_de_cote, &cohortes).unwrap();
+    assert!(!sim.join("etat_dalles").exists(), "l'état est effacé quand la reprise aboutit");
+    let (annees_a, run_a, flags_a) = sorties_pour_comparaison(&continu.join("sim"), 5);
+    let (annees_b, run_b, flags_b) = sorties_pour_comparaison(&sim, 5);
+    assert!(!flags_a.is_empty(), "épreuve sans signalement");
+    assert_eq!(run_a, run_b, "run.json après reprise");
+    assert_eq!(flags_a, flags_b, "flags.parquet après reprise");
+    assert_eq!(annees_a, annees_b, "cohortes et cellules après reprise");
+
+    // Autre clé (autre empreinte de config.yml) : l'état conservé n'est pas repris, le calcul repart de t0. Coupure avant
+    // T0 + 3, puis relance coupée avant T0 + 2 : avec la même clé elle reprendrait à T0 + 3 et aboutirait ; avec une autre clé
+    // elle repart de t0 et s'arrête à T0 + 2.
+    let _ = std::fs::remove_dir_all(&sim);
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    assert!(sim.join("etat_dalles").exists());
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 2));
+    let mut autre = lancement(1);
+    autre.config_sha256 = "autre-configuration".to_string();
+    let repart_de_t0 = simulate::sorties::simuler_et_ecrire(&b, &autre, &sim);
+    assert!(repart_de_t0.is_err(), "autre clé : le calcul doit repartir de t0 et s'arrêter avant T0 + 2");
+    ser::interrompre_avant_l_annee(&sim, None);
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
+
+/// Coupure entre le rangement du résultat de l'année t et l'effacement de l'état de t − 1 : le résultat de t est déjà rangé,
+/// l'état de t − 1 est encore là, la reprise part de t (pas de t0) et donne les sorties d'un calcul continu.
+#[test]
+fn une_coupure_entre_le_rangement_du_resultat_et_l_effacement_ne_fait_pas_repartir_de_t0() {
+    let continu = dossier_neuf("ser-rangement-continu");
+    let coupe = dossier_neuf("ser-rangement-coupe");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let mut a = zone_ser(4, 1, &continu);
+    a.tuiles_cote = Some(3);
+    simulate::sorties::simuler_et_ecrire(&a, &lancement(1), &continu.join("sim")).unwrap();
+    let mut b = zone_ser(4, 1, &coupe);
+    b.tuiles_cote = Some(3);
+    let sim = coupe.join("sim");
+    ser::interrompre_apres_le_rangement(&sim, Some(T0 + 2));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    ser::interrompre_apres_le_rangement(&sim, None);
+    let etat = sim.join("etat_dalles");
+    assert!(etat.join(format!("resultat-{}.json", T0 + 2)).exists(), "résultat de T0 + 2 rangé");
+    assert!(etat.join((T0 + 1).to_string()).exists(), "l'état de T0 + 1 n'est pas encore effacé");
+    // La reprise ne repart pas de t0 : avec une coupure avant T0 + 2 elle aboutirait, car elle commence à T0 + 3.
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 2));
+    simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).unwrap();
+    ser::interrompre_avant_l_annee(&sim, None);
+    let (annees_a, run_a, flags_a) = sorties_pour_comparaison(&continu.join("sim"), 4);
+    let (annees_b, run_b, flags_b) = sorties_pour_comparaison(&sim, 4);
+    assert_eq!(run_a, run_b);
+    assert_eq!(flags_a, flags_b);
+    assert_eq!(annees_a, annees_b);
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
+
+/// La clé de reprise couvre l'empreinte des fichiers d'entrée : une entrée modifiée sous le même config.yml ne se reprend pas ;
+/// l'empreinte change avec le contenu d'un fichier d'entrée, pas avec les sorties (`sim/`).
+#[test]
+fn la_cle_de_reprise_couvre_l_empreinte_des_fichiers_d_entree() {
+    let zone = dossier_neuf("ser-empreinte");
+    std::fs::create_dir_all(zone.join("params")).unwrap();
+    std::fs::create_dir_all(zone.join("sim")).unwrap();
+    std::fs::write(zone.join("grid.tif"), b"grille").unwrap();
+    std::fs::write(zone.join("cohorts_init.parquet"), b"cohortes").unwrap();
+    std::fs::write(zone.join("params").join("a.parquet"), b"parametres").unwrap();
+    let h0 = simulate::entrees::empreinte_des_fichiers(&zone).unwrap();
+    assert_eq!(h0.len(), 64);
+    std::fs::write(zone.join("sim").join("run.json"), b"sortie").unwrap();
+    assert_eq!(h0, simulate::entrees::empreinte_des_fichiers(&zone).unwrap(), "les sorties n'entrent pas dans l'empreinte");
+    std::fs::write(zone.join("cohorts_init.parquet"), b"cohortes modifiees").unwrap();
+    let h1 = simulate::entrees::empreinte_des_fichiers(&zone).unwrap();
+    assert_ne!(h0, h1, "un fichier modifié change l'empreinte");
+    std::fs::write(zone.join("params").join("a.parquet"), b"autres").unwrap();
+    assert_ne!(h1, simulate::entrees::empreinte_des_fichiers(&zone).unwrap(), "params/ compte aussi");
+    let _ = std::fs::remove_dir_all(&zone);
+
+    // Reprise : coupure avant T0 + 3 ; une autre empreinte des entrées repart de t0 (coupure avant T0 + 2 : elle échoue),
+    // la même empreinte reprend à T0 + 3 (elle aboutit).
+    let dossier = dossier_neuf("ser-empreinte-reprise");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut b = zone_ser(4, 1, &dossier);
+    b.tuiles_cote = Some(3);
+    b.empreinte_des_fichiers = "entrees-v1".to_string();
+    let sim = dossier.join("sim");
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 2));
+    b.empreinte_des_fichiers = "entrees-v2".to_string();
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err(), "autres entrées : repart de t0");
+    ser::interrompre_avant_l_annee(&sim, None);
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Lecture de t0 par dalles : les cohortes de chaque fenêtre, lues par `lire_cohortes_filtrees`, sont exactement la tranche
+/// correspondante de la lecture d'un seul tenant (même ordre de rangs, mêmes valeurs).
+#[test]
+fn la_lecture_filtree_des_cohortes_redonne_la_tranche_de_la_lecture_entiere() {
+    let dossier = dossier_neuf("ser-lecture-filtree");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(1, 1, &dossier);
+    let donnees = entrees.ser.as_ref().unwrap();
+    let codes: Vec<String> = donnees.essences.clone();
+    let k = 6;
+    let nf = donnees.foret.nombre();
+    let s = codes.len();
+    let mut tout = vec![simulate::entrees::ABSENTE; nf * s * k];
+    simulate::entrees::lire_cohortes(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, k, &mut tout).unwrap();
+    // Fenêtre : les rangs forestiers pairs, rangés dans l'ordre.
+    let mut rangs = std::collections::HashMap::new();
+    let mut voulus = Vec::new();
+    for rang in (0..nf).step_by(2) {
+        rangs.insert(donnees.foret.cellule_de_rang[rang] as usize, voulus.len());
+        voulus.push(rang);
+    }
+    let mut part = vec![simulate::entrees::ABSENTE; voulus.len() * s * k];
+    simulate::entrees::lire_cohortes_filtrees(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, k, &mut part, Some(&rangs)).unwrap();
+    for (i, rang) in voulus.iter().enumerate() {
+        assert_eq!(&part[i * s * k..(i + 1) * s * k], &tout[rang * s * k..(rang + 1) * s * k], "cellule de rang {rang}");
+    }
+    assert!(part.iter().any(|v| *v > 0.0), "épreuve sans cohorte");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// `simulate.tiling.memory_ceiling_gb` : sous l'estimation prudente des années par dalles, rien n'est lancé (code mémoire,
+/// aucun état écrit) ; au-dessus, le calcul aboutit. Le plafond négatif ou nul est refusé à la lecture de la config.
+#[test]
+fn le_plafond_de_memoire_du_calcul_par_dalles_refuse_ou_laisse_passer() {
+    let dossier = dossier_neuf("ser-plafond");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut entrees = zone_ser(2, 1, &dossier);
+    entrees.tuiles_cote = Some(3);
+    entrees.plafond_memoire_octets = Some(1_000);
+    let sim = dossier.join("sim");
+    let erreur = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap_err();
+    assert!(erreur.message.contains("memory_ceiling_gb"), "{}", erreur.message);
+    assert!(!sim.join("etat_dalles").exists(), "aucun état écrit quand le plafond refuse");
+    let _ = std::fs::remove_dir_all(&sim);
+    entrees.plafond_memoire_octets = Some(10_000_000_000);
+    simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Le disque : `df` rend une place libre non nulle sur le dossier d'essai ; un besoin supérieur à la place libre est refusé
+/// (code mémoire, message qui dit le dossier), un besoin inférieur passe.
+#[test]
+fn verifier_disque_refuse_un_besoin_superieur_a_la_place_libre() {
+    let dossier = dossier_neuf("ser-disque");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let libre = simulate::catalogue::disque_libre_octets(&dossier).unwrap();
+    assert!(libre > 0);
+    simulate::catalogue::verifier_disque_pour(libre, libre, &dossier).unwrap();
+    let erreur = simulate::catalogue::verifier_disque_pour(libre, libre + 1, &dossier).unwrap_err();
+    assert!(erreur.message.contains(&dossier.display().to_string()), "{}", erreur.message);
+    assert!(simulate::catalogue::disque_libre_octets(&dossier.join("n_existe_pas")).is_err(), "dossier absent : refus, pas de valeur devinée");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// En mode `ifn_direct`, `tiling_cells` est ignoré et on le dit ; en mode `cohorts` il est gardé sans message.
+#[test]
+fn tiling_cells_est_ignore_avec_un_message_en_ifn_direct() {
+    use simulate::config::{ModeRecrutement, ReglagesRegeneration};
+    let (cote, message) = simulate::entrees::tuiles_retenues(Some(64), &ModeRecrutement::IfnDirect);
+    assert_eq!(cote, None);
+    let message = message.expect("un message est attendu");
+    assert!(message.contains("tiling_cells = 64") && message.contains("ifn_direct"), "{message}");
+    let cohortes = ModeRecrutement::Cohortes(ReglagesRegeneration { demi_largeur_noyau: 3, seuil_zero: 0.05 });
+    assert_eq!(simulate::entrees::tuiles_retenues(Some(64), &cohortes), (Some(64), None));
+    assert_eq!(simulate::entrees::tuiles_retenues(None, &ModeRecrutement::IfnDirect), (None, None));
+}
+
+/// Ce que rend un massif en mode `cohorts` après `annees` pas : arbres, H_dom, semis, comptes, signalements.
+struct EtatMassif {
+    etat: simulate::etat::EtatArbres,
+    h_dom: Vec<f64>,
+    semis: simulate::pas::EtatSemis,
+    comptes: simulate::controles::Comptes,
+    signalements: Vec<simulate::controles::Signalement>,
+}
+
+/// La zone d'essai massif (8 × 6, arbres de `zone_d_essai`) en mode `cohorts` (K = 3), `annees` pas annuels : d'un seul tenant
+/// (`cote` = `None`) ou dalle par dalle avec `bande` cellules d'échange (`garde` : refuser ou non une bande trop étroite).
+fn massif_apres(annees: i32, cote: Option<usize>, bande: usize, garde: bool) -> EtatMassif {
+    use simulate::pas;
+    let mut entrees = zone_d_essai(annees as u32);
+    // Seuil de la règle |Q| relevé à 20 % : le maximum de toute la grille doit être imposé aux fenêtres pour que le résultat ne change pas.
+    let reglages = ReglagesRegeneration { demi_largeur_noyau: 3, seuil_zero: 0.2 };
+    entrees.recrutement = ModeRecrutement::Cohortes(reglages.clone());
+    entrees.regeneration = lignes_regeneration();
+    // Sources inégales : une grosse source à gauche (colonnes 0 à 2), un seul arbre à droite (colonne 7, dalle de droite) : sans le
+    // maximum de la grille imposé, la règle |Q| garderait dans la dalle de droite des graines que la grille entière met à zéro.
+    {
+        let e = &entrees.arbres;
+        let mut gardes = Vec::new();
+        let mut un_a_droite = false;
+        for rang in 0..e.len() {
+            let colonne = e.cellule[rang] % 8;
+            let garde = colonne < 3 || (colonne == 7 && !std::mem::replace(&mut un_a_droite, true));
+            if garde {
+                gardes.push(simulate::etat::ArbreNouveau {
+                    tree_id: e.tree_id[rang].clone(),
+                    espece: e.espece[rang].clone(),
+                    cellule: e.cellule[rang],
+                    x: e.x[rang],
+                    y: e.y[rang],
+                    d130: e.d130[rang],
+                    h: e.h[rang],
+                });
+            }
+        }
+        assert!(un_a_droite, "la zone d'essai n'a pas d'arbre en colonne 7");
+        entrees.arbres = simulate::etat::EtatArbres::depuis_initiaux(gardes).unwrap();
+    }
+    let cellules = simulate::sorties::cellules_depuis(&entrees.grille, &entrees.couches).unwrap();
+    let modeles = simulate::sorties::preparer_modeles(&entrees).unwrap();
+    let regeneration =
+        pas::Regeneration::preparer(&modeles, &entrees.regeneration, &entrees.referentiel, &reglages, &cellules.geometrie).unwrap();
+    let graine = entrees.reglages.seed;
+    let t0 = pas::initialiser_t0(&entrees.arbres, &cellules, &modeles, T0).unwrap();
+    let (mut semis, _) = pas::etat_semis_initial(&t0, &cellules, &modeles, &regeneration, T0).unwrap();
+    let mut comptes = t0.comptes;
+    let mut signalements = t0.signalements.clone();
+    let mut etat = t0.etat;
+    let mut hdom = t0.cellules;
+    for rang in 1..=annees {
+        let annee = T0 + rang;
+        etat.retirer_morts();
+        match cote {
+            None => {
+                let (r, s) = pas::pas_annuel_cohortes(&etat, &cellules, &hdom, &modeles, graine, annee, &regeneration, &semis).unwrap();
+                comptes.ajouter(&r.comptes);
+                signalements.extend(r.signalements);
+                etat = r.etat;
+                hdom = r.cellules;
+                semis = s;
+            }
+            Some(cote) => {
+                let f = if garde {
+                    simulate::massif_dalles::pas_annuel_cohortes_par_dalles
+                } else {
+                    simulate::massif_dalles::pas_annuel_cohortes_par_dalles_sans_garde
+                };
+                let r = f(&etat, &cellules, &hdom, &modeles, graine, annee, &regeneration, &semis, cote, bande).unwrap();
+                comptes.ajouter(&r.comptes);
+                signalements.extend(r.signalements);
+                etat = r.etat;
+                hdom = pas::EtatCellules { h_dom: r.h_dom };
+                semis = r.semis;
+            }
+        }
+    }
+    EtatMassif { etat, h_dom: hdom.h_dom, semis, comptes, signalements }
+}
+
+/// Écart entre deux états de massif : `None` s'ils sont identiques (entiers et noms exacts, réels à 1e-9 près relatifs, semis
+/// à 1e-9 du maximum), sinon le premier écart. `valeurs_mises_a_zero` (somme des fenêtres) n'est pas comparée.
+fn ecart_massif(a: &EtatMassif, b: &EtatMassif) -> Option<String> {
+    let trier = |e: &simulate::etat::EtatArbres| {
+        let mut ordre: Vec<usize> = (0..e.len()).filter(|r| e.vivant[*r]).collect();
+        ordre.sort_by(|x, y| e.tree_id[*x].cmp(&e.tree_id[*y]));
+        ordre
+    };
+    let (oa, ob) = (trier(&a.etat), trier(&b.etat));
+    if oa.len() != ob.len() {
+        return Some(format!("{} arbres vivants contre {}", oa.len(), ob.len()));
+    }
+    for (x, y) in oa.iter().zip(ob.iter()) {
+        let (e, f) = (&a.etat, &b.etat);
+        if (&e.tree_id[*x], &e.espece[*x], e.cellule[*x], e.numero[*x]) != (&f.tree_id[*y], &f.espece[*y], f.cellule[*y], f.numero[*y]) {
+            return Some(format!("arbre {} : identité, essence ou cellule différente", e.tree_id[*x]));
+        }
+        for (nom, u, v) in [("x", e.x[*x], f.x[*y]), ("y", e.y[*x], f.y[*y]), ("d130", e.d130[*x], f.d130[*y]), ("h", e.h[*x], f.h[*y])] {
+            if (u - v).abs() > 1e-9 * u.abs().max(1.0) {
+                return Some(format!("arbre {} : {nom} {u} contre {v}", e.tree_id[*x]));
+            }
+        }
+    }
+    for (c, (u, v)) in a.h_dom.iter().zip(b.h_dom.iter()).enumerate() {
+        if (u - v).abs() > 1e-9 * u.abs().max(1.0) {
+            return Some(format!("H_dom de la cellule {c} : {u} contre {v}"));
+        }
+    }
+    let maximum = a.semis.densites.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    for (da, db) in a.semis.densites.iter().zip(b.semis.densites.iter()) {
+        for (c, (u, v)) in da.iter().zip(db.iter()).enumerate() {
+            if (u - v).abs() > 1e-9 * maximum {
+                return Some(format!("semis, valeur {c} : {u} contre {v}"));
+            }
+        }
+    }
+    let (mut ca, mut cb) = (a.comptes, b.comptes);
+    ca.valeurs_mises_a_zero = 0;
+    cb.valeurs_mises_a_zero = 0;
+    if ca != cb {
+        return Some(format!("comptes : {ca:?} contre {cb:?}"));
+    }
+    let lignes = |s: &Vec<simulate::controles::Signalement>| {
+        let mut v: Vec<String> = s.iter().map(|x| format!("{}|{}|{}|{}|{:?}", x.annee, x.entite, x.sorte, x.message, x.valeur)).collect();
+        v.sort();
+        v
+    };
+    if lignes(&a.signalements) != lignes(&b.signalements) {
+        return Some("signalements différents".to_string());
+    }
+    None
+}
+
+/// Étape 9 (mission 210) : le niveau massif en mode `cohorts` calculé par dalles (`pas_annuel_cohortes_par_dalles`) redonne le
+/// calcul d'un seul tenant : arbres (identités, positions, d130, h), H_dom, semis, comptes et signalements. Dalles de 3 et de 4
+/// sur une grille de 8 × 6, bande K = 3, 4 ans.
+#[test]
+fn le_massif_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
+    let seul = massif_apres(4, None, 3, true);
+    assert!(seul.etat.vivant.iter().any(|v| *v), "épreuve sans arbre");
+    assert!(seul.comptes.recrues > 0, "épreuve sans recrue : les identités ne sont pas éprouvées");
+    for cote in [3_usize, 4] {
+        let dalles = massif_apres(4, Some(cote), 3, true);
+        assert_eq!(ecart_massif(&seul, &dalles), None, "dalles de {cote}");
+    }
+}
+
+/// Mutation : une bande plus étroite que K (2 au lieu de 3) est refusée ; sans la garde, le résultat n'est plus celui d'un seul
+/// tenant (les graines venues d'au-delà de la bande sont perdues).
+#[test]
+fn une_bande_a_k_moins_un_fait_echouer_l_invariance_du_massif_par_dalles() {
+    let seul = massif_apres(4, None, 3, true);
+    let etroit = massif_apres(4, Some(3), 2, false);
+    assert!(ecart_massif(&seul, &etroit).is_some(), "une bande de K − 1 doit changer le résultat");
+}
+
+/// Les lignes d'une partition, chacune en (clé de texte et d'entiers, réels), triées : pour comparer des sorties écrites dans
+/// des ordres différents.
+fn lignes_generiques(dossier: &Path) -> Vec<(String, Vec<f64>)> {
+    use arrow_array::Array;
+    let mut lignes: Vec<(String, Vec<f64>)> = Vec::new();
+    for lot in lire_partition(dossier) {
+        for ligne in 0..lot.num_rows() {
+            let mut cle = String::new();
+            let mut reels = Vec::new();
+            for colonne in lot.columns() {
+                if let Some(a) = colonne.as_any().downcast_ref::<StringArray>() {
+                    cle.push_str(&format!("{:?}|", if a.is_null(ligne) { None } else { Some(a.value(ligne)) }));
+                } else if let Some(a) = colonne.as_any().downcast_ref::<Int64Array>() {
+                    cle.push_str(&format!("{:?}|", if a.is_null(ligne) { None } else { Some(a.value(ligne)) }));
+                } else if let Some(a) = colonne.as_any().downcast_ref::<Float64Array>() {
+                    reels.push(if a.is_null(ligne) { f64::NAN } else { a.value(ligne) });
+                } else if let Some(a) = colonne.as_any().downcast_ref::<Float32Array>() {
+                    reels.push(if a.is_null(ligne) { f64::NAN } else { f64::from(a.value(ligne)) });
+                } else {
+                    cle.push_str(&format!("{:?}|", colonne.data_type()));
+                }
+            }
+            lignes.push((cle, reels));
+        }
+    }
+    lignes.sort_by(|a, b| a.0.cmp(&b.0));
+    lignes
+}
+
+/// Étape 9, de bout en bout : `simuler_et_ecrire` du niveau massif en mode `cohorts` avec `tiling_cells` (pas par dalles) écrit
+/// les mêmes arbres, cellules, `run.json` et `flags.parquet` que sans la clé (réels à 1e-9 près relatifs).
+#[test]
+fn le_massif_par_dalles_ecrit_les_memes_sorties_que_d_un_seul_tenant() {
+    let mut resultats = Vec::new();
+    for cote in [None, Some(3_usize)] {
+        let dossier = dossier_neuf(&format!("massif-dalles-{}", cote.unwrap_or(0)));
+        std::fs::create_dir_all(&dossier).unwrap();
+        let mut entrees = zone_d_essai(3);
+        entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration { demi_largeur_noyau: 3, seuil_zero: 1e-9 });
+        entrees.regeneration = lignes_regeneration();
+        entrees.tuiles_cote = cote;
+        let sim = dossier.join("sim");
+        simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+        let mut run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
+        retirer_les_champs_de_calcul(&mut run);
+        let flags = lire_parquet(&sim.join("flags.parquet"));
+        let mut lignes_flags: Vec<String> = (0..entiers(&flags, "year").len())
+            .map(|r| format!("{}|{}|{}|{:?}", entiers(&flags, "year")[r], chaines(&flags, "entity")[r], chaines(&flags, "kind")[r], nombres(&flags, "value")[r]))
+            .collect();
+        lignes_flags.sort();
+        let mut par_annee = Vec::new();
+        for annee in T0..=T0 + 3 {
+            par_annee.push((
+                lignes_generiques(&sim.join("trees").join(format!("year={annee}"))),
+                lignes_generiques(&sim.join("cells").join(format!("year={annee}"))),
+            ));
+        }
+        resultats.push((run, lignes_flags, par_annee));
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+    assert_eq!(resultats[0].0, resultats[1].0, "run.json");
+    assert_eq!(resultats[0].1, resultats[1].1, "flags.parquet");
+    assert!(!resultats[0].2[3].0.is_empty(), "épreuve sans arbre");
+    for (annee, (a, b)) in resultats[0].2.iter().zip(resultats[1].2.iter()).enumerate() {
+        for (nom, x, y) in [("trees", &a.0, &b.0), ("cells", &a.1, &b.1)] {
+            assert_eq!(x.len(), y.len(), "année {annee} : nombre de lignes de {nom}");
+            for (l, m) in x.iter().zip(y.iter()) {
+                assert_eq!(l.0, m.0, "année {annee} : {nom}");
+                for (u, v) in l.1.iter().zip(m.1.iter()) {
+                    assert!((u.is_nan() && v.is_nan()) || (u - v).abs() <= 1e-9 * u.abs().max(1.0), "année {annee} : {nom} : {u} contre {v}");
+                }
+            }
+        }
+    }
+}
+
+/// Une relance sous une autre clé (autre côté de dalle) repart de t0 et retire les `cohorts/` et `cells/` de la tentative
+/// précédente : elle redonne un calcul continu de ce côté (6 fichiers de dalles de 3 ne se mêlent pas à 4 de dalles de 4).
+#[test]
+fn une_relance_sous_une_autre_cle_ne_melange_pas_les_sorties_de_la_tentative_precedente() {
+    let continu = dossier_neuf("ser-autre-cle-continu");
+    let coupe = dossier_neuf("ser-autre-cle-coupe");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let mut a = zone_ser(5, 1, &continu);
+    a.tuiles_cote = Some(4);
+    simulate::sorties::simuler_et_ecrire(&a, &lancement(1), &continu.join("sim")).unwrap();
+    let sim = coupe.join("sim");
+    let mut b = zone_ser(5, 1, &coupe);
+    b.tuiles_cote = Some(3);
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, None);
+    assert!(sim.join("cohorts").exists(), "la tentative précédente a laissé des sorties");
+    b.tuiles_cote = Some(4);
+    simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).unwrap();
+    let (annees_a, run_a, flags_a) = sorties_pour_comparaison(&continu.join("sim"), 5);
+    let (annees_b, run_b, flags_b) = sorties_pour_comparaison(&sim, 5);
+    assert_eq!(run_a, run_b, "run.json");
+    assert_eq!(flags_a, flags_b, "flags.parquet");
+    assert_eq!(annees_a, annees_b, "cohortes et cellules : aucun reste des dalles de 3");
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
+
+/// `sim/catalogue.json` (un index par zone) : absent sans `tiling_cells` ; écrit à la fin du calcul par dalles (dalles finies,
+/// années écrites, clé) ; après une coupure, il existe avec des dalles non finies, et la reprise le tient à jour.
+#[test]
+fn le_catalogue_de_zone_est_ecrit_a_la_fin_et_tenu_a_jour_a_la_reprise() {
+    let lire = |sim: &std::path::Path| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(sim.join("catalogue.json")).expect("sim/catalogue.json")).unwrap()
+    };
+    let dossier = dossier_neuf("ser-catalogue-zone");
+    std::fs::create_dir_all(&dossier).unwrap();
+    // Sans la clé : pas d'index.
+    let seul = zone_ser(3, 1, &dossier);
+    simulate::sorties::simuler_et_ecrire(&seul, &lancement(1), &dossier.join("sim-seul")).unwrap();
+    assert!(!dossier.join("sim-seul").join("catalogue.json").exists());
+    // Coupure avant l'année 3 : l'index existe, dalles non finies, années complètes seulement.
+    let sim = dossier.join("sim");
+    let mut e = zone_ser(5, 1, &dossier);
+    e.tuiles_cote = Some(3);
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&e, &lancement(1), &sim).is_err());
+    ser::interrompre_avant_l_annee(&sim, None);
+    let coupe = lire(&sim);
+    assert_eq!(coupe["complete"], false);
+    assert!(coupe["tiles"].as_array().unwrap().iter().all(|t| t["done"] == false));
+    // Reprise : l'index est tenu à jour, dalles finies, toutes les années écrites, même clé.
+    simulate::sorties::simuler_et_ecrire(&e, &lancement(1), &sim).unwrap();
+    let fin = lire(&sim);
+    assert_eq!(fin["complete"], true);
+    assert_eq!(fin["key"], coupe["key"], "la clé de l'index est celle de la reprise");
+    assert_eq!(fin["tile_cells"], 3);
+    assert_eq!(fin["schema_version"], 1);
+    let ecrites = ser::annees_ecrites(T0, 5, 1);
+    let annees: Vec<i64> = fin["years_written"].as_array().unwrap().iter().map(|a| a.as_i64().unwrap()).collect();
+    assert_eq!(annees, ecrites.iter().map(|a| *a as i64).collect::<Vec<_>>());
+    let tuiles = fin["tiles"].as_array().unwrap();
+    let (l, h) = (fin["grid_width"].as_u64().unwrap(), fin["grid_height"].as_u64().unwrap());
+    assert_eq!(tuiles.len() as u64, l.div_ceil(3) * h.div_ceil(3));
+    assert!(tuiles.iter().all(|t| t["done"] == true));
+    let aire: u64 = tuiles.iter().map(|t| t["hauteur"].as_u64().unwrap() * t["largeur"].as_u64().unwrap()).sum();
+    assert_eq!(aire, l * h, "les emprises recouvrent la grille");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Avec `tiling_cells` (niveau SER), la garde de lancement compare à la mémoire disponible l'estimation PAR DALLES, non celle
+/// d'un seul tenant : entre les deux estimations, le calcul d'un seul tenant et le calcul par dalles ne sont pas refusés ensemble.
+#[test]
+fn la_garde_de_lancement_utilise_l_estimation_par_dalles_avec_tiling_cells() {
+    let dossier = dossier_neuf("ser-garde-dalles");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut entrees = zone_ser(1, 1, &dossier);
+    let moteur = ser::Moteur::preparer(&entrees, entrees.ser.as_ref().unwrap()).unwrap();
+    let seul = memoire::estimer_ser(&moteur.besoin()).unwrap();
+    let dalles = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), 3, 3).unwrap();
+    assert_ne!(seul, dalles, "l'épreuve ne distingue pas les deux estimations");
+    let milieu = (seul + dalles) / 2;
+    let mut l = lancement(1);
+    l.memoire_disponible = (milieu as f64 / 0.9) as u64;
+    let accepte = |e: &simulate::entrees::Entrees, nom: &str| {
+        let sim = dossier.join(nom);
+        let r = simulate::sorties::simuler_et_ecrire(e, &l, &sim);
+        let _ = std::fs::remove_dir_all(&sim);
+        r.is_ok()
+    };
+    entrees.tuiles_cote = None;
+    assert_eq!(accepte(&entrees, "seul"), seul <= milieu, "sans la clé : estimation d'un seul tenant");
+    entrees.tuiles_cote = Some(3);
+    assert_eq!(accepte(&entrees, "dalles"), dalles <= milieu, "avec la clé : estimation par dalles");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Les signalements d'une fenêtre sont remis en `cell_id` global selon leur SORTE : un `tree_id` écrit en chiffres (sorte d'arbre)
+/// n'est pas touché.
+#[test]
+fn la_remise_en_cell_id_global_depend_de_la_sorte_du_signalement() {
+    use simulate::controles::{Signalement, SORTE_CLASSE_KORF, SORTE_DH_ARBRE_MIS_A_ZERO};
+    let faire = |sorte: &str| Signalement { annee: T0, entite: "2".to_string(), sorte: sorte.to_string(), message: String::new(), valeur: None };
+    let mut s = vec![faire(SORTE_CLASSE_KORF), faire(SORTE_DH_ARBRE_MIS_A_ZERO)];
+    ser::globaliser_les_signalements(&mut s, &[10, 11, 42]);
+    assert_eq!(s[0].entite, "42", "cellule : remise en cell_id global");
+    assert_eq!(s[1].entite, "2", "arbre dont le tree_id est numérique : inchangé");
+}
+
+/// La lecture de la place libre de `df -Pk` ne dépend pas de la position : un nom de système de fichiers ou un point de montage
+/// avec des espaces ne la décale pas.
+#[test]
+fn la_place_libre_de_df_est_lue_par_la_colonne_de_capacite() {
+    use simulate::catalogue::place_libre_ko;
+    assert_eq!(place_libre_ko("/dev/sda1 1000 400 600 40% /"), Some(600));
+    assert_eq!(place_libre_ko("mon disque 1000 400 600 40% /mnt/mon disque"), Some(600));
+    assert_eq!(place_libre_ko("tmpfs 1000 400 600 40% /run/50% plein"), Some(600));
+    assert_eq!(place_libre_ko("pas de colonne de capacité"), None);
+    assert_eq!(place_libre_ko("40% seule"), None);
 }
 
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition
@@ -1099,7 +1687,8 @@ fn les_fichiers_ecrits_par_dalle_portent_le_numero_de_dalle_et_le_numero_de_fich
     let sim = dossier.join("sim");
     let coeur = vec![true; moteur.foret.nombre()];
     let globales: Vec<usize> = (0..entrees.grille.largeur * entrees.grille.hauteur).collect();
-    // Une cellule par fichier de cohortes (limite = sk) : 42 fichiers par dalle.
+    // Une cellule par fichier de cohortes (limite = sk) : un fichier par cellule forestière,
+    // soit `moteur.foret.nombre()` fichiers par dalle (le nombre exact n'est pas figé ici : l'ensemble des noms est comparé).
     for dalle in [0_usize, 1] {
         simulate::sorties::ecrire_annee_ser_partie_limitee(&sim, T0, &moteur, &etat, Some(&coeur), Some(&globales), Some(dalle), sk)
             .unwrap();

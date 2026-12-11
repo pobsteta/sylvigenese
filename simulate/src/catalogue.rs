@@ -8,19 +8,25 @@
 //!   une dalle à la fois (`etat_dalles.rs`, `ser::pas_annuel_par_dalles_disque`, `ser::boucle_par_dalles`). Deux années au
 //!   plus sont présentes : t − 1 est supprimée quand t est complète. Plus aucune copie de l'état de toute la grille. Les
 //!   sorties `cohorts/` et `cells/` sont écrites par dalle (`part-<dalle>-<n>.parquet`, lignes rangées dalle par dalle).
-//!   **Reste d'un seul tenant** : la lecture des cohortes de t0 (donc le pic de mémoire du processus, mesuré 145 Mo contre
-//!   131 Mo sur la SER fictive de 700 × 700 ; seul le pic de la phase des années baisse, 80 Mo contre 60 Mo), et les
+//!   **Depuis l'étape 8, t0 est lui aussi lu par dalles** (mesure du 11/12/2026 sur Marsannay 20 m : pic des années 21,4 Mo contre
+//!   32,2 Mo ; pic du processus 131 Mo contre 142 Mo, dominé par le chargement des entrées à cette taille). Restent en mémoire les
 //!   couches et l'index forestier de la grille entière.
 //! - **Les deux niveaux** : la convolution des graines par dalles ([`convoluer_par_dalles`]), appelée par
-//!   `Regeneration::arrivees`. Au niveau massif, c'est tout ce qui passe par dalles : **l'état complet y reste en mémoire**
-//!   (`tiling_cells` n'y réduit pas la mémoire, seul le tableau de FFT est borné à la fenêtre d'une dalle).
+//!   `Regeneration::arrivees`. Au niveau massif, le pas annuel entier passe par dalles depuis l'étape 9 (`massif_dalles.rs`), mais **l'état
+//!   complet y reste en mémoire** : `tiling_cells` n'y réduit pas encore la mémoire.
 //! - **Référence des tests** : `ser::pas_annuel_par_dalles` (état en mémoire, une copie `suivant` de l'état de toute la
 //!   grille) calcule le même pas ; il n'est plus appelé par la simulation, seulement par les tests d'invariance.
 //! - **Non branché** : l'ordonnanceur hors mémoire à un réel par cellule ([`avancer_une_annee`], [`ecrire_dalle`],
 //!   [`lire_dalle`]) n'est exercé que par `tests/catalogue.rs`.
-//! - **Pas codé** : le niveau massif par dalles ; la lecture de t0 par dalles ; l'appel de [`verifier_disque`] au lancement ;
-//!   la clé de config `simulate.tiling.memory_ceiling_gb` (le plafond de mémoire est un argument de [`cote_de_dalle`]) ;
-//!   l'index `sim/catalogue.json` ; la mesure de C20 et de Marsannay à 20 m.
+//! - **Branché depuis l'étape 8** : la lecture de t0 par dalles (`ser::ecrire_etat_initial_par_dalles_depuis_le_fichier`) ;
+//!   au lancement du niveau SER par dalles, [`verifier_disque_pour`] (place libre lue par [`disque_libre_octets`] contre l'état de
+//!   deux années) et la clé `simulate.tiling.memory_ceiling_gb` (contre l'estimation prudente `memoire::estimer_ser_annees_par_dalles`).
+//!   [`cote_de_dalle`] et [`octets_de_dalle`] ne sont toujours pas des gardes : la taille de dalle est celle de `tiling_cells`.
+//! - **Niveau massif** : son état sur disque et sa reprise ne sont pas codés.
+//! - **Index par zone** : [`ecrire_le_catalogue_de_zone`] écrit `sim/catalogue.json` (liste des dalles, clé, version, années écrites),
+//!   au départ ou à la reprise d'un calcul par dalles (dalles non finies) puis à sa fin (dalles finies). **Un index par zone,
+//!   sans partage entre zones** : le catalogue partagé par SER est reporté à une mission à part (décision de Pascal du 11/12/2026).
+//! - **Pas codé** : la mesure de C20.
 //!
 //! Étape du BRIEF codée ici : BRIEF §7, point 1, « arrivée des graines », pour une grille trop grande
 //! pour tenir en mémoire (C20 à 20 m : 74,95 M de cellules).
@@ -262,11 +268,60 @@ pub fn cote_de_dalle(
     }
     if meilleur == 0 {
         return Err(Erreur::memoire_insuffisante(format!(
-            "catalogue : une dalle de {MULTIPLE_DE_DALLE} × {MULTIPLE_DE_DALLE} cellules ({} octets) × {fils} fils dépasse le plafond de {plafond_octets} octets (plafond de mémoire de l'appelant : la clé de config `simulate.tiling.memory_ceiling_gb` n'existe pas encore, voir l'en-tête du module)",
+            "catalogue : une dalle de {MULTIPLE_DE_DALLE} × {MULTIPLE_DE_DALLE} cellules ({} octets) × {fils} fils dépasse le plafond de {plafond_octets} octets (plafond de mémoire de l'appelant : la clé de config `simulate.tiling.memory_ceiling_gb`, voir l'en-tête du module)",
             octets_de_dalle(MULTIPLE_DE_DALLE, demi_largeur, part_forestiere)
         )));
     }
     Ok(meilleur)
+}
+
+/// Refuse de partir (code 4) si la place libre du disque est sous `besoin_octets` (l'état de deux années sur disque, calculé
+/// sur la zone par l'appelant). Au lancement du calcul par dalles ; [`verifier_disque`] garde le plancher absolu de C20.
+pub fn verifier_disque_pour(libre_octets: u64, besoin_octets: u64, dossier: &Path) -> Result<(), Erreur> {
+    if libre_octets < besoin_octets {
+        return Err(Erreur::memoire_insuffisante(format!(
+            "catalogue : {:.3} Go libres sur le disque de {}, il en faut au moins {:.3} Go pour deux années d'état par dalles \
+             (sans compter les sorties) ; libérer de la place ou changer de disque, rien n'est lancé",
+            libre_octets as f64 / 1e9,
+            dossier.display(),
+            besoin_octets as f64 / 1e9
+        )));
+    }
+    Ok(())
+}
+
+/// La colonne « disponible » (Ko) d'une ligne de `df -Pk` : le nombre qui précède la colonne de capacité (`NN%`), lu ainsi car le
+/// nom du système de fichiers et le point de montage peuvent contenir des espaces (la position depuis le début ou la fin varie).
+#[doc(hidden)]
+pub fn place_libre_ko(ligne: &str) -> Option<u64> {
+    let champs: Vec<&str> = ligne.split_whitespace().collect();
+    let capacite = champs.iter().position(|c| c.len() > 1 && c.ends_with('%') && c[..c.len() - 1].chars().all(|x| x.is_ascii_digit()))?;
+    if capacite == 0 {
+        return None;
+    }
+    champs[capacite - 1].parse().ok()
+}
+
+/// La place libre, en octets, du disque qui porte `dossier` (existant) : `df -Pk` (POSIX), sans `unsafe` ni dépendance
+/// nouvelle. Code 2 si `df` ne répond pas ou si sa sortie n'est pas lisible : on ne devine pas la place libre.
+pub fn disque_libre_octets(dossier: &Path) -> Result<u64, Erreur> {
+    let sortie = std::process::Command::new("df")
+        .arg("-Pk")
+        .arg("--")
+        .arg(dossier)
+        .output()
+        .map_err(|e| Erreur::entree_refusee(format!("catalogue : `df` impossible à lancer ({e}) : la place libre du disque est inconnue")))?;
+    let texte = String::from_utf8_lossy(&sortie.stdout);
+    let ligne = texte.lines().nth(1).unwrap_or("");
+    let ko = place_libre_ko(ligne);
+    match (sortie.status.success(), ko) {
+        (true, Some(ko)) => Ok(ko.saturating_mul(1024)),
+        _ => Err(Erreur::entree_refusee(format!(
+            "catalogue : sortie de `df -Pk {}` illisible ({:?}) : la place libre du disque est inconnue",
+            dossier.display(),
+            texte.trim()
+        ))),
+    }
 }
 
 /// Refuse de partir (code 4) si la place libre du disque est sous [`DISQUE_LIBRE_MINIMAL_OCTETS`].
@@ -531,4 +586,81 @@ where
     }
     supprimer_annee_precedente(&precedente, &suivantes, cle)?;
     Ok(())
+}
+
+/// Une dalle de l'index `sim/catalogue.json`.
+#[derive(serde::Serialize)]
+struct DalleDeLIndex {
+    /// Numéro de la dalle : ligne de dalles × nombre de colonnes de dalles + colonne de dalles.
+    index: usize,
+    /// Emprise du cœur, en cellules de la grille (ligne et colonne du premier coin, hauteur, largeur).
+    ligne: usize,
+    colonne: usize,
+    hauteur: usize,
+    largeur: usize,
+    /// Vrai quand la dalle a été calculée jusqu'à la dernière année du calcul (état `.done` de cette année).
+    done: bool,
+}
+
+/// L'index `sim/catalogue.json` d'une zone (contrat `simulate.catalogue`).
+#[derive(serde::Serialize)]
+struct IndexDeZone {
+    schema_version: u32,
+    /// Clé des entrées et du calcul ([`cle_de_reprise`]) : la même que celle de la reprise.
+    key: String,
+    /// Version du moteur qui a écrit l'index.
+    version: String,
+    /// Côté des dalles, en cellules.
+    tile_cells: usize,
+    /// Demi-largeur de la bande d'échange, en cellules.
+    band_cells: usize,
+    grid_width: usize,
+    grid_height: usize,
+    /// Années dont les sorties sont écrites et complètes.
+    years_written: Vec<i32>,
+    /// Vrai quand toutes les dalles sont finies.
+    complete: bool,
+    tiles: Vec<DalleDeLIndex>,
+}
+
+/// Écrit (atomiquement) l'index `sim/catalogue.json` **de la zone** : un index par zone, aucun partage entre zones. À appeler au
+/// départ ou à la reprise d'un calcul (`finies = false` : les dalles ne sont pas finies, `annees_ecrites` ne contient que les
+/// années déjà complètes) et à la fin (`finies = true`).
+pub fn ecrire_le_catalogue_de_zone(
+    dossier_sim: &Path,
+    cle: &str,
+    version: &str,
+    decoupage: &Decoupage,
+    annees_ecrites: &[i32],
+    finies: bool,
+) -> Result<(), Erreur> {
+    let colonnes_de_dalles = decoupage.largeur.div_ceil(decoupage.cote);
+    let tiles = decoupage
+        .dalles()
+        .iter()
+        .map(|d| DalleDeLIndex {
+            index: d.ligne_de_dalles * colonnes_de_dalles + d.colonne_de_dalles,
+            ligne: d.ligne,
+            colonne: d.colonne,
+            hauteur: d.hauteur,
+            largeur: d.largeur,
+            done: finies,
+        })
+        .collect();
+    let index = IndexDeZone {
+        schema_version: 1,
+        key: cle.to_string(),
+        version: version.to_string(),
+        tile_cells: decoupage.cote,
+        band_cells: decoupage.demi_largeur,
+        grid_width: decoupage.largeur,
+        grid_height: decoupage.hauteur,
+        years_written: annees_ecrites.to_vec(),
+        complete: finies,
+        tiles,
+    };
+    let texte = serde_json::to_vec_pretty(&index).map_err(|e| Erreur::interne(format!("catalogue.json : {e}")))?;
+    fs::create_dir_all(dossier_sim).map_err(|e| Erreur::interne(format!("catalogue.json : {}: {e}", dossier_sim.display())))?;
+    ecrire_atomique(&dossier_sim.join("catalogue.json"), &texte)
+        .map_err(|e| Erreur::interne(format!("catalogue.json : {e}")))
 }

@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import rasterio
 
@@ -48,7 +49,7 @@ def facteur(valeurs: np.ndarray, bas: float, haut: float, sel: int) -> np.ndarra
 
 
 def forme_ifn(trees: "pq.Table", espece: str) -> np.ndarray:
-    t = trees.filter(pa.compute.equal(trees["species"], espece)).to_pandas()
+    t = trees.filter(pc.equal(trees["species"], espece)).to_pandas()
     t = t[(t["d130"] > 0) & (t["weight_ha"] > 0)]  # diamètres ou poids nuls ou négatifs écartés (provisoire)
     classe = np.minimum((t["d130"].to_numpy() // LARGEUR_CLASSE_CM).astype(int), CLASSES - 1)
     forme = np.bincount(classe, weights=t["weight_ha"].to_numpy(), minlength=CLASSES)
@@ -63,7 +64,11 @@ def main() -> int:
     ap.add_argument("--sortie", type=Path, default=RACINE / "data" / "marsannay_20m_ser")
     args = ap.parse_args()
     zone, sortie = args.zone, args.sortie
-    shutil.rmtree(sortie, ignore_errors=True)
+    if sortie.exists():
+        marque = sortie / "zone.yml"
+        if not (marque.is_file() and "PROVISOIRE (mission 210" in marque.read_text(encoding="utf-8")):
+            raise SystemExit(f"cohortes_marsannay_provisoire : {sortie} existe et n'est pas une zone provisoire produite par ce script, refusé (rien n'est effacé)")
+        shutil.rmtree(sortie)
     sortie.mkdir(parents=True)
     for nom in RASTERS:
         shutil.copy(zone / nom, sortie / nom)
@@ -79,14 +84,17 @@ def main() -> int:
         "tests/m5/ser_fictive.py, cohortes dérivées de l'IFN par bench/m5/cohortes_marsannay_provisoire.py ; aucune valeur écologique\"\n",
         encoding="utf-8",
     )
-    masque = rasterio.open(zone / "forest_mask.tif").read(1)
-    peuplements = rasterio.open(zone / "stand_map.tif").read(1)
+    with rasterio.open(zone / "forest_mask.tif") as r:
+        masque = r.read(1)
+    with rasterio.open(zone / "stand_map.tif") as r:
+        peuplements = r.read(1)
     hauteur, largeur = masque.shape
     trees = pq.read_table(zone / "ifn" / "trees.parquet", columns=["species", "d130", "weight_ha"])
     formes = {e: forme_ifn(trees, e) for e in ESSENCES}
-    h0 = rasterio.open(zone / "h0.tif").read(1).ravel().astype(np.float64)
+    with rasterio.open(zone / "h0.tif") as r:
+        h0 = r.read(1).ravel().astype(np.float64)
     # Cellules forestières sans hauteur LiDAR (h0 nul ou absent) : trouées, sans cohorte (le moteur refuse des arbres sous H_dom = 0).
-    lignes, cellules = [], np.flatnonzero((masque.ravel() == 1) & np.isfinite(h0) & (h0 > 0))
+    cellules = np.flatnonzero((masque.ravel() == 1) & np.isfinite(h0) & (h0 > 0))
     peup = peuplements.ravel()[cellules].astype(np.int64)
     total = 600.0 * facteur(peup, 0.6, 1.4, 1) * facteur(cellules, 0.8, 1.2, 2)
     part0 = facteur(peup, 0.2, 0.8, 3)
@@ -105,7 +113,7 @@ def main() -> int:
         "stems_ha": pa.array(np.concatenate(tiges), pa.float64()),
         "source": pa.array([SOURCE] * (len(cellules) * len(ESSENCES) * CLASSES), pa.string()),
     })
-    table = table.take(pa.compute.sort_indices(table, sort_keys=[("cell_id", "ascending"), ("species", "ascending"), ("d_class", "ascending")]))
+    table = table.take(pc.sort_indices(table, sort_keys=[("cell_id", "ascending"), ("species", "ascending"), ("d_class", "ascending")]))
     pq.write_table(table, sortie / "cohorts_init.parquet")
     print(f"PROVISOIRE : {len(cellules)} cellules forestières sur {largeur * hauteur}, {table.num_rows} lignes de cohortes -> {sortie}")
     return 0

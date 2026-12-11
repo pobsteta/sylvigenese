@@ -24,7 +24,7 @@ use crate::parametres::{Covariables, JeuDeParametres, SortiesDeDomaine, Variable
 
 /// Les sorties de domaine par variable et par sens, et les SER sans effet. Des entiers : la
 /// somme de comptes faits sur plusieurs fils ne dépend pas de l'ordre (plan M3a, T1).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SortiesParSens {
     /// Valeurs sous le premier nœud x_1, rangées selon [`Variable::rang`].
     pub dessous: [u64; 8],

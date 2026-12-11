@@ -66,8 +66,17 @@ pub const SORTE_TROUEE_HORS_DE_PORTEE: &str = "trouee_hors_de_portee";
 /// Seuil relatif de la règle |Q| < 1e-9 × max(Q) (spec §6).
 pub const SEUIL_RELATIF_ZERO: f64 = 1e-9;
 
+/// Vrai si les signalements de cette sorte ont pour entité une **cellule** (son `cell_id` en décimal) ; faux pour un arbre
+/// (`tree_id`, qui peut lui aussi s'écrire en chiffres).
+pub fn sorte_de_cellule(sorte: &str) -> bool {
+    matches!(
+        sorte,
+        SORTE_HDOM_AU_DESSUS_DU_PLAFOND | SORTE_HDOM_ASYMPTOTE_KORF | SORTE_CLASSE_KORF | SORTE_TROUEE_SANS_RECRUE | SORTE_TROUEE_HORS_DE_PORTEE
+    )
+}
+
 /// Une ligne de signalement (contrat `simulate.flags`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Signalement {
     pub annee: i32,
     /// `tree_id`, ou `cell_id` écrit en décimal.
@@ -80,7 +89,7 @@ pub struct Signalement {
 }
 
 /// Les comptes d'un pas (ou de toute la simulation, par [`Comptes::ajouter`]). Tous entiers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Comptes {
     /// Sorties de domaine par variable et par sens, et SER sans effet (`domain_outputs`).
     pub sorties_domaine: SortiesParSens,

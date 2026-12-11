@@ -43,6 +43,65 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
 (Texte d'origine : proposition du `dev`, aucun code dans la PR du plan.)
 Règle suivie : ADR 0006 de nemetonplateforme (calcul par catalogue de dalles, acceptée par Pascal le 08/12/2026),
 catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du dépôt, (E) estimé ici, (H) hypothèse.
+- **Étape 8 (PR en brouillon, branche `mission/210-e8`), décision de Pascal du 11/12/2026 : `sim/etat_dalles` gardé sur erreur,
+  reprise du calcul.** Fait : (1) sur erreur, l'état par dalles n'est plus effacé ; un message dit où il est ; il n'est effacé que
+  quand le calcul aboutit. (2) Chaque année complète range son résultat (comptes, signalements, totaux) dans
+  `etat_dalles/resultat-<année>.json`, sous une clé = `cle_de_reprise(empreinte de config.yml, version du moteur, t0, côté)` ; relancer
+  le même calcul (dossier de sortie existant avec `etat_dalles`, `tiling_cells` posé) reprend après la dernière année complète, retire
+  les sorties de l'année à refaire et donne les mêmes sorties qu'un calcul continu. Une autre clé, ou un état de la dernière année
+  incomplet : le calcul repart de t0. **Limites** (état de la reprise 12, corrigé ensuite) : la clé n'avait d'abord pas d'empreinte des fichiers d'entrée — elle l'a depuis la reprise 13 (voir « Étape 8, suite »), calculée seulement quand `tiling_cells` est posé ; la lecture de t0 était d'un seul tenant, refaite à la reprise — elle est par dalles depuis la reprise 13 ; une coupure entre l'effacement de l'état de l'année t − 1 et l'écriture du
+  résultat de t fait repartir de t0 : **corrigé le 11/12/2026** (le résultat de t est rangé avant d'effacer l'état de t − 1 ; coupure
+  simulée entre les deux, mutation de l'ordre détectée).
+- **Étape 8, suite (reprise 13, 11/12/2026).** *Clé unique* : la clé de reprise couvre aussi l'empreinte SHA-256 des fichiers d'entrée
+  de la zone (rasters, `*.csv`, `*.yml`, `cohorts_init.parquet`, `params/`, `trees_init/` ; pas les sorties) : `entrees::empreinte_des_fichiers`
+  (décision de Pascal du 11/12/2026) ; c'est la clé qu'utilisera le catalogue partagé par SER. *Lecture de t0 par dalles* : faite
+  (`ser::ecrire_etat_initial_par_dalles_depuis_le_fichier`, `entrees::lire_cohortes_filtrees`) ; `cohorts_init.parquet` est relu une
+  fois par dalle (temps contre mémoire) ; comptes et signalements de t0 sont ceux des seules cellules de cœur, et les signalements
+  de fenêtre reprennent les `cell_id` de la grille entière (un défaut des signalements par dalles, vu à cette occasion) ; la
+  reprise ne relit plus t0 (le résultat de t0 est rangé dans `resultat-<t0>.json`). Seule exception : `--inject-nan` à t0 garde la
+  lecture d'un seul tenant. *Gardes du lancement* : `memory_ceiling_gb` (`simulate.tiling.memory_ceiling_gb`, Go) contre
+  `estimer_ser_annees_par_dalles` **recalée prudente** (facteur 2 sur le TOTAL, fenêtre et couches de la grille — corrigé le 11/12/2026, il ne portait d'abord que sur la fenêtre, d'où une marge réelle de +1,9 % sur la SER fictive : rapports mesuré / estimé de 1,23 sur Marsannay 20 m
+  et 1,55 sur la SER fictive ; calage sur deux mesures seulement, à refaire sur C20) ; `verifier_disque_pour` (place libre lue par
+  `df -Pk`, sans `unsafe` ni dépendance nouvelle ; la `libc` n'expose pas `statvfs` sans la déclarer à la main, et `df` est POSIX)
+  contre l'état de deux années (le plancher fixe de 60 Go de `verifier_disque` reste pour C20, il n'est pas appliqué à tout
+  lancement : il bloquerait les essais et la CI). *Test `ifn_direct`* : `tuiles_retenues` rend le message de l'avertissement, testé.
+- **Lien niveau massif / niveau SER : vérifié le 11/12/2026, il n'existe pas dans le code.** Le niveau massif part de
+  `trees_init/*.parquet` (arbres) et ne lit aucune sortie du niveau SER (`sim/cohorts`, `sim/cells`) ; le niveau SER part de
+  `cohorts_init.parquet`. Aucun module ne lit l'autre (les modules ne se parlent que par fichiers, BRIEF §4, et ce fichier-là n'existe
+  pas du massif vers la SER). Conséquence : « la part d'un calcul SER qu'un autre massif de la même SER peut réutiliser » est **nulle
+  aujourd'hui**. Un catalogue partagé par SER n'aurait de sens que (a) entre deux zones du **niveau SER** de la même SER, à condition
+  que leurs grilles soient alignées sur une grille commune (aujourd'hui chaque zone a sa propre origine et ses `cell_id` : une dalle
+  de l'une n'est pas une dalle de l'autre), ou (b) si une décision de Pascal crée le lien massif → SER (le massif lirait des
+  semenciers ou des cohortes calculés au niveau SER). **Je n'ai donc pas codé la lecture du catalogue partagé** (consigne : le dire
+  avant de coder) ; question posée à Pascal.
+- **Étape 9 (reprise 14, 11/12/2026) : niveau massif (cohortes) par dalles, en mémoire.** Fait : `massif_dalles::pas_annuel_cohortes_par_dalles`
+  (fenêtre = cœur + bande max(K, 1) ; les cellules de la bande sont **non simulées** dans la fenêtre, comme la zone tampon : sources de
+  graines et de concurrence seulement ; maximum de |Q| de toute la grille imposé aux fenêtres par une première passe,
+  `pas::maxima_des_arrivees`). Identités : `Cellules::identifiants_globaux` garde le `cell_id` de la grille entière pour le numéro
+  d'arbre, le `tree_id` des recrues et le tirage du nombre de recrues (le §4 de ce plan avait déjà rendu l'identité indépendante d'un
+  compteur global) ; les signalements de fenêtre sont remis en `cell_id` global. Comptes : seuls les arbres et cellules de cœur
+  (`identifiants_globaux` posé : défaut inchangé). Branché dans `sorties::boucle` derrière `simulate.regeneration.tiling_cells`
+  (mode cohorts, niveau massif) ; **le chemin sans la clé est inchangé**. Preuve : tests `ser.rs` (arbres, identités, H_dom, semis,
+  comptes, signalements, 4 ans, dalles de 3 et de 4, sources inégales et seuil |Q| de 20 %) et de bout en bout (`trees/`, `cells/`,
+  `run.json`, `flags.parquet`) ; mutations détectées : bande K − 1, identité locale au lieu de globale, comptage des arbres de bande,
+  maximum de |Q| non imposé, bande du branchement. **Limites** : (1) l'état des arbres et des semis de toute la grille reste en
+  mémoire, **la clé ne réduit donc pas encore la mémoire du massif** ; je n'ai pas écrit d'estimation « par dalles » du massif :
+  sans état sur disque elle n'aurait pas d'objet, et Marsannay n'a pas de zone massif en mode cohorts à mesurer ; (2) pas d'état
+  sur disque ni de reprise pour le massif : la mécanique du SER (`etat_dalles.rs`) suppose un état de taille fixe par cellule
+  (tiges par classe), alors que celui des arbres est de longueur variable par cellule (numéro, identifiant, position) : il faut
+  un format d'état d'arbres par dalle, des arbres qui changent de cellule d'une année à l'autre (ils restent dans la leur ici) et
+  le rangement des recrues ; (3) chaque fenêtre balaie tous les arbres (à indexer par dalle avant C20) ; (4) `valeurs_mises_a_zero`
+  n'est pas invariante (exception de la spec).
+- **Reprise 15** : une relance sous une autre clé retire aussi `cohorts/` et `cells/` de la tentative précédente (test : relance en dalles de 4 après une coupure en dalles de 3 = calcul continu) ; la garde de lancement utilise l'estimation par dalles quand `tiling_cells` est posé (niveau SER) ; la marge de l'estimation s'applique au total (+64 % Marsannay, +29 % SER fictive) ; remise en `cell_id` global selon la sorte du signalement ; `df -Pk --` lu par la colonne de capacité ; empreinte des entrées seulement avec `tiling_cells`.
+- **Reste** : état sur disque et reprise du massif ; catalogue partagé par SER (attend la réponse sur le lien) ;
+  `sim/catalogue.json` ; mesure de C20.
+- **Mesure après l'étape 8, Marsannay 20 m (cohortes PROVISOIRES, dalles de 64, 3 ans, 2 fils, 11/12/2026)** : sorties identiques au
+  seul tenant (260 670 puis 312 804 lignes de `cohorts/`, 52 134 puis 53 288 de `cells/`, recrues 39 186, morts 20 070, cellules mêlées
+  104 268, cellules au plafond 1 844 : identiques ; réels à 4,8e-13 du maximum). Pic des années 21,4 Mo (dalles) contre 32,2 Mo (seul
+  tenant). **Pic du processus 131 Mo (dalles) contre 142 Mo : inchangé par rapport à avant l'étape 8** : à cette taille, il est
+  dominé par le chargement des entrées (`Entrees::charger`), non par l'état de t0 ; le gain de la lecture de t0 par dalles ne se voit
+  qu'à une grille où l'état de toute la grille pèse plus que ce socle (non mesuré). Estimation par dalles recalée : 33,2 Mo contre
+  21,4 Mo mesurés, **+56 % (prudente)**, contre −18 % avant. *(Avec le facteur appliqué au total, corrigé ensuite : 35,0 Mo contre 21,4 Mo, +64 % sur Marsannay ; 77,2 Mo contre 59,8 Mo, +29 % sur la SER fictive de 700 × 700.)*
 
 ## 1. Le problème (L)
 
@@ -142,3 +201,13 @@ de la taille de dalle). Un index `sim/catalogue.json` assemble les dalles ; `con
 - Le disque de 2,1 To en lecture/écriture est-il acceptable pour C20 (E, H sur le débit) ? Alternative : garder l'état en mémoire pour
   les dalles actives et n'écrire qu'aux années retenues (11 années) ; plus rapide, plus complexe.
 - `trees_init` à t0 : l'identité des arbres initiaux par (cell_id, rang) change l'ordre de leurs sorties ; accepté ?
+
+## Fin de la mission 210 (reprise 16, 11/12/2026)
+
+**Fait** (PR #44 et précédentes #38, #41, #42, #43) : le niveau SER (C20 à 20 m) se calcule par dalles avec `simulate.regeneration.tiling_cells` : dispersion des graines par dalles, état des arbres, h_dom et semis rangés sur disque (deux années au plus), t0 lu par dalles, sorties `cohorts/` et `cells/` par dalle, reprise après la dernière année complète (clé commune : config, version, t0, empreinte des fichiers d'entrée, côté), gardes de lancement (plafond `simulate.tiling.memory_ceiling_gb`, place libre du disque, estimation prudente par dalles), invariance prouvée contre le calcul d'un seul tenant. Le niveau massif (cohortes) passe aussi par dalles, **mais son état reste en mémoire**. **`sim/catalogue.json` par zone** (reprise 16) : index des dalles (index, emprise du cœur en cellules, côté, bande, `done`), clé, version du moteur, années écrites ; écrit au départ ou à la reprise (`complete = false`) et à la fin (`complete = true`) ; contrat `simulate.catalogue` (`contracts/json/catalogue_sim.schema.json`, entrée facultative de `contracts/catalog.yml`, car absent sans `tiling_cells`) ; test et mutation détectée. Mutations de la reprise 15 faites : remise en `cell_id` global (deux mutations) et lecture de `df` par la colonne de capacité (deux mutations) sont toutes détectées.
+
+**Reporté à une mission à part** (décisions de Pascal du 11/12/2026) :
+1. **Le catalogue PARTAGÉ par SER** (`data/ser/<SER>/<clé>/`, partage entre zones). Le niveau massif ne lit aucune sortie du niveau SER : rien ne l'impose avant ce partage.
+2. **L'état des arbres du niveau massif sur disque**, avec sa reprise, l'estimation de mémoire du massif par dalles et l'indexation des arbres par dalle (chaque fenêtre balaie tous les arbres). C20 tournera d'abord au niveau SER seul.
+
+**Pour lancer C20 au niveau SER** : (a) `config.yml` avec `simulate.level: ser`, `simulate.recruitment: cohorts`, `simulate.regeneration.tiling_cells` (multiple de 512 conseillé, `cote_de_dalle` le calcule d'après le plafond de mémoire) et, de préférence, `simulate.tiling.memory_ceiling_gb` ; (b) les entrées de t0 sous `data/<zone>/` (dont `cohorts_init.parquet`) ; **les paramètres de régénération et les cohortes initiales sont provisoires** : le résultat n'est pas validé écologiquement ; (c) au moins 60 Go de disque libre dans le dossier de sortie (garde `DISQUE_LIBRE_MINIMAL_OCTETS`, et état de deux années) ; (d) **la mesure de C20 reste à faire** (durée, pic de mémoire des années : `SIMULATE_MESURE_PIC_ANNEES`, `bench/m5/mesure_dalles.sh`) ; sur erreur ou coupure, relancer le même calcul le reprend après la dernière année complète (`sim/etat_dalles` conservé) ; (e) clippy et rustfmt n'ont jamais été lancés sur ce code (non installés dans la toolchain).

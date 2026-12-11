@@ -245,6 +245,7 @@ fn cellules(largeur: usize, hauteur: usize, h0: f64, plafond: f64) -> Cellules {
         site_potential: vec![plafond; n],
         nombre_bandes: 1,
         bande_par_essence: Vec::new(),
+        identifiants_globaux: None,
     }
 }
 
