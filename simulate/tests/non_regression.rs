@@ -359,6 +359,8 @@ pub fn zone_d_essai(years: u32) -> Entrees {
         tuiles_cote: None,
         empreinte_des_fichiers: String::new(),
         plafond_memoire_octets: None,
+        // Les essais ne tiennent pas 60 Go libres : le plancher de C20 a son propre test.
+        plancher_disque_octets: 0,
     }
 }
 

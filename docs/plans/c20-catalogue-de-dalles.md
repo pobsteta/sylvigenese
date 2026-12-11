@@ -93,8 +93,7 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   le rangement des recrues ; (3) chaque fenêtre balaie tous les arbres (à indexer par dalle avant C20) ; (4) `valeurs_mises_a_zero`
   n'est pas invariante (exception de la spec).
 - **Reprise 15** : une relance sous une autre clé retire aussi `cohorts/` et `cells/` de la tentative précédente (test : relance en dalles de 4 après une coupure en dalles de 3 = calcul continu) ; la garde de lancement utilise l'estimation par dalles quand `tiling_cells` est posé (niveau SER) ; la marge de l'estimation s'applique au total (+64 % Marsannay, +29 % SER fictive) ; remise en `cell_id` global selon la sorte du signalement ; `df -Pk --` lu par la colonne de capacité ; empreinte des entrées seulement avec `tiling_cells`.
-- **Reste** : état sur disque et reprise du massif ; catalogue partagé par SER (attend la réponse sur le lien) ;
-  `sim/catalogue.json` ; mesure de C20.
+- **Reste (11/12/2026)** : mesure de C20 ; t0 par dalles au niveau massif (mission 223 : état des années sur disque fait, t0 reste d'un seul tenant) ; catalogue partagé par SER (reporté). Faits depuis : état et reprise du massif (mission 223), `sim/catalogue.json` (reprise 16 de la mission 210).
 - **Mesure après l'étape 8, Marsannay 20 m (cohortes PROVISOIRES, dalles de 64, 3 ans, 2 fils, 11/12/2026)** : sorties identiques au
   seul tenant (260 670 puis 312 804 lignes de `cohorts/`, 52 134 puis 53 288 de `cells/`, recrues 39 186, morts 20 070, cellules mêlées
   104 268, cellules au plafond 1 844 : identiques ; réels à 4,8e-13 du maximum). Pic des années 21,4 Mo (dalles) contre 32,2 Mo (seul
@@ -210,7 +209,7 @@ de la taille de dalle). Un index `sim/catalogue.json` assemble les dalles ; `con
 1. **Le catalogue PARTAGÉ par SER** (`data/ser/<SER>/<clé>/`, partage entre zones). Le niveau massif ne lit aucune sortie du niveau SER : rien ne l'impose avant ce partage.
 2. **L'état des arbres du niveau massif sur disque**, avec sa reprise, l'estimation de mémoire du massif par dalles et l'indexation des arbres par dalle (chaque fenêtre balaie tous les arbres). C20 tournera d'abord au niveau SER seul.
 
-**Pour lancer C20 au niveau SER** : (a) `config.yml` avec `simulate.level: ser`, `simulate.recruitment: cohorts`, `simulate.regeneration.tiling_cells` (multiple de 512 conseillé, `cote_de_dalle` le calcule d'après le plafond de mémoire) et, de préférence, `simulate.tiling.memory_ceiling_gb` ; (b) les entrées de t0 sous `data/<zone>/` (dont `cohorts_init.parquet`) ; **les paramètres de régénération et les cohortes initiales sont provisoires** : le résultat n'est pas validé écologiquement ; (c) au moins 60 Go de disque libre dans le dossier de sortie (garde `DISQUE_LIBRE_MINIMAL_OCTETS`, et état de deux années) ; (d) **la mesure de C20 reste à faire** (durée, pic de mémoire des années : `SIMULATE_MESURE_PIC_ANNEES`, `bench/m5/mesure_dalles.sh`) ; sur erreur ou coupure, relancer le même calcul le reprend après la dernière année complète (`sim/etat_dalles` conservé) ; (e) clippy et rustfmt n'ont jamais été lancés sur ce code (non installés dans la toolchain).
+**Pour lancer C20 au niveau SER** : (a) `config.yml` avec `simulate.level: ser`, `simulate.recruitment: cohorts`, `simulate.regeneration.tiling_cells` (multiple de 512 conseillé, le côté reste celui de `tiling_cells`, lu tel quel : `cote_de_dalle` sait le déduire d'un plafond de mémoire mais n'est pas appelé automatiquement) et, de préférence, `simulate.tiling.memory_ceiling_gb` ; (b) les entrées de t0 sous `data/<zone>/` (dont `cohorts_init.parquet`) ; **les paramètres de régénération et les cohortes initiales sont provisoires** : le résultat n'est pas validé écologiquement ; (c) au moins 60 Go de disque libre dans le dossier de sortie (garde `DISQUE_LIBRE_MINIMAL_OCTETS`, et état de deux années) ; (d) **la mesure de C20 reste à faire** (durée, pic de mémoire des années : `SIMULATE_MESURE_PIC_ANNEES`, `bench/m5/mesure_dalles.sh`) ; sur erreur ou coupure, relancer le même calcul le reprend après la dernière année complète (`sim/etat_dalles` conservé) ; (e) clippy et rustfmt n'ont jamais été lancés sur ce code (non installés dans la toolchain).
 
 ## Fin de la mission 223 (état du niveau massif sur disque, 11/12/2026)
 
@@ -225,11 +224,11 @@ comme `etat_dalles` au niveau SER.
    refuse (code 1) un arbre hors du cœur de sa dalle, ou des arbres mal rangés (test).
 3. **Reprise** : après la dernière année complète (marqueur de chaque dalle = clé unique + année ; `resultat-<année>.json` porte
    comptes et signalements). Clé unique = config, version du moteur, t0, empreinte des fichiers d'entrée, côté. Une autre clé repart de
-   t0 et retire l'état et les sorties de la tentative (`trees/`, `cells/`) : rien ne se mêle (tests, dont « pas recalculé » par les dates
+   t0 et retire l'état et les sorties de la tentative (`trees/`, `cohorts/`, `cells/`, aux deux niveaux) : rien ne se mêle (tests, dont « pas recalculé » par les dates
    des fichiers).
 4. **Indexation par dalle** : une fenêtre ne lit que les fichiers des dalles qu'elle recouvre ; **le fichier de chaque dalle voisine est lu et décodé en entier** (les décalages par cellule évitent seulement de copier les cellules hors de la fenêtre). Plus de balayage de tous les arbres de la grille, mais un coût de lecture par fenêtre proportionnel à la taille des dalles voisines (test : une dalle trop loin peut manquer, une voisine non).
 5. **Estimation de mémoire** : `memoire::estimer_massif_annees_par_dalles` (état initial des entrées, couches de toute la grille,
-   UNE fenêtre, FFT d'une fenêtre, ×2 de marge ; **les arbres de la fenêtre et de l'état sur disque sont grossis de 20 % par an de la durée du calcul** : le nombre d'arbres croît avec les recrues, environ 20 % par an sur la grille d'essai, au lieu de rester celui de t0 ; facteur plafonné à 100) ; branchée sur `memory_ceiling_gb` (refus avant toute écriture, code 4) et sur la garde
+   UNE fenêtre, FFT d'une fenêtre, ×2 de marge ; **le nombre d'arbres est borné sur la durée par `memoire::arbres_bornes`** : t0 à l'année 0, ensuite le plus grand de t0 et de 40 arbres par cellule valide (voir « Courbe du nombre d'arbres » plus bas) ; fenêtre et état sur disque en dérivent)
    du disque (état de deux années). **Prudente mais pas recalée sur C20** (voir la mesure ci-dessous).
 6. **Preuve** : sorties (arbres, cellules, `run.json`, `flags`) identiques au seul tenant, avec un seuil de |Q| qui compte et avec
    une reprise ; mutations détectées (voir le journal) ; mémoire des années mesurée (`bench/m5/mesure_massif_dalles.sh`).
@@ -239,10 +238,70 @@ comme `etat_dalles` au niveau SER.
   dalles ; la garde `memoire_disponible` compte donc encore l'estimation d'un seul tenant. Lire et calculer t0 par dalles (comme au niveau
   SER) est la suite, et la condition pour qu'une grille plus grande que la mémoire passe.
 - Les couches de la grille entière (h0, potentialité, gradients…) restent en mémoire (33 à 125 octets par cellule).
-- La mesure n'est pas faite sur C20 : à faire. Le maximum de |Q| imposé aux dalles n'est pas détecté par une mutation « maximum local »
-  sur la zone d'essai (grille trop petite : le maximum local égale le global) ; l'invariance reste prouvée par le test à seuil 0,2.
+- La mesure n'est pas faite sur C20 : à faire. Le maximum de |Q| imposé aux dalles **est détecté** par une mutation « maximum non imposé »
+  depuis la reprise 1 (grille 30 × 6, dalles de 4, sources inégales, seuil 0,2).
 - Les sorties du massif par dalles sont rangées dalle par dalle (`part-<dalle>-00000.parquet`), non plus en un fichier par année.
 
 **Mesure, compléments** (grille fictive 200 × 200, 12 arbres/cellule, 2 à 3 ans) : le pic du **processus entier** baisse aussi (604 → 403 Mo) ; la **durée environ double** par dalles (4,2 s contre 7,9 à 9,5 s) : deux passes par année (le maximum de |Q| de la grille, puis le pas) et chaque fenêtre relit ses voisines. **À mesurer sur C20.**
 
 **Sorties** : repartir de t0 retire `trees/`, `cohorts/` et `cells/` aux deux niveaux (un dossier ayant servi à l'autre niveau ne laisse rien).
+
+## Courbe du nombre d'arbres du niveau massif (mission 223, reprise 2, 11/12/2026)
+
+La première borne de l'estimation (×1,2 par an, plafonné à 100) était extrapolée de 3 ans : avec `years: 100` elle comptait 100 fois les arbres de t0 et aurait refusé le lancement d'une zone réelle. **Mesure** (`bench/m5/courbe_arbres_massif.sh`, grille fictive 30 × 30, 100 ans, d'un seul tenant, paramètres PROVISOIRES ; une zone massif réelle de longue durée n'existe pas dans `data/` : Marsannay n'y est que brut, sans cohortes ni arbres massif) :
+
+| départ (arbres/cellule) | année 1 | 10 | 25 | 50 | 100 | maximum |
+|---|---|---|---|---|---|---|
+| 1 | ×2,22 | ×11,4 | ×24,1 | ×33,0 | ×28,7 | ×33,3 (30 000 arbres, 33 par cellule) |
+| 3 | ×1,36 | ×4,0 | ×7,6 | ×10,2 | ×9,3 | ×10,4 (28 000 ; 31 par cellule) |
+| 12 | ×1,04 | ×1,32 | ×1,69 | ×2,04 | ×2,13 | ×2,15 (23 000 ; 26 par cellule) |
+| 30 | ×0,99 | ×0,88 | ×0,76 | ×0,71 | ×0,76 | ×1,00 (27 000 au départ) |
+
+Le nombre d'arbres **sature** (28 à 33 par cellule pour 1 à 3 arbres au départ, environ 25 000 pour 900 cellules ; il décroît pour une zone dense au départ) : il ne croît pas sans fin, et l'extrapolation de 20 %/an était fausse au-delà des premières années. **Borne retenue** : `ARBRES_PAR_CELLULE_PLAFOND = 40` par cellule valide (maximum observé 33,3, soit environ 20 % de marge), jamais moins que les arbres de t0 ; source : cette mesure. **Limites** : une seule grille fictive et un seul jeu de paramètres de régénération et de mortalité (provisoires) ; à revérifier sur C20 avant de s'y fier, et dès que ces paramètres changent.
+
+## Lancer C20 au niveau SER (procédure, état au 11/12/2026) — NE PAS LANCER avant le top départ de Pascal
+
+La mesure de C20 est lancée sur le top départ de Pascal (décision du 11/12/2026), pas par un agent.
+
+**1. `config.yml`** (copie dédiée à C20, à côté de `data/<zone>/`) :
+
+```yaml
+zone: <zone C20>            # données sous data/<zone>/
+simulate:
+  level: ser
+  seed: 42
+  t0: <année du vol le plus récent de chm_date.tif de la zone>
+  years: 100                # horizon du BRIEF §8
+  threads: 8                # le portable de Pascal en a 8 ; 2 suffisent pour mesurer
+  recruitment: cohorts
+  regeneration:
+    kernel_truncation_cells: 4     # valeur du banc (zone tampon) ; à confirmer pour C20
+    zero_threshold: 1.0e-9
+    tiling_cells: 2048             # multiple de 512 ; le côté est lu tel quel
+  tiling:
+    memory_ceiling_gb: 24          # refus avant toute écriture si l'estimation dépasse (RAM 31 Go)
+  ser:
+    diameter_class_width_cm: 5.0
+    diameter_classes: 6
+    write_step: 10                 # une année écrite sur 10 (les sorties pèsent lourd)
+```
+
+Les valeurs `kernel_truncation_cells`, `zero_threshold`, `diameter_*` sont celles du banc (`bench/m5/mesure_dalles.sh`) : réglages numériques, **non écologiques**. Pour choisir `tiling_cells`, `catalogue::cote_de_dalle` déduit un côté d'un plafond de mémoire, mais il n'est pas appelé au lancement.
+
+**2. Entrées sous `data/<zone>/`** : `grid.tif`, `forest_mask.tif` (obligatoire au niveau SER), `h0.tif`, `chm_date.tif`, `site_potential.tif`, `station_gradients.tif` (trois bandes), `ser.tif` avec `ser.csv`, `params/` (`growth`, `mortality`, `recruitment`, `height_curve`, `allometry`, **`regeneration.parquet`**), `cohorts_init.parquet` (contrat `prepare.cohorts_init`), `zone.yml`. **Ce qui existe** : les chaînes `prepare` et `trees` produisent les rasters ; `tests/m5/ser_fictive.py` fabrique une SER fictive (jusqu'à 700 × 700 mesurée) ; `bench/m5/cohortes_marsannay_provisoire.py` produit des cohortes PROVISOIRES pour Marsannay 20 m. **Ce qui manque pour C20** (aucun dossier C20 dans `data/` au 11/12/2026) : les rasters de la SER C20 entière à 20 m (environ 48 millions de cellules à 25 m selon l'ADR 0001, donc de l'ordre de 75 millions à 20 m avant masque forestier), ses `cohorts_init.parquet` (aujourd'hui seulement fictives ou dérivées de l'IFN de Marsannay, sans valeur écologique) et un `params/regeneration.parquet` qui ne soit pas d'essai. **Les résultats ne seront pas validés écologiquement** tant que ces paramètres et cohortes sont provisoires.
+
+**3. Place disque** : au moins **60 Go libres** sur le disque du dossier de sortie : le lancement refuse (code 4, rien d'écrit) sous ce plancher, depuis la reprise 2 (`DISQUE_LIBRE_MINIMAL_OCTETS`, branché aux deux niveaux), puis contre le besoin de deux années d'état calculé sur la zone. Les sorties `cohorts/` et `cells/` s'ajoutent (une année sur 10).
+
+**4. Commande** (compilé en release, dépendances figées) :
+
+```bash
+cd simulate && cargo build --release --locked
+SIMULATE_MESURE_PIC_ANNEES=1 /usr/bin/time -v target/release/simulate --config data/<zone>/config.yml --threads 8 \
+  > sim.log 2> stderr.txt
+```
+
+`SIMULATE_MESURE_PIC_ANNEES=1` remet à zéro le pic de mémoire après t0 et l'écrit en fin d'années ; sans lui `run.json` garde le pic de tout le processus. `bench/m5/mesure_dalles.sh` fait la même chose pour comparer au seul tenant (inutile sur C20 : le seul tenant ne tient pas).
+
+**5. Durée estimée (à ne pas croire)** : sur la SER fictive de 700 × 700 (186 200 cellules forestières, 6 classes, 2 essences, 2 fils), une année prend 1,2 à 1,6 s, soit environ 7 µs par cellule forestière et par an. Extrapolé linéairement à 30-75 millions de cellules forestières et 100 ans : de l'ordre de **6 à 16 heures à 2 fils**, probablement davantage (FFT en n log n, lectures disque des dalles voisines, plus de classes) : **estimation à un seul point de mesure, à remplacer par la mesure de C20**. Le BRIEF §13 vise 5 jours au plus.
+
+**6. Suivre et reprendre** : stderr donne une ligne par année (`niveau SER par dalles : année <A> (<n>/<N>) : <s> s`) et, au départ, l'estimation de mémoire et le nombre de dalles ; `sim/catalogue.json` donne la clé et les années écrites (`complete: false` en cours). Sur erreur ou coupure, `sim/etat_dalles` est conservé et un message le dit : **relancer exactement la même commande** (mêmes entrées, même config, même `tiling_cells`, même version du moteur) reprend après la dernière année complète ; toute autre clé repart de t0 et retire état et sorties de la tentative. Ne rien effacer dans `sim/` à la main.

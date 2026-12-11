@@ -1971,6 +1971,7 @@ fn l_estimation_de_memoire_du_massif_par_dalles_baisse_avec_la_dalle_et_le_plafo
         classes_de_semis: 30,
         bandes: 1,
         octets_fft_fenetre: 1_000_000,
+        cellules_valides: 40_000 * 40_000,
         annees: 0,
     };
     let petite = memoire::estimer_massif_annees_par_dalles(&besoin, 512, 3).unwrap();
@@ -1978,8 +1979,15 @@ fn l_estimation_de_memoire_du_massif_par_dalles_baisse_avec_la_dalle_et_le_plafo
     assert!(petite < grande, "{petite} < {grande}");
     let couches = (1600_u64 * 1_000_000) * 125;
     assert!(petite > couches, "les couches de toute la grille sont comptées ({petite} > {couches})");
-    let longue = memoire::estimer_massif_annees_par_dalles(&memoire::BesoinMassifDalles { annees: 20, ..besoin }, 512, 3).unwrap();
-    assert!(longue > petite, "le nombre d'arbres croît avec les années : {longue} > {petite}");
+    // Durée : le nombre d'arbres sature (mesure du banc) ; l'estimation de 100 ans ne compte donc pas 100 fois les arbres de t0.
+    let un_an = memoire::estimer_massif_annees_par_dalles(&memoire::BesoinMassifDalles { annees: 1, ..besoin }, 512, 3).unwrap();
+    let cent_ans = memoire::estimer_massif_annees_par_dalles(&memoire::BesoinMassifDalles { annees: 100, ..besoin }, 512, 3).unwrap();
+    assert!(cent_ans >= un_an && cent_ans < 3 * un_an, "100 ans : {cent_ans}, 1 an : {un_an}");
+    // La borne couvre la saturation mesurée (28 à 33 arbres par cellule, maximum 33,3 ; départ à 1 arbre par cellule inclus).
+    assert!(memoire::arbres_bornes(900, 900, 100) >= 30_000);
+    assert!(memoire::arbres_bornes(10_800, 900, 100) >= 30_000);
+    assert_eq!(memoire::arbres_bornes(900, 900, 0), 900, "t0 seul : les arbres de t0");
+    assert_eq!(memoire::arbres_bornes(5_000_000, 900, 100), 5_000_000, "jamais moins que t0");
     // Une grille de la taille de la dalle : plus de gain, l'estimation reste finie et croissante avec les arbres.
     let plus = memoire::estimer_massif_annees_par_dalles(&memoire::BesoinMassifDalles { arbres: 100_000_000, ..besoin }, 512, 3).unwrap();
     assert!(plus > petite);
@@ -2098,6 +2106,22 @@ fn mesure_de_la_memoire_du_massif() {
         bilan.memoire_maximale,
         simulate::sorties::pic_memoire_residente()
     );
+    // Courbe du nombre d'arbres vivants année par année (MASSIF_COURBE=1) : base de la borne de croissance de l'estimation de mémoire.
+    if std::env::var_os("MASSIF_COURBE").is_some() {
+        let sim = dossier.join("sim");
+        let mut courbe = Vec::new();
+        for annee in T0..=T0 + lire("MASSIF_ANNEES", 3) as i32 {
+            let vivants: usize = lire_partition(&sim.join("trees").join(format!("year={annee}")))
+                .iter()
+                .map(|lot| {
+                    let statut = lot.column_by_name("status").unwrap().as_any().downcast_ref::<StringArray>().unwrap();
+                    (0..lot.num_rows()).filter(|r| statut.value(*r) == "alive").count()
+                })
+                .sum();
+            courbe.push(vivants);
+        }
+        eprintln!("COURBE {courbe:?}");
+    }
     let _ = std::fs::remove_dir_all(&dossier);
 }
 
@@ -2205,4 +2229,27 @@ fn repartir_de_t0_retire_les_sorties_des_trois_familles() {
         }
         let _ = std::fs::remove_dir_all(&dossier);
     }
+}
+
+/// Le plancher de C20 (60 Go libres) est branché au lancement du calcul par dalles, aux deux niveaux : un plancher que le disque ne
+/// tient pas refuse (code mémoire) avant toute écriture d'état ; la valeur de production est celle de `DISQUE_LIBRE_MINIMAL_OCTETS`.
+#[test]
+fn le_plancher_de_disque_de_c20_refuse_le_lancement_par_dalles_aux_deux_niveaux() {
+    for niveau_ser in [true, false] {
+        let dossier = dossier_neuf(&format!("plancher-{niveau_ser}"));
+        std::fs::create_dir_all(&dossier).unwrap();
+        let mut entrees = if niveau_ser { zone_ser(2, 1, &dossier) } else { zone_massif(2, None) };
+        entrees.tuiles_cote = Some(3);
+        entrees.plancher_disque_octets = u64::MAX;
+        let sim = dossier.join("sim");
+        let erreur = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap_err();
+        assert!(erreur.message.contains("Go libres") && erreur.message.contains("rien n'est lancé"), "{}", erreur.message);
+        assert!(!sim.join("etat_dalles").exists() && !sim.join("trees").join(format!("year={}", T0 + 1)).exists(), "rien d'écrit après le refus");
+        // Plancher tenu : le calcul aboutit.
+        entrees.plancher_disque_octets = 1;
+        let _ = std::fs::remove_dir_all(&sim);
+        simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+    assert_eq!(simulate::catalogue::DISQUE_LIBRE_MINIMAL_OCTETS, 60 * 1_000_000_000);
 }

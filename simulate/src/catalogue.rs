@@ -326,12 +326,18 @@ pub fn disque_libre_octets(dossier: &Path) -> Result<u64, Erreur> {
 
 /// Refuse de partir (code 4) si la place libre du disque est sous [`DISQUE_LIBRE_MINIMAL_OCTETS`].
 pub fn verifier_disque(libre_octets: u64) -> Result<(), Erreur> {
-    if libre_octets < DISQUE_LIBRE_MINIMAL_OCTETS {
+    verifier_disque_plancher(libre_octets, DISQUE_LIBRE_MINIMAL_OCTETS)
+}
+
+/// Comme [`verifier_disque`] avec un plancher donné (`Entrees::plancher_disque_octets` : celui de C20 au lancement, abaissé par
+/// les essais seulement).
+pub fn verifier_disque_plancher(libre_octets: u64, plancher_octets: u64) -> Result<(), Erreur> {
+    if libre_octets < plancher_octets {
         return Err(Erreur::memoire_insuffisante(format!(
             "catalogue : {:.1} Go libres sur le disque des dalles, il en faut au moins {:.0} Go (deux années d'état à la fois) ; \
              libérer de la place ou changer de disque, rien n'est lancé",
             libre_octets as f64 / 1e9,
-            DISQUE_LIBRE_MINIMAL_OCTETS as f64 / 1e9
+            plancher_octets as f64 / 1e9
         )));
     }
     Ok(())

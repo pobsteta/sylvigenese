@@ -529,8 +529,10 @@ pub fn verifier_les_gardes(
     }
     let classes: u64 = regeneration.parametres.iter().map(|p| p.classes() as u64).sum();
     let cellules = entrees.grille.nombre_cellules() as u64;
-    let par_annee = crate::memoire::octets_etat_sur_disque(entrees.arbres.len() as u64, texte_par_arbre_borne(entrees), cellules, classes, u64::from(entrees.reglages.years));
-    catalogue::verifier_disque_pour(catalogue::disque_libre_octets(dossier)?, 2 * par_annee, dossier)
+    let par_annee = crate::memoire::octets_etat_sur_disque(entrees.arbres.len() as u64, texte_par_arbre_borne(entrees), cellules, entrees.grille.nombre_valides() as u64, classes, u64::from(entrees.reglages.years));
+    let libre = catalogue::disque_libre_octets(dossier)?;
+    catalogue::verifier_disque_plancher(libre, entrees.plancher_disque_octets)?;
+    catalogue::verifier_disque_pour(libre, 2 * par_annee, dossier)
 }
 
 /// Octets de travail de la FFT d'une fenêtre : tableaux de travail, plus un spectre de noyau par essence.
@@ -561,6 +563,7 @@ pub fn estimation_des_annees(entrees: &crate::entrees::Entrees, regeneration: &R
             classes_de_semis: classes,
             bandes: bandes as u64,
             octets_fft_fenetre: octets_fft_de_la_fenetre(regeneration, cote)?,
+            cellules_valides: entrees.grille.nombre_valides() as u64,
             annees: u64::from(entrees.reglages.years),
         },
         cote as u64,

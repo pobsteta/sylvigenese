@@ -1151,6 +1151,9 @@ pub struct Entrees {
     pub empreinte_des_fichiers: String,
     /// Plafond de mémoire du calcul par dalles (`simulate.tiling.memory_ceiling_gb`), en octets ; `None` : pas de plafond.
     pub plafond_memoire_octets: Option<u64>,
+    /// Place libre minimale du disque (octets) pour lancer un calcul par dalles : [`crate::catalogue::DISQUE_LIBRE_MINIMAL_OCTETS`]
+    /// au lancement ; les essais l'abaissent.
+    pub plancher_disque_octets: u64,
 }
 
 /// La clé `tiling_cells` n'a d'objet qu'en mode `cohorts` : en `ifn_direct` elle est ignorée. Rend le côté retenu et, quand la clé
@@ -1359,6 +1362,7 @@ impl Entrees {
             // Calculée seulement quand `tiling_cells` sert (clé de reprise) : elle relit tous les fichiers d'entrée.
             empreinte_des_fichiers: if tuiles_cote.is_some() { empreinte_des_fichiers(dossier_zone)? } else { String::new() },
             plafond_memoire_octets,
+            plancher_disque_octets: crate::catalogue::DISQUE_LIBRE_MINIMAL_OCTETS,
         })
     }
 }
