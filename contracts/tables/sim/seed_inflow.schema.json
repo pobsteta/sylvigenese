@@ -1,0 +1,63 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "title": "Production de graines de la couronne d'un massif, calculée par le niveau SER (sim/seed_inflow/year=AAAA/*.parquet, simulate niveau SER)",
+  "description": "PROPOSÉ (ADR 0010, mission 224, décisions de Pascal du 11/12/2026) ; aucun module ne l'écrit ni ne le lit encore. PRODUCTION de graines, chaque année et pour chaque essence, des cellules de la COURONNE de K cellules d'un massif (au-delà de grid.tif du massif), calculée par le niveau SER avec la même fécondité que lui (params/regeneration) et SANS noyau de dispersion : la couronne est source de graines seulement, rien n'y germe (spec §7). Le massif ajoute cette production à ses sources et la convolue avec son propre noyau, une seule fois. Une cellule de couronne est donc identique pour deux massifs voisins : égalité exacte sur le recouvrement. Une ligne par (cellule de couronne, année, essence) dont la production est strictement positive ; une cellule absente produit zéro, et le fichier ne distingue pas « essence absente de la SER » de « zéro graine ». x, y : centre de la cellule en EPSG:2154, sur la grille de 20 m dont l'origine est un multiple de 20 m, donc de la forme 20 k + 10 (règle d'alignement tenue par le moteur et ses tests, pas par ce schéma). Le massif lit ce fichier si simulate.seed_inflow_from le désigne ; absent, rien ne change. provisional vaut vrai si les paramètres de régénération qui l'ont produit sont provisoires (marque reprise dans run.json du massif).",
+  "x-schema-version": "0.1",
+  "x-names-fixed-by": "mission 224 (dev), à valider avec l'ADR 0010",
+  "fieldsMatch": "equal",
+  "fields": [
+    {
+      "name": "year",
+      "type": "integer",
+      "description": "année simulée (égale à la partition year=AAAA)",
+      "constraints": {
+        "required": true
+      }
+    },
+    {
+      "name": "species",
+      "type": "string",
+      "description": "code espar de l'IFN en chaîne, avec son zéro de tête (contracts/species.csv)",
+      "constraints": {
+        "pattern": "[0-9]{2}[A-Z0-9]{0,3}",
+        "required": true
+      }
+    },
+    {
+      "name": "x",
+      "type": "number",
+      "description": "abscisse du centre de la cellule de couronne, EPSG:2154",
+      "x-unit": "m",
+      "constraints": {
+        "required": true
+      }
+    },
+    {
+      "name": "y",
+      "type": "number",
+      "description": "ordonnée du centre de la cellule de couronne, EPSG:2154",
+      "x-unit": "m",
+      "constraints": {
+        "required": true
+      }
+    },
+    {
+      "name": "seeds",
+      "type": "number",
+      "description": "graines produites par la cellule dans l'année (production, avant dispersion), dans l'unité du champ de graines de simulate (à confirmer dans l'ADR avant le code)",
+      "x-unit": "graines/cellule/an",
+      "constraints": {
+        "required": true,
+        "minimum": 0
+      }
+    },
+    {
+      "name": "provisional",
+      "type": "boolean",
+      "description": "vrai si les paramètres de régénération du calcul sont provisoires",
+      "constraints": {
+        "required": true
+      }
+    }
+  ]
+}

@@ -320,6 +320,14 @@ contracts:
     schema: json/catalogue_sim.schema.json
     paths: [sim/catalogue.json]
     required: false
+  # production de graines de la couronne d'un massif, calculée par le niveau SER (mission 224, ADR 0010 proposée) ; aucun module ne l'écrit encore
+  simulate.seed_inflow:
+    aliases: [sim_seed_inflow, seed_inflow]
+    kind: parquet
+    schema: tables/sim/seed_inflow.schema.json
+    options: {partition: year}
+    paths: [sim/seed_inflow]
+    required: false
   simulate.flags:
     aliases: [sim_flags, flags]
     kind: parquet
