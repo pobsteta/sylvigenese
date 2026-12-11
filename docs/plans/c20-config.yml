@@ -1,0 +1,27 @@
+# config.yml de la mesure de C20 au niveau SER (mission 223, reprise 3). Complet : valide contre contracts/json/config.schema.json
+# (python3 contracts/validate config <ce fichier>). À copier sous data/<zone C20>/config_c20.yml, puis remplacer <zone C20> et <t0>.
+# Réglages numériques du banc, NON écologiques ; paramètres de régénération et cohortes initiales PROVISOIRES.
+schema_version: 1
+zone: <zone C20>           # données sous data/<zone C20>/
+crs: EPSG:2154
+grid:
+  resolution_m: 20         # ADR 0009
+management: none           # aucune gestion sylvicole en v1 (spec §6)
+
+simulate:
+  level: ser
+  seed: 42
+  t0: <t0>                 # année du vol le plus récent de chm_date.tif de la zone
+  years: 100               # horizon du BRIEF §8
+  threads: 8
+  recruitment: cohorts
+  regeneration:
+    kernel_truncation_cells: 4    # demi-largeur du noyau (valeur du banc) ; à confirmer pour C20
+    zero_threshold: 1.0e-9
+    tiling_cells: 2048            # côté de dalle (multiple de 512), lu tel quel
+  tiling:
+    memory_ceiling_gb: 24         # refus avant toute écriture au-dessus ; RAM de 31 Go
+  ser:
+    diameter_class_width_cm: 5.0
+    diameter_classes: 6
+    write_step: 10                # une année écrite sur 10

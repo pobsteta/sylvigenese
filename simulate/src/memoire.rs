@@ -303,13 +303,15 @@ pub struct BesoinMassifDalles {
     pub annees: u64,
 }
 
-/// Plafond de densité retenu pour borner le nombre d'arbres au fil des années : arbres par cellule valide de 20 m (≈ 1 000 tiges/ha).
+/// Plafond de densité retenu pour borner le nombre d'arbres au fil des années : arbres par cellule valide de 20 m (≈ 1 000 tiges/ha : un repère technique pour dimensionner la mémoire, pas une valeur écologique).
 /// **Source : mesure sur la grille fictive du banc** (`bench/m5/courbe_arbres_massif.sh`, test ignoré
 /// `mesure_de_la_memoire_du_massif`, 100 ans, 30 × 30 cellules, 1, 3, 12 et 30 arbres/cellule au départ, paramètres de régénération
 /// PROVISOIRES) : le nombre d'arbres vivants ne croît pas sans fin, il sature à 25 000-30 000 arbres pour 900 cellules, soit 28 à 33
-/// par cellule (maximum observé : 33,3), quelle que soit la densité de départ (dont ×33 pour 1 arbre/cellule). 40 laisse environ
-/// 20 % de marge. Valable tant que les paramètres de régénération et de mortalité sont ceux du banc : **à revérifier sur C20** (et sur
-/// toute zone réelle : pas de zone massif réelle de longue durée disponible pour cette mesure).
+/// par cellule (maximum observé : 33,3) pour les quatre densités de départ essayées (dont ×33 pour 1 arbre/cellule). 40 laisse environ
+/// 20 % de marge **sur ce jeu d'essai seulement** : la saturation dépend de la mortalité et des paramètres (un relecteur a vu 46,2 avec
+/// une mortalité de base de 0,5 %/an). Le niveau massif par dalles vérifie donc chaque année le nombre réel d'arbres contre cette
+/// borne (`massif_disque::verifier_le_nombre_d_arbres`, refus code 4). À revérifier au premier calcul massif par dalles sur une zone
+/// réelle (pas de zone massif réelle de longue durée disponible pour cette mesure).
 pub const ARBRES_PAR_CELLULE_PLAFOND: u64 = 40;
 
 /// Borne prudente du nombre d'arbres vivants pendant `annees` années : ceux de t0 à l'année 0 ; ensuite le plus grand de ceux de t0 et

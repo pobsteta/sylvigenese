@@ -385,7 +385,7 @@ fn preparer(c: &Contexte, annee_lue: i32, dalle: &Dalle) -> Result<FenetreDisque
 
 /// Le pas de l'année `annee` : lit l'état de `annee - 1`, écrit celui de `annee` et (si `ecrire_sorties`) les sorties de chaque
 /// dalle. Mêmes calculs que [`crate::massif_dalles::pas_annuel_cohortes_par_dalles`], mais une seule fenêtre en mémoire.
-fn pas_de_l_annee(c: &Contexte, annee: i32, ecrire_sorties: bool) -> Result<(Comptes, Vec<Signalement>, u64), Erreur> {
+fn pas_de_l_annee(c: &Contexte, annee: i32, ecrire_sorties: bool) -> Result<(Comptes, Vec<Signalement>, u64, u64), Erreur> {
     // Passe 1 : le maximum de |Q| de toute la grille, par essence candidate.
     let mut maxima = vec![0.0_f64; c.modeles.candidates.len()];
     for dalle in &c.dalles {
@@ -400,6 +400,7 @@ fn pas_de_l_annee(c: &Contexte, annee: i32, ecrire_sorties: bool) -> Result<(Com
     let mut signalements: Vec<Signalement> = Vec::new();
     let cle_annee = cle_de_l_annee(c.cle, annee);
     let mut lignes: u64 = 0;
+    let mut vivants_ecrits: u64 = 0;
     for (index, dalle) in c.dalles.iter().enumerate() {
         let mut f = preparer(c, annee - 1, dalle)?;
         f.statique.regeneration.maximum_impose = Some(maxima.clone());
@@ -457,9 +458,10 @@ fn pas_de_l_annee(c: &Contexte, annee: i32, ecrire_sorties: bool) -> Result<(Com
         let mut vivants = du_coeur;
         vivants.retirer_morts();
         let etat = EtatDalleMassif { cellules: cellules_du_coeur, h_dom: h_dom_coeur, densites: densites_coeur, arbres: vivants };
+        vivants_ecrits += etat.arbres.len() as u64;
         ecrire(c.racine, annee, dalle, &etat, &cle_annee)?;
     }
-    Ok((comptes, signalements, lignes))
+    Ok((comptes, signalements, lignes, vivants_ecrits))
 }
 
 /// Range l'état de t0 (toute la grille, déjà en mémoire) dalle par dalle sur disque.
@@ -530,8 +532,11 @@ pub fn verifier_les_gardes(
     let classes: u64 = regeneration.parametres.iter().map(|p| p.classes() as u64).sum();
     let cellules = entrees.grille.nombre_cellules() as u64;
     let par_annee = crate::memoire::octets_etat_sur_disque(entrees.arbres.len() as u64, texte_par_arbre_borne(entrees), cellules, entrees.grille.nombre_valides() as u64, classes, u64::from(entrees.reglages.years));
-    let libre = catalogue::disque_libre_octets(dossier)?;
-    catalogue::verifier_disque_plancher(libre, entrees.plancher_disque_octets)?;
+    let libre = match entrees.disque_libre_simule {
+        Some(simule) => simule,
+        None => catalogue::disque_libre_octets(dossier)?,
+    };
+    // Niveau massif : pas de plancher fixe (celui de 60 Go est celui de C20, au niveau SER) ; la place pour deux années d'état suffit.
     catalogue::verifier_disque_pour(libre, 2 * par_annee, dossier)
 }
 
@@ -569,6 +574,23 @@ pub fn estimation_des_annees(entrees: &crate::entrees::Entrees, regeneration: &R
         cote as u64,
         bande,
     )
+}
+
+/// Vérifie, chaque année, que le nombre RÉEL d'arbres vivants reste sous la borne de l'estimation de mémoire
+/// ([`crate::memoire::arbres_bornes`]) : la borne de 40 arbres par cellule est une observation (grille fictive, paramètres provisoires)
+/// qui dépend de la mortalité et des paramètres ; au-delà, l'estimation ne vaut plus. Refus propre (code 4) avant de manquer de
+/// mémoire ; l'état de l'année est déjà rangé : on peut relancer avec un plafond plus large ou des dalles plus petites.
+pub fn verifier_le_nombre_d_arbres(reels: u64, arbres_t0: u64, cellules_valides: u64, annees: u64, annee: i32) -> Result<(), Erreur> {
+    let borne = crate::memoire::arbres_bornes(arbres_t0, cellules_valides, annees);
+    if reels > borne {
+        return Err(Erreur::memoire_insuffisante(format!(
+            "niveau massif par dalles : {reels} arbres vivants à la fin de l'année {annee}, au-dessus de la borne de {borne} arbres de \
+             l'estimation de mémoire (au plus {} par cellule valide, mesuré sur une grille d'essai : cette valeur dépend de la mortalité \
+             et des paramètres) ; l'estimation de mémoire ne vaut plus, rien n'est plus calculé (l'état est conservé)",
+            crate::memoire::ARBRES_PAR_CELLULE_PLAFOND
+        )));
+    }
+    Ok(())
 }
 
 /// Le niveau massif en mode `cohorts` calculé par dalles, état sur disque : t0 (en mémoire, puis rangé par dalles), les pas, la
@@ -690,8 +712,9 @@ fn boucle_et_reprise(
             return Err(Erreur::interne(format!("interruption demandée avant l'année {annee} (essai)")));
         }
         let debut = Instant::now();
-        let (c, s, l) = pas_de_l_annee(&contexte, annee, true)?;
+        let (c, s, l, vivants) = pas_de_l_annee(&contexte, annee, true)?;
         lignes += l;
+        verifier_le_nombre_d_arbres(vivants, entrees.arbres.len() as u64, entrees.grille.nombre_valides() as u64, rang as u64, annee)?;
         ranger_le_resultat(racine, annee, &cle, &c, &s)?;
         if crate::ser::interruption_apres_demandee(dossier, annee) {
             return Err(Erreur::interne(format!("interruption demandée après le rangement de l'année {annee} (essai)")));

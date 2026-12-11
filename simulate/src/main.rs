@@ -24,7 +24,7 @@ fn main() {
         Err(message) => {
             eprintln!("[simulate] entrée refusée (code 2) : {message}");
             eprintln!(
-                "usage : simulate --version | simulate [--config <chemin>] [--threads N] [--memoire-disponible <octets>] [--inject-nan [année]]"
+                "usage : simulate --version | simulate [--config <chemin>] [--threads N] [--memoire-disponible <octets>] [--disque-libre <octets>] [--inject-nan [année]]"
             );
             std::process::exit(simulate::SORTIE_IMPOSSIBLE);
         }

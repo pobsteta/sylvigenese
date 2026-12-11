@@ -1154,6 +1154,8 @@ pub struct Entrees {
     /// Place libre minimale du disque (octets) pour lancer un calcul par dalles : [`crate::catalogue::DISQUE_LIBRE_MINIMAL_OCTETS`]
     /// au lancement ; les essais l'abaissent.
     pub plancher_disque_octets: u64,
+    /// Place libre du disque supposée (`--disque-libre`, tests) ; `None` : lue par `df`.
+    pub disque_libre_simule: Option<u64>,
 }
 
 /// La clé `tiling_cells` n'a d'objet qu'en mode `cohorts` : en `ifn_direct` elle est ignorée. Rend le côté retenu et, quand la clé
@@ -1363,6 +1365,7 @@ impl Entrees {
             empreinte_des_fichiers: if tuiles_cote.is_some() { empreinte_des_fichiers(dossier_zone)? } else { String::new() },
             plafond_memoire_octets,
             plancher_disque_octets: crate::catalogue::DISQUE_LIBRE_MINIMAL_OCTETS,
+            disque_libre_simule: None,
         })
     }
 }
