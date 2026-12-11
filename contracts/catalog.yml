@@ -320,7 +320,7 @@ contracts:
     schema: json/catalogue_sim.schema.json
     paths: [sim/catalogue.json]
     required: false
-  # graines entrantes du niveau SER vers un massif (mission 224, ADR 0010 proposée) ; aucun module ne l'écrit encore
+  # production de graines de la couronne d'un massif, calculée par le niveau SER (mission 224, ADR 0010 proposée) ; aucun module ne l'écrit encore
   simulate.seed_inflow:
     aliases: [sim_seed_inflow, seed_inflow]
     kind: parquet

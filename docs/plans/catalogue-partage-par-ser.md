@@ -23,8 +23,8 @@
 - Chaque zone range son `sim/catalogue.json` (PR #44 fusionnée) : index des dalles, clé, version du moteur, années écrites. Un index
   **par zone**, sans partage.
 - La clé de reprise (`catalogue.rs:342`, `entrees::empreinte_des_fichiers`) est le SHA-256 de `config.yml`, de la version du moteur, de
-  **tous** les fichiers d'entrée de la zone (rasters, csv, yml, `cohorts_init.parquet`, `params/`, `trees_init/`), de t0 et du côté de
-  dalle. Deux zones différentes ont donc toujours deux clés différentes, même si une dalle de l'une est identique à une dalle de l'autre.
+  **tous** les fichiers d'entrée de la zone (rasters, csv, yml, `cohorts_init.parquet`, `params/`, `trees_init/`) et du côté de
+  dalle ; t0 y entre par `config.yml`. Deux zones différentes ont donc toujours deux clés différentes, même si une dalle de l'une est identique à une dalle de l'autre.
 - Chaque zone a sa grille : `origine_x`, `origine_y`, `cell_id = ligne × largeur + colonne` (`grille.rs:7-12`). Une dalle de l'une n'est
   pas une dalle de l'autre.
 - Le niveau massif part de `trees_init/` et **ne lit aucune sortie du niveau SER** (vérifié à la reprise 13 de la mission 210).
@@ -51,7 +51,7 @@
 ### 2.2 Obstacles de fond (L, déduits du code)
 
 1. **Le maximum |Q| est celui de toute la grille.** La règle |Q| met à zéro les valeurs inférieures à `seuil × max|Q|`, maximum pris sur
-   la grille entière (`dispersion.rs:67`, `mettre_a_zero`), et le plan de la mission 210 impose ce maximum aux dalles par une première
+   la grille entière (`dispersion.rs:614`, `mettre_a_zero`), et le plan de la mission 210 impose ce maximum aux dalles par une première
    passe. Une dalle d'une zone plus petite voit un autre maximum : son motif de zéros diffère. **Deux zones d'emprises différentes ne
    partagent pas leurs dalles à l'identique**, même sur le recouvrement.
 2. **Le bord de la zone est absorbant.** Les graines au-delà du bord sont perdues (`dispersion.rs:36-43`) : les dalles proches du bord
@@ -92,9 +92,17 @@ sur le maximum |Q| (§6, question 3) sans laquelle le test « la seconde zone é
   classe de diamètre** (`sim/cohorts`) et des totaux par cellule (`sim/cells`) (L, ADR 0006). Il n'y a pas de fichier de semenciers.
 - **Ce qui manque au massif aujourd'hui** (L, `dispersion.rs:36-43`) : les graines qui viennent de la forêt **hors du massif**. Elles sont
   perdues à la couronne, et la couronne ne produit rien. Ce défaut est une approximation du modèle, déjà dite dans la spec.
-- **Proposition** : le massif reçoit, pour chaque année et chaque essence, le **champ de graines arrivant des cohortes du niveau SER sur
-  sa couronne de K cellules** (au-delà de `grid.tif`), qu'il ajoute à sa convolution comme source supplémentaire. Rien d'autre du niveau
-  SER n'entre : pas les cohortes dans l'emprise du massif (les arbres du massif y font foi, sinon double compte).
+- **Proposition (corrigée à la reprise 2, option (i))** : le massif reçoit, pour chaque année et chaque essence, la **PRODUCTION de graines
+  des cellules de la couronne** de K cellules (au-delà de `grid.tif`), calculée par le niveau SER avec la même fécondité que lui et
+  **sans noyau**. Le massif la traite comme source de graines de la couronne, qu'il **convolue lui-même avec ses propres sources** (même
+  noyau) ; le maximum de |Q| porte sur le champ complet (décision 3). Rien d'autre du niveau SER n'entre : pas les cohortes dans
+  l'emprise du massif (les arbres du massif y font foi, sinon double compte).
+- **Pourquoi (i) et non (ii).** (ii) aurait transporté les graines **arrivant** sur la couronne (noyau déjà appliqué par le niveau SER).
+  Rejeté : (1) rien ne germe dans la couronne, qui est « source de graines seulement » (spec §7, `dispersion.rs:42-44`) : des graines
+  arrivées sur elle ne servent à rien ; (2) pour les faire servir, il faudrait les ajouter comme source et le massif leur appliquerait le
+  noyau une **seconde fois** ; (3) (i) est la lecture littérale de la spec (la couronne est source) et laisse le noyau au seul moteur du
+  massif, donc un seul code de dispersion ; (4) la production d'une cellule ne dépend pas de la forme du massif : deux massifs voisins lisent
+  la même valeur sur le recouvrement de leurs couronnes, **égalité exacte** (aucune FFT dans le fichier).
 - **Sans inventer de valeur écologique** : oui, **si** le champ est calculé par le **même noyau et la même fécondité** (`params/regeneration`,
   seuil de maturité en hauteur de l'ADR 0006, point 11) que ceux du niveau SER ; aucun coefficient nouveau. Le risque est ailleurs : les
   cohortes (espérances en classes de diamètre) et les arbres (individus) n'ont pas la même loi de fécondité si les paramètres sont
@@ -105,15 +113,15 @@ sur le maximum |Q| (§6, question 3) sans laquelle le test « la seconde zone é
 - **Contrat** (nouveau, BRIEF §4 : les modules ne se parlent que par fichiers) : `sim/seed_inflow` du niveau SER, ou un fichier
   `seed_inflow/<massif>.parquet` (année, essence, `cell_id` de la couronne, densité de graines), avec son schéma dans `contracts/` et son
   validateur en fin de module. **ADR** nouvelle : « graines entrantes du niveau SER vers le massif ».
-- **Grille** : la couronne du massif doit tomber sur des cellules du niveau SER. Sans changer la grille de la SER, il suffit que
-  l'origine du massif soit **alignée sur celle de la SER au multiple de 20 m** (ADR 0009) ; sinon le rééchantillonnage est un choix
-  de sens (§6, question 2). C'est une forme minimale de (a), sans partage de dalles.
-- **Niveau SER** : écrire, **pour chaque année** et sur les seules cellules de la couronne de chaque massif demandé, les cohortes (aujourd'hui
-  `sim/cohorts` n'est écrit qu'à t0, tous les `write_step` ans et à la dernière année : interpoler les années manquantes reviendrait à
-  inventer). Soit forcer `write_step = 1` sur ces cellules, soit calculer le champ de graines dans le niveau SER même, par année, sur la
-  couronne : plus petit en disque, mais un calcul de plus dans la boucle du niveau SER.
-- **Niveau massif** : lire le champ à l'année et l'ajouter à l'arrivée des graines avant la règle |Q| (le maximum |Q| change : voir §2.2,
-  obstacle 1, même sujet, mais ici le maximum est celui du massif, qui inclut les graines entrantes). Refus clair (code 2) si le fichier
+- **Grille** : la couronne du massif doit tomber sur des cellules du niveau SER. L'alignement sur des multiples de 20 m est **déjà assuré**
+  par l'ADR 0009 et `R/prepare_grid.R:69` (`grid_template`) ; le refus (décision 2) reste une **garde** contre une grille qui ne
+  viendrait pas de `prepare`. C'est une forme minimale de (a), sans partage de dalles.
+- **Niveau SER** : écrire, **pour chaque année** et sur les seules cellules de la couronne de chaque massif demandé, la **production
+  de graines** (aujourd'hui `sim/cohorts` n'est écrit qu'à t0, tous les `write_step` ans et à la dernière année : interpoler les années
+  manquantes reviendrait à inventer). Le niveau SER la calcule par année sur les cellules de couronne, avec sa fécondité, sans noyau : un
+  calcul de plus dans sa boucle, mais très petit (K cellules de large) et sans convolution.
+- **Niveau massif** : lire la production de la couronne à l'année, l'ajouter aux sources de graines **avant** la convolution (le noyau du massif
+  s'applique une seule fois), puis la règle |Q| (le maximum |Q| est celui du champ complet, graines entrantes comprises). Refus clair (code 2) si le fichier
   manque pour une année de la durée ou si la clé ne correspond pas (même t0, même scénario, même version) : **signaler plutôt que deviner**.
 - **Ordre de calcul** : le niveau SER d'abord, le massif ensuite. Le massif ne rétroagit pas sur la SER (les arbres du massif restent
   comptés comme cohortes dans la SER : acceptable, à dire).
@@ -202,9 +210,11 @@ Chaque passe est testable seule et laisse la suite verte. Estimation : une passe
 |---|---|---|
 | **P0** (Pascal) | Mesure de C20 au niveau SER : durée, pic de mémoire des années, taille de `sim/` | `bench/m5/mesure_dalles.sh` ; chiffres dans le plan ; sert à dimensionner P2 |
 | **P1** Config et garde d'alignement | `simulate.seed_inflow_from` dans `config.schema.json` et `config.rs` ; lecture de l'origine de la SER ; refus si l'origine du massif n'est pas sur la grille de la SER ; `run.json` : schéma du champ `seed_inflow`, version relevée | contrats : config avec et sans l'option, origine décalée de 10 m refusée avec message ; **non-régression : option absente, sorties identiques au bit près** (zone d'essai, références existantes inchangées) |
-| **P2** Écriture par le niveau SER | `seed_inflow` : pour chaque massif demandé, graines par année et par essence sur sa couronne, à partir des cohortes hors emprise ; mêmes noyau et fécondité ; marque `provisional` ; validateur appelé en fin de module ; unité de `seeds` fixée et écrite dans l'ADR | contrat conforme ; graines d'une couronne = convolution à la main sur une petite SER (tolérance FFT) ; cohortes **dans** l'emprise du massif non comptées (mutation : les compter fait échouer) ; paramètres provisoires donnent `provisional = true` |
-| **P3** Lecture et somme par le massif | arrivée des graines = graines du massif + graines entrantes de la couronne ; maximum de |Q| pris sur le champ complet ; refus (code 2) : fichier absent, année manquante, `t0` / version / jeu de paramètres différents, essence absente | comparaison : massif dans une SER entière (calcul d'un seul tenant, niveau massif inclus dans la SER) contre massif avec graines entrantes, sur les cellules proches du bord ; seuil de |Q| qui compte (mutation : maximum du massif seul détecté) ; chaque refus testé |
+| **P2** Écriture par le niveau SER | `seed_inflow` : pour chaque massif demandé, **production de graines** par année et par essence des cellules de sa couronne, à partir des cohortes de ces cellules ; même fécondité, **sans noyau** ; marque `provisional` ; validateur appelé en fin de module ; unité de `seeds` fixée et écrite dans l'ADR | contrat conforme ; production d'une cellule = calcul à la main sur une petite SER, **égalité attendue** (aucune FFT) ; cohortes **dans** l'emprise du massif non écrites (mutation : les écrire fait échouer) ; paramètres provisoires donnent `provisional = true` |
+| **P3** Lecture par le massif | production de la couronne ajoutée aux sources de graines **avant** la convolution du massif (noyau appliqué une fois) ; maximum de |Q| pris sur le champ complet ; refus (code 2) : fichier absent, année manquante, `t0` / version / jeu de paramètres différents | oracle : **calcul à la main sur une petite grille** (massif de quelques cellules, couronne de K = 1 à 2, noyau simple), avec égalité attendue des arrivées ; seuil de |Q| qui compte (mutation : maximum du massif seul détecté) ; mutation : noyau appliqué deux fois détectée ; chaque refus testé |
 | **P4** Dalles et reprise | l'option avec `tiling_cells` : la clé de reprise couvre l'empreinte du fichier de graines entrantes ; une autre clé repart de t0 (rien ne se mêle) ; fenêtre qui touche la couronne | invariance dalles / d'un seul tenant avec l'option ; clé différente = rien de réutilisé ; reprise après coupure identique à un calcul continu |
-| **P5** Deux massifs et bilan | deux massifs voisins de la même SER : graines extérieures égales là où leurs couronnes se recouvrent ; rapport et README ; mesure sur Marsannay si une SER réelle existe (sinon cohortes provisoires, dit) | test des deux massifs ; mutation : alignement décalé ; mention « provisoire » dans le rapport ; mesure chiffrée ou « non faite » dit |
+| **P5** Deux massifs et bilan | deux massifs voisins de la même SER : ils reçoivent la **même production** là où leurs couronnes se recouvrent ; rapport et README ; mesure sur Marsannay si une SER réelle existe (sinon cohortes provisoires, dit) | test des deux massifs, **égalité exacte sans tolérance FFT** ; mutation : alignement décalé ; mention « provisoire » dans le rapport ; mesure chiffrée ou « non faite » dit |
 
 Les P1 à P3 se font dans cet ordre ; P4 et P5 après. P1 peut précéder la mesure de C20 (sans calcul lourd) ; P2 en dépend pour la taille.
+
+**Reprise 2 (relecture de la PR #46).** Le contrat transporte la production de graines de la couronne, non plus des graines arrivées (option (i), tranchée par l'orchestrateur, conforme à la spec §7) ; voir §3.1.
