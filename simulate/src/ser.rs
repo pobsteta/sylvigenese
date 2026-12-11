@@ -2053,7 +2053,9 @@ fn pas_par_dalles_sans_effacement(
 
 /// La simulation du niveau SER avec `tiling_cells` : l'état de t0 est rangé sur disque par dalle (et écrit en sortie), libéré
 /// de la mémoire, puis chaque année se calcule dalle par dalle depuis le disque ([`pas_annuel_par_dalles_disque`]).
-/// **Limite** : la lecture des cohortes de t0 reste d'un seul tenant (l'état de t0 de toute la grille est en mémoire le temps
+/// Depuis l'étape 8, t0 est lu et calculé dalle par dalle ([`ecrire_etat_initial_par_dalles_depuis_le_fichier`]) : l'état de toute
+/// la grille n'est jamais en mémoire. Seule exception, `--inject-nan` à t0, qui passe par [`ecrire_etat_initial_par_dalles`] : la
+/// lecture reste d'un seul tenant (l'état de t0 de toute la grille est en mémoire le temps
 /// d'être réparti en dalles).
 ///
 /// **Fin et reprise** (décision de Pascal du 11/12/2026) : `sim/etat_dalles` est effacé quand le calcul aboutit. Sur erreur
@@ -2271,7 +2273,7 @@ fn boucle_par_dalles_et_reprise(
     let annees_estimees = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, bande as u64)?;
     eprintln!(
         "[simulate] niveau SER par dalles : t0 = {t0} : {nombre_de_dalles} dalles de côté {cote} sur disque ; estimation des années \
-         {annees_estimees} octets (d'un seul tenant : {}) ; le pic de t0 reste celui d'un seul tenant",
+         {annees_estimees} octets, estimation prudente, t0 compris (d'un seul tenant : {})",
         memoire::estimer_ser(&moteur.besoin())?
     );
     let mesure_des_annees = commencer_la_mesure_du_pic_des_annees();

@@ -49,9 +49,7 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   `etat_dalles/resultat-<année>.json`, sous une clé = `cle_de_reprise(empreinte de config.yml, version du moteur, t0, côté)` ; relancer
   le même calcul (dossier de sortie existant avec `etat_dalles`, `tiling_cells` posé) reprend après la dernière année complète, retire
   les sorties de l'année à refaire et donne les mêmes sorties qu'un calcul continu. Une autre clé, ou un état de la dernière année
-  incomplet : le calcul repart de t0. **Limites** : la clé ne hache pas les fichiers d'entrée (cohortes, rasters) : un changement de
-  fichier sans changement de `config.yml` n'est pas vu (à traiter avec la clé du catalogue partagé par SER, point 4) ; la lecture de
-  t0 reste d'un seul tenant, donc refaite à la reprise ; une coupure entre l'effacement de l'état de l'année t − 1 et l'écriture du
+  incomplet : le calcul repart de t0. **Limites** (état de la reprise 12, corrigé ensuite) : la clé n'avait d'abord pas d'empreinte des fichiers d'entrée — elle l'a depuis la reprise 13 (voir « Étape 8, suite »), calculée seulement quand `tiling_cells` est posé ; la lecture de t0 était d'un seul tenant, refaite à la reprise — elle est par dalles depuis la reprise 13 ; une coupure entre l'effacement de l'état de l'année t − 1 et l'écriture du
   résultat de t fait repartir de t0 : **corrigé le 11/12/2026** (le résultat de t est rangé avant d'effacer l'état de t − 1 ; coupure
   simulée entre les deux, mutation de l'ordre détectée).
 - **Étape 8, suite (reprise 13, 11/12/2026).** *Clé unique* : la clé de reprise couvre aussi l'empreinte SHA-256 des fichiers d'entrée
@@ -62,7 +60,7 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   de fenêtre reprennent les `cell_id` de la grille entière (un défaut des signalements par dalles, vu à cette occasion) ; la
   reprise ne relit plus t0 (le résultat de t0 est rangé dans `resultat-<t0>.json`). Seule exception : `--inject-nan` à t0 garde la
   lecture d'un seul tenant. *Gardes du lancement* : `memory_ceiling_gb` (`simulate.tiling.memory_ceiling_gb`, Go) contre
-  `estimer_ser_annees_par_dalles` **recalée prudente** (facteur 2 sur la fenêtre : rapports mesuré / estimé de 1,23 sur Marsannay 20 m
+  `estimer_ser_annees_par_dalles` **recalée prudente** (facteur 2 sur le TOTAL, fenêtre et couches de la grille — corrigé le 11/12/2026, il ne portait d'abord que sur la fenêtre, d'où une marge réelle de +1,9 % sur la SER fictive : rapports mesuré / estimé de 1,23 sur Marsannay 20 m
   et 1,55 sur la SER fictive ; calage sur deux mesures seulement, à refaire sur C20) ; `verifier_disque_pour` (place libre lue par
   `df -Pk`, sans `unsafe` ni dépendance nouvelle ; la `libc` n'expose pas `statvfs` sans la déclarer à la main, et `df` est POSIX)
   contre l'état de deux années (le plancher fixe de 60 Go de `verifier_disque` reste pour C20, il n'est pas appliqué à tout
@@ -94,6 +92,7 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   un format d'état d'arbres par dalle, des arbres qui changent de cellule d'une année à l'autre (ils restent dans la leur ici) et
   le rangement des recrues ; (3) chaque fenêtre balaie tous les arbres (à indexer par dalle avant C20) ; (4) `valeurs_mises_a_zero`
   n'est pas invariante (exception de la spec).
+- **Reprise 15** : une relance sous une autre clé retire aussi `cohorts/` et `cells/` de la tentative précédente (test : relance en dalles de 4 après une coupure en dalles de 3 = calcul continu) ; la garde de lancement utilise l'estimation par dalles quand `tiling_cells` est posé (niveau SER) ; la marge de l'estimation s'applique au total (+64 % Marsannay, +29 % SER fictive) ; remise en `cell_id` global selon la sorte du signalement ; `df -Pk --` lu par la colonne de capacité ; empreinte des entrées seulement avec `tiling_cells`.
 - **Reste** : état sur disque et reprise du massif ; catalogue partagé par SER (attend la réponse sur le lien) ;
   `sim/catalogue.json` ; mesure de C20.
 - **Mesure après l'étape 8, Marsannay 20 m (cohortes PROVISOIRES, dalles de 64, 3 ans, 2 fils, 11/12/2026)** : sorties identiques au
@@ -102,7 +101,7 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   tenant). **Pic du processus 131 Mo (dalles) contre 142 Mo : inchangé par rapport à avant l'étape 8** : à cette taille, il est
   dominé par le chargement des entrées (`Entrees::charger`), non par l'état de t0 ; le gain de la lecture de t0 par dalles ne se voit
   qu'à une grille où l'état de toute la grille pèse plus que ce socle (non mesuré). Estimation par dalles recalée : 33,2 Mo contre
-  21,4 Mo mesurés, **+56 % (prudente)**, contre −18 % avant.
+  21,4 Mo mesurés, **+56 % (prudente)**, contre −18 % avant. *(Avec le facteur appliqué au total, corrigé ensuite : 35,0 Mo contre 21,4 Mo, +64 % sur Marsannay ; 77,2 Mo contre 59,8 Mo, +29 % sur la SER fictive de 700 × 700.)*
 
 ## 1. Le problème (L)
 

@@ -8,12 +8,12 @@
 //!   une dalle à la fois (`etat_dalles.rs`, `ser::pas_annuel_par_dalles_disque`, `ser::boucle_par_dalles`). Deux années au
 //!   plus sont présentes : t − 1 est supprimée quand t est complète. Plus aucune copie de l'état de toute la grille. Les
 //!   sorties `cohorts/` et `cells/` sont écrites par dalle (`part-<dalle>-<n>.parquet`, lignes rangées dalle par dalle).
-//!   **Reste d'un seul tenant** : la lecture des cohortes de t0 (donc le pic de mémoire du processus, mesuré 145 Mo contre
-//!   131 Mo sur la SER fictive de 700 × 700 ; seul le pic de la phase des années baisse, 80 Mo contre 60 Mo), et les
+//!   **Depuis l'étape 8, t0 est lui aussi lu par dalles** (mesure du 11/12/2026 sur Marsannay 20 m : pic des années 21,4 Mo contre
+//!   32,2 Mo ; pic du processus 131 Mo contre 142 Mo, dominé par le chargement des entrées à cette taille). Restent en mémoire les
 //!   couches et l'index forestier de la grille entière.
 //! - **Les deux niveaux** : la convolution des graines par dalles ([`convoluer_par_dalles`]), appelée par
-//!   `Regeneration::arrivees`. Au niveau massif, c'est tout ce qui passe par dalles : **l'état complet y reste en mémoire**
-//!   (`tiling_cells` n'y réduit pas la mémoire, seul le tableau de FFT est borné à la fenêtre d'une dalle).
+//!   `Regeneration::arrivees`. Au niveau massif, le pas annuel entier passe par dalles depuis l'étape 9 (`massif_dalles.rs`), mais **l'état
+//!   complet y reste en mémoire** : `tiling_cells` n'y réduit pas encore la mémoire.
 //! - **Référence des tests** : `ser::pas_annuel_par_dalles` (état en mémoire, une copie `suivant` de l'état de toute la
 //!   grille) calcule le même pas ; il n'est plus appelé par la simulation, seulement par les tests d'invariance.
 //! - **Non branché** : l'ordonnanceur hors mémoire à un réel par cellule ([`avancer_une_annee`], [`ecrire_dalle`],
@@ -22,7 +22,8 @@
 //!   au lancement du niveau SER par dalles, [`verifier_disque_pour`] (place libre lue par [`disque_libre_octets`] contre l'état de
 //!   deux années) et la clé `simulate.tiling.memory_ceiling_gb` (contre l'estimation prudente `memoire::estimer_ser_annees_par_dalles`).
 //!   [`cote_de_dalle`] et [`octets_de_dalle`] ne sont toujours pas des gardes : la taille de dalle est celle de `tiling_cells`.
-//! - **Pas codé** : le niveau massif par dalles ; l'index `sim/catalogue.json` partagé par SER ; la mesure de C20.
+//! - **Niveau massif** : son état sur disque et sa reprise ne sont pas codés.
+//! - **Pas codé** : l'index `sim/catalogue.json` partagé par SER ; la mesure de C20.
 //!
 //! Étape du BRIEF codée ici : BRIEF §7, point 1, « arrivée des graines », pour une grille trop grande
 //! pour tenir en mémoire (C20 à 20 m : 74,95 M de cellules).
@@ -264,7 +265,7 @@ pub fn cote_de_dalle(
     }
     if meilleur == 0 {
         return Err(Erreur::memoire_insuffisante(format!(
-            "catalogue : une dalle de {MULTIPLE_DE_DALLE} × {MULTIPLE_DE_DALLE} cellules ({} octets) × {fils} fils dépasse le plafond de {plafond_octets} octets (plafond de mémoire de l'appelant : la clé de config `simulate.tiling.memory_ceiling_gb` n'existe pas encore, voir l'en-tête du module)",
+            "catalogue : une dalle de {MULTIPLE_DE_DALLE} × {MULTIPLE_DE_DALLE} cellules ({} octets) × {fils} fils dépasse le plafond de {plafond_octets} octets (plafond de mémoire de l'appelant : la clé de config `simulate.tiling.memory_ceiling_gb`, voir l'en-tête du module)",
             octets_de_dalle(MULTIPLE_DE_DALLE, demi_largeur, part_forestiere)
         )));
     }

@@ -14,8 +14,9 @@
 //!
 //! # Limites
 //!
-//! - État en mémoire : le pas par dalles est la référence d'invariance (comme [`crate::ser::pas_annuel_par_dalles`]) ; l'état sur
-//!   disque, la reprise et le branchement sur `simuler_et_ecrire` ne sont pas codés pour le niveau massif.
+//! - État en mémoire : l'état des arbres et des semis de toute la grille reste en mémoire, donc `tiling_cells` ne réduit pas encore
+//!   la mémoire du massif. Le pas par dalles est branché sur `simuler_et_ecrire` (`sorties::boucle`, mode cohorts) ; l'état sur
+//!   disque et la reprise ne sont pas codés pour le niveau massif.
 //! - Chaque fenêtre balaie tous les arbres de l'état pour trouver les siens : correct, pas encore économe.
 //! - `valeurs_mises_a_zero` est la somme des fenêtres, non invariante (exception de la spec, comme au niveau SER).
 
