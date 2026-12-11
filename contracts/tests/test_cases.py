@@ -336,6 +336,8 @@ CASES = {
                               h.write_json), r"provisional_share"),
     "simulate.catalogue": (document("catalogue.json", h.sim_catalogue_json, setitem("tile_cells", 0),
                                     h.write_json), r"tile_cells"),
+    "simulate.seed_inflow": (partitioned("seed_inflow", h.sim_seed_inflow, set_first("seeds", -1.0)),
+                             r"seeds"),
     "simulate.flags": (table("flags.parquet", h.sim_flags, set_first("kind", "Hauteur Plafond"),
                              types={"entity": pa.string(), "value": pa.float64()}), r"kind"),
     "post.summary": (table("summary.parquet", h.summary, set_first("volume_m3_ha", -1.0)),
