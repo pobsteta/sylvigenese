@@ -21,6 +21,9 @@ BIN="simulate/target/release/simulate"
 T0="${T0:-2022}"
 if [ -n "${ZONE_EXISTANTE:-}" ]; then
   ZONE="$ZONE_EXISTANTE"
+  # Garde : le script efface data/<zone>/sim ; il refuse une zone dont zone.yml n'est pas marqué fictive: true.
+  grep -qE '^fictive:[[:space:]]*true' "data/$ZONE/zone.yml" 2>/dev/null \
+    || { echo "mesure_dalles.sh : data/$ZONE/zone.yml absent ou non marqué fictive: true, zone refusée (rien n'est effacé)" >&2; exit 2; }
 else
   ZONE="zone_dalles_$N"
   rm -rf "data/$ZONE"

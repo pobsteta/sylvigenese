@@ -1099,7 +1099,8 @@ fn les_fichiers_ecrits_par_dalle_portent_le_numero_de_dalle_et_le_numero_de_fich
     let sim = dossier.join("sim");
     let coeur = vec![true; moteur.foret.nombre()];
     let globales: Vec<usize> = (0..entrees.grille.largeur * entrees.grille.hauteur).collect();
-    // Une cellule par fichier de cohortes (limite = sk) : 42 fichiers par dalle.
+    // Une cellule par fichier de cohortes (limite = sk) : un fichier par cellule forestière,
+    // soit `moteur.foret.nombre()` fichiers par dalle (le nombre exact n'est pas figé ici : l'ensemble des noms est comparé).
     for dalle in [0_usize, 1] {
         simulate::sorties::ecrire_annee_ser_partie_limitee(&sim, T0, &moteur, &etat, Some(&coeur), Some(&globales), Some(dalle), sk)
             .unwrap();
