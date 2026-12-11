@@ -272,6 +272,13 @@ def sim_cells(year=2030):
             "seedling_h_mean": [0.6, 0.3, None]}
 
 
+def sim_seed_inflow(year=2030):
+    return {"year": [year] * 3, "species": ["09", "02", "09"],
+            "x": [PARIS_X + 10.0, PARIS_X + 10.0, PARIS_X + 30.0],
+            "y": [PARIS_Y + 10.0, PARIS_Y + 10.0, PARIS_Y + 10.0],
+            "seeds": [12.5, 0.4, 3.0], "provisional": [True, True, True]}
+
+
 def sim_flags():
     return {"year": [2026, 2027], "entity": ["T1", "cell:12"],
             "kind": ["height_above_ceiling", "domain_output"],

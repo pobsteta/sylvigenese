@@ -178,3 +178,33 @@ aujourd'hui) et mutations (1) ; reprise de relecture (1). La mesure sur C20 (26 
   cohortes de Marsannay sont **provisoires**, journal du 10/12/2026).
 - La part des essences à longue dispersion dans les massifs cibles n'est pas connue (H).
 - Le massif ne rétroagit pas sur la SER (§3.2) : à dire à Pascal si deux massifs voisins se calculent à tour de rôle.
+
+## Décisions de Pascal du 11/12/2026
+
+Pascal a répondu aux cinq questions du §6, **toutes comme proposées** (transmis par l'orchestrateur, reprise 1 de la mission 224) :
+
+1. **Oui** : le massif reçoit les graines de la forêt qui l'entoure, calculées par le niveau SER ; option `simulate.seed_inflow_from`,
+   absente par défaut, comportement actuel inchangé au bit près ; **la piste (a) n'est pas codée**.
+2. **Alignement imposé** de l'origine du massif sur celle de la SER (multiple de 20 m) ; refus clair sinon ; pas de rééchantillonnage.
+3. **Le maximum de référence de la règle |Q| du massif inclut les graines entrantes** quand l'option est activée.
+4. **Marque « provisoire »** dans `run.json` du massif pour les graines entrantes quand les paramètres de régénération le sont.
+5. **La mesure de C20 au niveau SER est lancée avant le code**, sur le top départ de Pascal.
+
+Écrits dans cette passe, sans code moteur : l'[ADR 0010](../adr/0010-graines-entrantes-du-niveau-ser.md) (proposée) et le contrat
+`simulate.seed_inflow` (`contracts/tables/sim/seed_inflow.schema.json`, `catalog.yml`, README, cas conforme et cas fautif). Suite des
+contrats : 1164 tests verts.
+
+## Découpage du code à venir (après la mesure de C20)
+
+Chaque passe est testable seule et laisse la suite verte. Estimation : une passe = 3 $ (E).
+
+| Passe | Contenu | Tests (écrits d'abord) |
+|---|---|---|
+| **P0** (Pascal) | Mesure de C20 au niveau SER : durée, pic de mémoire des années, taille de `sim/` | `bench/m5/mesure_dalles.sh` ; chiffres dans le plan ; sert à dimensionner P2 |
+| **P1** Config et garde d'alignement | `simulate.seed_inflow_from` dans `config.schema.json` et `config.rs` ; lecture de l'origine de la SER ; refus si l'origine du massif n'est pas sur la grille de la SER ; `run.json` : schéma du champ `seed_inflow`, version relevée | contrats : config avec et sans l'option, origine décalée de 10 m refusée avec message ; **non-régression : option absente, sorties identiques au bit près** (zone d'essai, références existantes inchangées) |
+| **P2** Écriture par le niveau SER | `seed_inflow` : pour chaque massif demandé, graines par année et par essence sur sa couronne, à partir des cohortes hors emprise ; mêmes noyau et fécondité ; marque `provisional` ; validateur appelé en fin de module ; unité de `seeds` fixée et écrite dans l'ADR | contrat conforme ; graines d'une couronne = convolution à la main sur une petite SER (tolérance FFT) ; cohortes **dans** l'emprise du massif non comptées (mutation : les compter fait échouer) ; paramètres provisoires donnent `provisional = true` |
+| **P3** Lecture et somme par le massif | arrivée des graines = graines du massif + graines entrantes de la couronne ; maximum de |Q| pris sur le champ complet ; refus (code 2) : fichier absent, année manquante, `t0` / version / jeu de paramètres différents, essence absente | comparaison : massif dans une SER entière (calcul d'un seul tenant, niveau massif inclus dans la SER) contre massif avec graines entrantes, sur les cellules proches du bord ; seuil de |Q| qui compte (mutation : maximum du massif seul détecté) ; chaque refus testé |
+| **P4** Dalles et reprise | l'option avec `tiling_cells` : la clé de reprise couvre l'empreinte du fichier de graines entrantes ; une autre clé repart de t0 (rien ne se mêle) ; fenêtre qui touche la couronne | invariance dalles / d'un seul tenant avec l'option ; clé différente = rien de réutilisé ; reprise après coupure identique à un calcul continu |
+| **P5** Deux massifs et bilan | deux massifs voisins de la même SER : graines extérieures égales là où leurs couronnes se recouvrent ; rapport et README ; mesure sur Marsannay si une SER réelle existe (sinon cohortes provisoires, dit) | test des deux massifs ; mutation : alignement décalé ; mention « provisoire » dans le rapport ; mesure chiffrée ou « non faite » dit |
+
+Les P1 à P3 se font dans cet ordre ; P4 et P5 après. P1 peut précéder la mesure de C20 (sans calcul lourd) ; P2 en dépend pour la taille.
