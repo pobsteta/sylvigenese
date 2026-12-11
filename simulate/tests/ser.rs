@@ -1032,17 +1032,16 @@ fn l_etat_par_dalles_ne_garde_jamais_plus_de_deux_annees_sur_disque() {
     let _ = std::fs::remove_dir_all(&dossier);
 }
 
-/// `sim/etat_dalles` n'existe plus après une exécution par dalles ; le garde l'efface aussi sur erreur (sortie anticipée).
+/// `sim/etat_dalles` n'existe plus après une exécution par dalles qui aboutit ; le garde `EffaceAuDrop` reste disponible.
 #[test]
-fn l_etat_par_dalles_est_efface_en_fin_d_execution_et_sur_erreur() {
+fn l_etat_par_dalles_est_efface_quand_le_calcul_aboutit() {
     let dossier = dossier_neuf("ser-etat-efface");
     std::fs::create_dir_all(&dossier).unwrap();
     let mut entrees = zone_ser(2, 1, &dossier);
     entrees.tuiles_cote = Some(3);
     let sim = dossier.join("sim");
     simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
-    assert!(!sim.join("etat_dalles").exists(), "sim/etat_dalles doit être effacé en fin d'exécution");
-    // Le garde, qui fait ce travail quand la boucle sort sur erreur.
+    assert!(!sim.join("etat_dalles").exists(), "sim/etat_dalles doit être effacé quand le calcul aboutit");
     let a_effacer = dossier.join("a_effacer");
     std::fs::create_dir_all(a_effacer.join("2022")).unwrap();
     {
@@ -1050,6 +1049,81 @@ fn l_etat_par_dalles_est_efface_en_fin_d_execution_et_sur_erreur() {
     }
     assert!(!a_effacer.exists());
     let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Les sorties d'un calcul par dalles, rangées pour la comparaison : lignes triées de chaque année, `run.json` sans les
+/// mesures de calcul, lignes de `flags.parquet`.
+fn sorties_pour_comparaison(sim: &Path, annees: i32) -> (Vec<String>, serde_json::Value, Vec<String>) {
+    let mut par_annee = Vec::new();
+    for annee in T0..=T0 + annees {
+        let coh = lire_partition(&sim.join("cohorts").join(format!("year={annee}")));
+        let cel = lire_partition(&sim.join("cells").join(format!("year={annee}")));
+        par_annee.push(format!("{:?}", lignes_triees(&coh, &cel)));
+    }
+    let mut run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
+    retirer_les_champs_de_calcul(&mut run);
+    let flags = lire_parquet(&sim.join("flags.parquet"));
+    let mut lignes: Vec<String> = (0..entiers(&flags, "year").len())
+        .map(|r| format!("{}|{}|{}|{:?}", entiers(&flags, "year")[r], chaines(&flags, "entity")[r], chaines(&flags, "kind")[r], nombres(&flags, "value")[r]))
+        .collect();
+    lignes.sort();
+    (par_annee, run, lignes)
+}
+
+/// Décision de Pascal du 11/12/2026 : sur erreur, `sim/etat_dalles` est conservé ; relancer le même calcul reprend après la
+/// dernière année complète et donne les mêmes sorties qu'un calcul sans interruption. Coupure simulée avant l'année T0 + 3 sur
+/// 5 ans ; une autre clé (autre nombre d'années) ne reprend rien et repart de t0.
+#[test]
+fn l_etat_par_dalles_est_garde_sur_erreur_et_le_calcul_reprend_a_la_derniere_annee_complete() {
+    let continu = dossier_neuf("ser-reprise-continu");
+    let coupe = dossier_neuf("ser-reprise-coupe");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let mut a = zone_ser(5, 1, &continu);
+    a.tuiles_cote = Some(3);
+    simulate::sorties::simuler_et_ecrire(&a, &lancement(1), &continu.join("sim")).unwrap();
+
+    let mut b = zone_ser(5, 1, &coupe);
+    b.tuiles_cote = Some(3);
+    let sim = coupe.join("sim");
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    let essai = simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim);
+    ser::interrompre_avant_l_annee(&sim, None);
+    assert!(essai.is_err(), "la coupure simulée doit faire échouer le calcul");
+    assert!(sim.join("etat_dalles").exists(), "l'état par dalles doit être conservé sur erreur");
+    assert!(sim.join("etat_dalles").join(format!("resultat-{}.json", T0 + 2)).exists(), "résultat de la dernière année complète");
+    assert!(!sim.join("etat_dalles").join(format!("resultat-{}.json", T0 + 3)).exists());
+
+    // Une sortie à moitié écrite de l'année à refaire (restes de la coupure) ne doit pas survivre à la reprise.
+    let reste = sim.join("cohorts").join(format!("year={}", T0 + 3)).join("reste-de-la-coupure.parquet");
+    std::fs::create_dir_all(reste.parent().unwrap()).unwrap();
+    std::fs::write(&reste, b"pas du parquet").unwrap();
+    simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).unwrap();
+    assert!(!reste.exists(), "les restes de l'année coupée doivent être retirés à la reprise");
+    assert!(!sim.join("etat_dalles").exists(), "l'état est effacé quand la reprise aboutit");
+    let (annees_a, run_a, flags_a) = sorties_pour_comparaison(&continu.join("sim"), 5);
+    let (annees_b, run_b, flags_b) = sorties_pour_comparaison(&sim, 5);
+    assert!(!flags_a.is_empty(), "épreuve sans signalement");
+    assert_eq!(run_a, run_b, "run.json après reprise");
+    assert_eq!(flags_a, flags_b, "flags.parquet après reprise");
+    assert_eq!(annees_a, annees_b, "cohortes et cellules après reprise");
+
+    // Autre clé (autre empreinte de config.yml) : l'état conservé n'est pas repris, le calcul repart de t0. Coupure avant
+    // T0 + 3, puis relance coupée avant T0 + 2 : avec la même clé elle reprendrait à T0 + 3 et aboutirait ; avec une autre clé
+    // elle repart de t0 et s'arrête à T0 + 2.
+    let _ = std::fs::remove_dir_all(&sim);
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 3));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    assert!(sim.join("etat_dalles").exists());
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 2));
+    let mut autre = lancement(1);
+    autre.config_sha256 = "autre-configuration".to_string();
+    let repart_de_t0 = simulate::sorties::simuler_et_ecrire(&b, &autre, &sim);
+    assert!(repart_de_t0.is_err(), "autre clé : le calcul doit repartir de t0 et s'arrêter avant T0 + 2");
+    ser::interrompre_avant_l_annee(&sim, None);
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
 }
 
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition

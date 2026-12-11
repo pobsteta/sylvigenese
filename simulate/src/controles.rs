@@ -67,7 +67,7 @@ pub const SORTE_TROUEE_HORS_DE_PORTEE: &str = "trouee_hors_de_portee";
 pub const SEUIL_RELATIF_ZERO: f64 = 1e-9;
 
 /// Une ligne de signalement (contrat `simulate.flags`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Signalement {
     pub annee: i32,
     /// `tree_id`, ou `cell_id` écrit en décimal.
@@ -80,7 +80,7 @@ pub struct Signalement {
 }
 
 /// Les comptes d'un pas (ou de toute la simulation, par [`Comptes::ajouter`]). Tous entiers.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Comptes {
     /// Sorties de domaine par variable et par sens, et SER sans effet (`domain_outputs`).
     pub sorties_domaine: SortiesParSens,

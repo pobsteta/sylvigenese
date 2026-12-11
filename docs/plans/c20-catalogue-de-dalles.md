@@ -43,6 +43,18 @@ Statut au 09/12/2026 : plan **validé** par l'orchestrateur (délégation de Pas
 (Texte d'origine : proposition du `dev`, aucun code dans la PR du plan.)
 Règle suivie : ADR 0006 de nemetonplateforme (calcul par catalogue de dalles, acceptée par Pascal le 08/12/2026),
 catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du dépôt, (E) estimé ici, (H) hypothèse.
+- **Étape 8 (PR en brouillon, branche `mission/210-e8`), décision de Pascal du 11/12/2026 : `sim/etat_dalles` gardé sur erreur,
+  reprise du calcul.** Fait : (1) sur erreur, l'état par dalles n'est plus effacé ; un message dit où il est ; il n'est effacé que
+  quand le calcul aboutit. (2) Chaque année complète range son résultat (comptes, signalements, totaux) dans
+  `etat_dalles/resultat-<année>.json`, sous une clé = `cle_de_reprise(empreinte de config.yml, version du moteur, t0, côté)` ; relancer
+  le même calcul (dossier de sortie existant avec `etat_dalles`, `tiling_cells` posé) reprend après la dernière année complète, retire
+  les sorties de l'année à refaire et donne les mêmes sorties qu'un calcul continu. Une autre clé, ou un état de la dernière année
+  incomplet : le calcul repart de t0. **Limites** : la clé ne hache pas les fichiers d'entrée (cohortes, rasters) : un changement de
+  fichier sans changement de `config.yml` n'est pas vu (à traiter avec la clé du catalogue partagé par SER, point 4) ; la lecture de
+  t0 reste d'un seul tenant, donc refaite à la reprise ; une coupure entre l'effacement de l'état de l'année t − 1 et l'écriture du
+  résultat de t fait repartir de t0. **Reste dans l'ordre de la consigne** : 2 lecture de t0 par dalles ; 3 niveau massif par dalles ;
+  4 catalogue des sorties partagé par SER (d'abord vérifier si et comment le niveau massif se sert des sorties du niveau SER) ;
+  5 recalage prudent de `estimer_ser_annees_par_dalles` puis `memory_ceiling_gb` ; 6 `verifier_disque` ; 7 test `ifn_direct`.
 
 ## 1. Le problème (L)
 

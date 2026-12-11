@@ -509,7 +509,7 @@ pub struct EtatSer {
 }
 
 /// Les totaux de la simulation qui sont des espérances (tiges, et non arbres) : recrues et morts.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TotauxSer {
     /// Σ recrues/ha × aire de la cellule.
     pub recrues: f64,
@@ -1028,7 +1028,7 @@ pub fn initialiser_t0(moteur: &Moteur, tiges: Vec<f32>, t0: i32) -> Result<(Etat
 // Le pas annuel
 
 /// Ce que rend un pas : comptes, signalements (cellules, puis trouées), totaux en espérance.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ResultatPasSer {
     pub comptes: Comptes,
     pub signalements: Vec<Signalement>,
@@ -1449,7 +1449,9 @@ pub fn simuler_et_ecrire(entrees: &Entrees, lancement: &Lancement, dossier: &Pat
     let memoire_estimee = memoire::estimer_ser(&moteur.besoin())?;
     memoire::verifier(memoire_estimee, lancement.memoire_disponible)?;
 
-    if dossier.exists() {
+    // Un dossier existant n'est accepté que pour reprendre un calcul par dalles interrompu : il garde son `etat_dalles`.
+    let reprise_possible = entrees.tuiles_cote.is_some() && dossier.join("etat_dalles").is_dir();
+    if dossier.exists() && !reprise_possible {
         return Err(Erreur::interne(format!("le dossier de sortie {} existe déjà", dossier.display())));
     }
     std::fs::create_dir_all(dossier)
@@ -1540,7 +1542,7 @@ fn boucle(
     comptes.ajouter(&comptes_t0);
     signalements.extend(signalements_t0);
     if let Some(cote) = moteur.entrees.tuiles_cote {
-        return boucle_par_dalles(moteur, donnees, dossier, etat, comptes, signalements, totaux, &ecrites, cote, memoire_maximale);
+        return boucle_par_dalles(moteur, donnees, dossier, &lancement.config_sha256, etat, comptes, signalements, totaux, &ecrites, cote, memoire_maximale);
     }
     let calcul_t0 = debut.elapsed().as_secs_f64();
     let debut_ecriture = Instant::now();
@@ -1990,10 +1992,98 @@ pub fn pas_annuel_par_dalles_disque(
 /// de la mémoire, puis chaque année se calcule dalle par dalle depuis le disque ([`pas_annuel_par_dalles_disque`]).
 /// **Limite** : la lecture des cohortes de t0 reste d'un seul tenant (l'état de t0 de toute la grille est en mémoire le temps
 /// d'être réparti en dalles).
+///
+/// **Fin et reprise** (décision de Pascal du 11/12/2026) : `sim/etat_dalles` est effacé quand le calcul aboutit. Sur erreur
+/// (ou coupure), il est **conservé** et un message dit où il est ; relancer le même calcul (mêmes entrées, même
+/// `tiling_cells`) reprend après la dernière année complète, dont le résultat (comptes, signalements, totaux) est rangé
+/// dans `resultat-<année>.json`. Une clé différente (côté, t0, nombre d'années) ou un état incomplet : le calcul repart de t0.
 fn boucle_par_dalles(
     moteur: &Moteur,
     donnees: &EntreesSer,
     dossier: &Path,
+    config_sha256: &str,
+    etat: EtatSer,
+    comptes: Comptes,
+    signalements: Vec<Signalement>,
+    totaux: TotauxSer,
+    ecrites: &[i32],
+    cote: usize,
+    memoire_maximale: u64,
+) -> Result<(Comptes, Vec<Signalement>, TotauxSer, u64), Erreur> {
+    let racine = dossier.join("etat_dalles");
+    let resultat = boucle_par_dalles_et_reprise(moteur, donnees, dossier, &racine, config_sha256, etat, comptes, signalements, totaux, ecrites, cote, memoire_maximale);
+    if resultat.is_ok() {
+        let _ = std::fs::remove_dir_all(&racine);
+    } else if racine.exists() {
+        eprintln!(
+            "[simulate] niveau SER par dalles : arrêt sur erreur ; l'état par dalles est CONSERVÉ dans {} ; relancer le même \
+             calcul (mêmes entrées, même tiling_cells) le reprend après la dernière année complète",
+            racine.display()
+        );
+    }
+    resultat
+}
+
+static INTERRUPTION_AVANT_L_ANNEE: std::sync::Mutex<Option<(PathBuf, i32)>> = std::sync::Mutex::new(None);
+
+/// Pour les tests : le calcul par dalles qui écrit dans `dossier` s'arrête sur erreur juste avant l'année donnée (coupure
+/// simulée) ; `None` la lève. Liée au dossier, elle ne touche pas les calculs des autres tests.
+#[doc(hidden)]
+pub fn interrompre_avant_l_annee(dossier: &Path, annee: Option<i32>) {
+    *INTERRUPTION_AVANT_L_ANNEE.lock().unwrap() = annee.map(|a| (dossier.to_path_buf(), a));
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ResultatEnregistre {
+    cle: String,
+    resultat: ResultatPasSer,
+}
+
+fn chemin_du_resultat(racine: &Path, annee: i32) -> PathBuf {
+    racine.join(format!("resultat-{annee}.json"))
+}
+
+fn ranger_le_resultat(racine: &Path, annee: i32, cle: &str, resultat: &ResultatPasSer) -> Result<(), Erreur> {
+    let chemin = chemin_du_resultat(racine, annee);
+    let provisoire = chemin.with_extension("tmp");
+    let octets = serde_json::to_vec(&serde_json::json!({ "cle": cle, "resultat": resultat }))
+        .map_err(|e| Erreur::interne(format!("reprise : résultat de l'année {annee} : {e}")))?;
+    std::fs::write(&provisoire, octets).map_err(|e| Erreur::interne(format!("reprise : {} : {e}", provisoire.display())))?;
+    std::fs::rename(&provisoire, &chemin).map_err(|e| Erreur::interne(format!("reprise : {} : {e}", chemin.display())))
+}
+
+/// Les années déjà calculées d'un état conservé : `(dernière année complète, leurs résultats dans l'ordre)`, ou `None` si
+/// rien ne peut être repris (pas d'état, autre clé, état de la dernière année incomplet).
+fn lire_la_reprise(
+    racine: &Path,
+    dalles: &[crate::catalogue::Dalle],
+    t0: i32,
+    annees: u32,
+    cote: usize,
+    cle_du_calcul: &str,
+) -> Option<(i32, Vec<ResultatPasSer>)> {
+    let mut resultats = Vec::new();
+    let mut derniere = t0;
+    for annee in (t0 + 1)..=(t0 + annees as i32) {
+        let Ok(octets) = std::fs::read(chemin_du_resultat(racine, annee)) else { break };
+        let Ok(lu) = serde_json::from_slice::<ResultatEnregistre>(&octets) else { break };
+        if lu.cle != cle_du_calcul {
+            break;
+        }
+        resultats.push(lu.resultat);
+        derniere = annee;
+    }
+    let cle_etat = format!("e7c-{cote}-{derniere}");
+    let complet = dalles.iter().all(|d| crate::catalogue::est_fait(&crate::catalogue::dossier_de_dalle(racine, derniere, d), &cle_etat));
+    if complet { Some((derniere, resultats)) } else { None }
+}
+
+fn boucle_par_dalles_et_reprise(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    dossier: &Path,
+    racine: &Path,
+    config_sha256: &str,
     etat: EtatSer,
     mut comptes: Comptes,
     mut signalements: Vec<Signalement>,
@@ -2005,28 +2095,58 @@ fn boucle_par_dalles(
     let reglages = &moteur.entrees.reglages;
     let t0 = reglages.t0;
     let bande = moteur.regeneration.plan.demi_largeur;
-    let racine = dossier.join("etat_dalles");
-    // L'état par dalles est effacé à la sortie, y compris sur erreur.
-    let _nettoyage = EffaceAuDrop(racine.clone());
-    let nombre_de_dalles = ecrire_etat_initial_par_dalles(moteur, donnees, &racine, Some(dossier), &etat, cote)?;
-    drop(etat);
+    let g = &moteur.entrees.grille;
+    let dalles = crate::catalogue::Decoupage::nouveau(g.largeur, g.hauteur, cote, bande)?.dalles();
+    // Clé du calcul : empreinte de `config.yml` (paramètres, scénario, années, côté), version du moteur, t0 et côté de dalle.
+    // Les fichiers d'entrée eux-mêmes ne sont pas hachés ici (étape 4 du plan : clé du catalogue partagé par SER).
+    let cle_du_calcul = crate::catalogue::cle_de_reprise(config_sha256, env!("CARGO_PKG_VERSION"), &format!("t0={t0}"), cote);
+    let mut derniere = t0;
+    let reprise = if racine.exists() { lire_la_reprise(racine, &dalles, t0, reglages.years, cote, &cle_du_calcul) } else { None };
+    let nombre_de_dalles = dalles.len();
+    if let Some((annee_reprise, resultats)) = reprise {
+        eprintln!("[simulate] niveau SER par dalles : REPRISE après l'année {annee_reprise} (état conservé dans {})", racine.display());
+        for r in resultats {
+            comptes.ajouter(&r.comptes);
+            signalements.extend(r.signalements);
+            totaux.recrues += r.totaux.recrues;
+            totaux.morts += r.totaux.morts;
+        }
+        derniere = annee_reprise;
+        // Les sorties des années à refaire (écrites en partie avant la coupure) sont retirées.
+        for annee in (derniere + 1)..=(t0 + reglages.years as i32) {
+            for sous in ["cohorts", "cells"] {
+                let _ = std::fs::remove_dir_all(dossier.join(sous).join(format!("year={annee}")));
+            }
+        }
+        if derniere == t0 {
+            sorties::garantir_une_partition_non_vide(dossier, t0)?;
+        }
+        drop(etat);
+    } else {
+        let _ = std::fs::remove_dir_all(racine);
+        ecrire_etat_initial_par_dalles(moteur, donnees, racine, Some(dossier), &etat, cote)?;
+        drop(etat);
+    }
     rendre_la_memoire_liberee();
     let annees_estimees = memoire::estimer_ser_annees_par_dalles(&moteur.besoin(), cote as u64, bande as u64)?;
     eprintln!(
-        "[simulate] niveau SER par dalles : t0 = {t0} : {} dalles de côté {cote} écrites sur disque ; estimation des années \
+        "[simulate] niveau SER par dalles : t0 = {t0} : {nombre_de_dalles} dalles de côté {cote} sur disque ; estimation des années \
          {annees_estimees} octets (d'un seul tenant : {}) ; le pic de t0 reste celui d'un seul tenant",
-        nombre_de_dalles,
         memoire::estimer_ser(&moteur.besoin())?
     );
     let mesure_des_annees = commencer_la_mesure_du_pic_des_annees();
-    for rang in 1..=reglages.years {
-        let annee = t0 + rang as i32;
+    for rang in (derniere - t0 + 1)..=(reglages.years as i32) {
+        let annee = t0 + rang;
+        if INTERRUPTION_AVANT_L_ANNEE.lock().unwrap().as_ref() == Some(&(dossier.to_path_buf(), annee)) {
+            return Err(Erreur::interne(format!("interruption demandée avant l'année {annee} (essai)")));
+        }
         let debut_pas = Instant::now();
         let sortie = if ecrites.contains(&annee) { Some(dossier) } else { None };
-        let resultat = pas_annuel_par_dalles_disque(moteur, donnees, &racine, annee, cote, bande, sortie)?;
+        let resultat = pas_annuel_par_dalles_disque(moteur, donnees, racine, annee, cote, bande, sortie)?;
         if sortie.is_some() {
             sorties::garantir_une_partition_non_vide(dossier, annee)?;
         }
+        ranger_le_resultat(racine, annee, &cle_du_calcul, &resultat)?;
         comptes.ajouter(&resultat.comptes);
         signalements.extend(resultat.signalements);
         totaux.recrues += resultat.totaux.recrues;
