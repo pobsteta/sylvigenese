@@ -1282,6 +1282,241 @@ fn tiling_cells_est_ignore_avec_un_message_en_ifn_direct() {
     assert_eq!(simulate::entrees::tuiles_retenues(None, &ModeRecrutement::IfnDirect), (None, None));
 }
 
+/// Ce que rend un massif en mode `cohorts` après `annees` pas : arbres, H_dom, semis, comptes, signalements.
+struct EtatMassif {
+    etat: simulate::etat::EtatArbres,
+    h_dom: Vec<f64>,
+    semis: simulate::pas::EtatSemis,
+    comptes: simulate::controles::Comptes,
+    signalements: Vec<simulate::controles::Signalement>,
+}
+
+/// La zone d'essai massif (8 × 6, arbres de `zone_d_essai`) en mode `cohorts` (K = 3), `annees` pas annuels : d'un seul tenant
+/// (`cote` = `None`) ou dalle par dalle avec `bande` cellules d'échange (`garde` : refuser ou non une bande trop étroite).
+fn massif_apres(annees: i32, cote: Option<usize>, bande: usize, garde: bool) -> EtatMassif {
+    use simulate::pas;
+    let mut entrees = zone_d_essai(annees as u32);
+    // Seuil de la règle |Q| relevé à 20 % : le maximum de toute la grille doit être imposé aux fenêtres pour que le résultat ne change pas.
+    let reglages = ReglagesRegeneration { demi_largeur_noyau: 3, seuil_zero: 0.2 };
+    entrees.recrutement = ModeRecrutement::Cohortes(reglages.clone());
+    entrees.regeneration = lignes_regeneration();
+    // Sources inégales : une grosse source à gauche (colonnes 0 à 2), un seul arbre à droite (colonne 7, dalle de droite) : sans le
+    // maximum de la grille imposé, la règle |Q| garderait dans la dalle de droite des graines que la grille entière met à zéro.
+    {
+        let e = &entrees.arbres;
+        let mut gardes = Vec::new();
+        let mut un_a_droite = false;
+        for rang in 0..e.len() {
+            let colonne = e.cellule[rang] % 8;
+            let garde = colonne < 3 || (colonne == 7 && !std::mem::replace(&mut un_a_droite, true));
+            if garde {
+                gardes.push(simulate::etat::ArbreNouveau {
+                    tree_id: e.tree_id[rang].clone(),
+                    espece: e.espece[rang].clone(),
+                    cellule: e.cellule[rang],
+                    x: e.x[rang],
+                    y: e.y[rang],
+                    d130: e.d130[rang],
+                    h: e.h[rang],
+                });
+            }
+        }
+        assert!(un_a_droite, "la zone d'essai n'a pas d'arbre en colonne 7");
+        entrees.arbres = simulate::etat::EtatArbres::depuis_initiaux(gardes).unwrap();
+    }
+    let cellules = simulate::sorties::cellules_depuis(&entrees.grille, &entrees.couches).unwrap();
+    let modeles = simulate::sorties::preparer_modeles(&entrees).unwrap();
+    let regeneration =
+        pas::Regeneration::preparer(&modeles, &entrees.regeneration, &entrees.referentiel, &reglages, &cellules.geometrie).unwrap();
+    let graine = entrees.reglages.seed;
+    let t0 = pas::initialiser_t0(&entrees.arbres, &cellules, &modeles, T0).unwrap();
+    let (mut semis, _) = pas::etat_semis_initial(&t0, &cellules, &modeles, &regeneration, T0).unwrap();
+    let mut comptes = t0.comptes;
+    let mut signalements = t0.signalements.clone();
+    let mut etat = t0.etat;
+    let mut hdom = t0.cellules;
+    for rang in 1..=annees {
+        let annee = T0 + rang;
+        etat.retirer_morts();
+        match cote {
+            None => {
+                let (r, s) = pas::pas_annuel_cohortes(&etat, &cellules, &hdom, &modeles, graine, annee, &regeneration, &semis).unwrap();
+                comptes.ajouter(&r.comptes);
+                signalements.extend(r.signalements);
+                etat = r.etat;
+                hdom = r.cellules;
+                semis = s;
+            }
+            Some(cote) => {
+                let f = if garde {
+                    simulate::massif_dalles::pas_annuel_cohortes_par_dalles
+                } else {
+                    simulate::massif_dalles::pas_annuel_cohortes_par_dalles_sans_garde
+                };
+                let r = f(&etat, &cellules, &hdom, &modeles, graine, annee, &regeneration, &semis, cote, bande).unwrap();
+                comptes.ajouter(&r.comptes);
+                signalements.extend(r.signalements);
+                etat = r.etat;
+                hdom = pas::EtatCellules { h_dom: r.h_dom };
+                semis = r.semis;
+            }
+        }
+    }
+    EtatMassif { etat, h_dom: hdom.h_dom, semis, comptes, signalements }
+}
+
+/// Écart entre deux états de massif : `None` s'ils sont identiques (entiers et noms exacts, réels à 1e-9 près relatifs, semis
+/// à 1e-9 du maximum), sinon le premier écart. `valeurs_mises_a_zero` (somme des fenêtres) n'est pas comparée.
+fn ecart_massif(a: &EtatMassif, b: &EtatMassif) -> Option<String> {
+    let trier = |e: &simulate::etat::EtatArbres| {
+        let mut ordre: Vec<usize> = (0..e.len()).filter(|r| e.vivant[*r]).collect();
+        ordre.sort_by(|x, y| e.tree_id[*x].cmp(&e.tree_id[*y]));
+        ordre
+    };
+    let (oa, ob) = (trier(&a.etat), trier(&b.etat));
+    if oa.len() != ob.len() {
+        return Some(format!("{} arbres vivants contre {}", oa.len(), ob.len()));
+    }
+    for (x, y) in oa.iter().zip(ob.iter()) {
+        let (e, f) = (&a.etat, &b.etat);
+        if (&e.tree_id[*x], &e.espece[*x], e.cellule[*x], e.numero[*x]) != (&f.tree_id[*y], &f.espece[*y], f.cellule[*y], f.numero[*y]) {
+            return Some(format!("arbre {} : identité, essence ou cellule différente", e.tree_id[*x]));
+        }
+        for (nom, u, v) in [("x", e.x[*x], f.x[*y]), ("y", e.y[*x], f.y[*y]), ("d130", e.d130[*x], f.d130[*y]), ("h", e.h[*x], f.h[*y])] {
+            if (u - v).abs() > 1e-9 * u.abs().max(1.0) {
+                return Some(format!("arbre {} : {nom} {u} contre {v}", e.tree_id[*x]));
+            }
+        }
+    }
+    for (c, (u, v)) in a.h_dom.iter().zip(b.h_dom.iter()).enumerate() {
+        if (u - v).abs() > 1e-9 * u.abs().max(1.0) {
+            return Some(format!("H_dom de la cellule {c} : {u} contre {v}"));
+        }
+    }
+    let maximum = a.semis.densites.iter().flatten().fold(0.0_f64, |m, v| m.max(v.abs()));
+    for (da, db) in a.semis.densites.iter().zip(b.semis.densites.iter()) {
+        for (c, (u, v)) in da.iter().zip(db.iter()).enumerate() {
+            if (u - v).abs() > 1e-9 * maximum {
+                return Some(format!("semis, valeur {c} : {u} contre {v}"));
+            }
+        }
+    }
+    let (mut ca, mut cb) = (a.comptes, b.comptes);
+    ca.valeurs_mises_a_zero = 0;
+    cb.valeurs_mises_a_zero = 0;
+    if ca != cb {
+        return Some(format!("comptes : {ca:?} contre {cb:?}"));
+    }
+    let lignes = |s: &Vec<simulate::controles::Signalement>| {
+        let mut v: Vec<String> = s.iter().map(|x| format!("{}|{}|{}|{}|{:?}", x.annee, x.entite, x.sorte, x.message, x.valeur)).collect();
+        v.sort();
+        v
+    };
+    if lignes(&a.signalements) != lignes(&b.signalements) {
+        return Some("signalements différents".to_string());
+    }
+    None
+}
+
+/// Étape 9 (mission 210) : le niveau massif en mode `cohorts` calculé par dalles (`pas_annuel_cohortes_par_dalles`) redonne le
+/// calcul d'un seul tenant : arbres (identités, positions, d130, h), H_dom, semis, comptes et signalements. Dalles de 3 et de 4
+/// sur une grille de 8 × 6, bande K = 3, 4 ans.
+#[test]
+fn le_massif_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
+    let seul = massif_apres(4, None, 3, true);
+    assert!(seul.etat.vivant.iter().any(|v| *v), "épreuve sans arbre");
+    assert!(seul.comptes.recrues > 0, "épreuve sans recrue : les identités ne sont pas éprouvées");
+    for cote in [3_usize, 4] {
+        let dalles = massif_apres(4, Some(cote), 3, true);
+        assert_eq!(ecart_massif(&seul, &dalles), None, "dalles de {cote}");
+    }
+}
+
+/// Mutation : une bande plus étroite que K (2 au lieu de 3) est refusée ; sans la garde, le résultat n'est plus celui d'un seul
+/// tenant (les graines venues d'au-delà de la bande sont perdues).
+#[test]
+fn une_bande_a_k_moins_un_fait_echouer_l_invariance_du_massif_par_dalles() {
+    let seul = massif_apres(4, None, 3, true);
+    let etroit = massif_apres(4, Some(3), 2, false);
+    assert!(ecart_massif(&seul, &etroit).is_some(), "une bande de K − 1 doit changer le résultat");
+}
+
+/// Les lignes d'une partition, chacune en (clé de texte et d'entiers, réels), triées : pour comparer des sorties écrites dans
+/// des ordres différents.
+fn lignes_generiques(dossier: &Path) -> Vec<(String, Vec<f64>)> {
+    use arrow_array::Array;
+    let mut lignes: Vec<(String, Vec<f64>)> = Vec::new();
+    for lot in lire_partition(dossier) {
+        for ligne in 0..lot.num_rows() {
+            let mut cle = String::new();
+            let mut reels = Vec::new();
+            for colonne in lot.columns() {
+                if let Some(a) = colonne.as_any().downcast_ref::<StringArray>() {
+                    cle.push_str(&format!("{:?}|", if a.is_null(ligne) { None } else { Some(a.value(ligne)) }));
+                } else if let Some(a) = colonne.as_any().downcast_ref::<Int64Array>() {
+                    cle.push_str(&format!("{:?}|", if a.is_null(ligne) { None } else { Some(a.value(ligne)) }));
+                } else if let Some(a) = colonne.as_any().downcast_ref::<Float64Array>() {
+                    reels.push(if a.is_null(ligne) { f64::NAN } else { a.value(ligne) });
+                } else if let Some(a) = colonne.as_any().downcast_ref::<Float32Array>() {
+                    reels.push(if a.is_null(ligne) { f64::NAN } else { f64::from(a.value(ligne)) });
+                } else {
+                    cle.push_str(&format!("{:?}|", colonne.data_type()));
+                }
+            }
+            lignes.push((cle, reels));
+        }
+    }
+    lignes.sort_by(|a, b| a.0.cmp(&b.0));
+    lignes
+}
+
+/// Étape 9, de bout en bout : `simuler_et_ecrire` du niveau massif en mode `cohorts` avec `tiling_cells` (pas par dalles) écrit
+/// les mêmes arbres, cellules, `run.json` et `flags.parquet` que sans la clé (réels à 1e-9 près relatifs).
+#[test]
+fn le_massif_par_dalles_ecrit_les_memes_sorties_que_d_un_seul_tenant() {
+    let mut resultats = Vec::new();
+    for cote in [None, Some(3_usize)] {
+        let dossier = dossier_neuf(&format!("massif-dalles-{}", cote.unwrap_or(0)));
+        std::fs::create_dir_all(&dossier).unwrap();
+        let mut entrees = zone_d_essai(3);
+        entrees.recrutement = ModeRecrutement::Cohortes(ReglagesRegeneration { demi_largeur_noyau: 3, seuil_zero: 1e-9 });
+        entrees.regeneration = lignes_regeneration();
+        entrees.tuiles_cote = cote;
+        let sim = dossier.join("sim");
+        simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+        let mut run: serde_json::Value = serde_json::from_slice(&std::fs::read(sim.join("run.json")).unwrap()).unwrap();
+        retirer_les_champs_de_calcul(&mut run);
+        let flags = lire_parquet(&sim.join("flags.parquet"));
+        let mut lignes_flags: Vec<String> = (0..entiers(&flags, "year").len())
+            .map(|r| format!("{}|{}|{}|{:?}", entiers(&flags, "year")[r], chaines(&flags, "entity")[r], chaines(&flags, "kind")[r], nombres(&flags, "value")[r]))
+            .collect();
+        lignes_flags.sort();
+        let mut par_annee = Vec::new();
+        for annee in T0..=T0 + 3 {
+            par_annee.push((
+                lignes_generiques(&sim.join("trees").join(format!("year={annee}"))),
+                lignes_generiques(&sim.join("cells").join(format!("year={annee}"))),
+            ));
+        }
+        resultats.push((run, lignes_flags, par_annee));
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+    assert_eq!(resultats[0].0, resultats[1].0, "run.json");
+    assert_eq!(resultats[0].1, resultats[1].1, "flags.parquet");
+    assert!(!resultats[0].2[3].0.is_empty(), "épreuve sans arbre");
+    for (annee, (a, b)) in resultats[0].2.iter().zip(resultats[1].2.iter()).enumerate() {
+        for (nom, x, y) in [("trees", &a.0, &b.0), ("cells", &a.1, &b.1)] {
+            assert_eq!(x.len(), y.len(), "année {annee} : nombre de lignes de {nom}");
+            for (l, m) in x.iter().zip(y.iter()) {
+                assert_eq!(l.0, m.0, "année {annee} : {nom}");
+                for (u, v) in l.1.iter().zip(m.1.iter()) {
+                    assert!((u.is_nan() && v.is_nan()) || (u - v).abs() <= 1e-9 * u.abs().max(1.0), "année {annee} : {nom} : {u} contre {v}");
+                }
+            }
+        }
+    }
+}
+
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition
 /// restée sans fichier reçoit un fichier vide, comme le chemin d'un seul tenant.
 #[test]

@@ -42,6 +42,7 @@ pub mod etat;
 pub mod geotiff;
 pub mod grille;
 pub mod hauteur;
+pub mod massif_dalles;
 pub mod memoire;
 pub mod mortalite;
 pub mod parametres;
