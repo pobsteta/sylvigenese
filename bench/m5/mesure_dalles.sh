@@ -12,6 +12,8 @@
 #
 # Zone existante : ZONE_EXISTANTE=marsannay_20m_ser T0=2025 bench/m5/mesure_dalles.sh 0 64 3 (data/<zone> déjà prête, par exemple
 # produite par bench/m5/cohortes_marsannay_provisoire.py ; N est alors ignoré ; T0 = année de départ de la zone).
+# **Disque** : le niveau SER par dalles refuse de partir sous 60 Go libres (plancher de C20, `catalogue::DISQUE_LIBRE_MINIMAL_OCTETS`) ;
+# sur un disque plus petit, définir DISQUE_LIBRE_SIMULE=<octets> (option d'essai `--disque-libre` : place libre simulée ; jamais le plancher de C20).
 # Écrit sous data/zone_dalles_N (hors dépôt) ; au plus 2 fils ; mémoire : quelques centaines de Mo pour N = 700.
 set -euo pipefail
 N="${1:-700}"; COTE="${2:-128}"; ANNEES="${3:-4}"
@@ -48,7 +50,7 @@ for nom, tuile in (("seul", None), ("dalles", cote)):
 PY
 for nom in seul dalles; do
   rm -rf "data/$ZONE/sim"
-  SIMULATE_MESURE_PIC_ANNEES=1 /usr/bin/time -v "$BIN" --config "data/$ZONE/config_$nom.yml" 2> "data/$ZONE/stderr_$nom.txt" > /dev/null
+  SIMULATE_MESURE_PIC_ANNEES=1 /usr/bin/time -v "$BIN" --config "data/$ZONE/config_$nom.yml" ${DISQUE_LIBRE_SIMULE:+--disque-libre "$DISQUE_LIBRE_SIMULE"} 2> "data/$ZONE/stderr_$nom.txt" > /dev/null
   mv "data/$ZONE/sim" "data/$ZONE/sim_$nom"
 done
 mv "data/$ZONE/sim_dalles" "data/$ZONE/sim"

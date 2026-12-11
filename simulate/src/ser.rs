@@ -2107,7 +2107,13 @@ fn verifier_les_gardes_du_calcul_par_dalles(moteur: &Moteur, dossier: &Path, cot
     let nf = moteur.foret.nombre() as u64;
     let classes_semis: u64 = moteur.regeneration.parametres.iter().map(|p| p.classes() as u64).sum();
     let par_annee = 4 * moteur.valeurs_etat() as u64 + nf * (8 + 8) + 8 * nf * classes_semis;
-    crate::catalogue::verifier_disque_pour(crate::catalogue::disque_libre_octets(dossier)?, 2 * par_annee, dossier)
+    // Plancher absolu de C20 (60 Go libres), puis le besoin calculé sur la zone.
+    let libre = match moteur.entrees.disque_libre_simule {
+        Some(simule) => simule,
+        None => crate::catalogue::disque_libre_octets(dossier)?,
+    };
+    crate::catalogue::verifier_disque_plancher(libre, moteur.entrees.plancher_disque_octets)?;
+    crate::catalogue::verifier_disque_pour(libre, 2 * par_annee, dossier)
 }
 
 /// Vrai si un essai a demandé la coupure juste avant l'année (partagé avec le niveau massif).

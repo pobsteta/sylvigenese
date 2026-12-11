@@ -23,7 +23,7 @@
 //! insuffisante. Le message, en français, est écrit sur stderr.
 //!
 //! Options (voir `main.rs`) : `--config`, `--threads` (sinon `simulate.threads` de config.yml,
-//! sinon 1), et pour les tests `--memoire-disponible <octets>` et `--inject-nan [année]`.
+//! sinon 1), et pour les tests `--memoire-disponible <octets>`, `--disque-libre <octets>` et `--inject-nan [année]`.
 //! `--version` affiche la release dont vient le binaire ([`RELEASE`], mission 087).
 //!
 //! Règle de lisibilité (CLAUDE.md) : pas de macros maison ni de génériques avancés.
@@ -101,6 +101,8 @@ pub struct Options {
     pub threads: Option<usize>,
     /// `--memoire-disponible <octets>` (tests) ; sinon `MemAvailable` de /proc/meminfo.
     pub memoire_disponible: Option<u64>,
+    /// `--disque-libre <octets>` (tests) : place libre du disque supposée par les gardes du calcul par dalles, au lieu de `df`.
+    pub disque_libre: Option<u64>,
     /// `--inject-nan [année]` (tests) : `Some(None)` sans année, c'est-à-dire t0 + 1.
     pub inject_nan: Option<Option<i32>>,
 }
@@ -111,6 +113,7 @@ pub fn lire_options(arguments: &[String]) -> Result<Options, String> {
         config: PathBuf::from("config.yml"),
         threads: None,
         memoire_disponible: None,
+        disque_libre: None,
         inject_nan: None,
     };
     let mut rang = 0;
@@ -139,6 +142,12 @@ pub fn lire_options(arguments: &[String]) -> Result<Options, String> {
                     format!("--memoire-disponible « {texte} » n'est pas un nombre d'octets")
                 })?;
                 options.memoire_disponible = Some(n);
+                rang += 2;
+            }
+            "--disque-libre" => {
+                let texte = valeur.ok_or("--disque-libre sans nombre d'octets")?;
+                let n: u64 = texte.parse().map_err(|_| format!("--disque-libre « {texte} » n'est pas un nombre d'octets"))?;
+                options.disque_libre = Some(n);
                 rang += 2;
             }
             "--inject-nan" => match valeur.and_then(|texte| texte.parse::<i32>().ok()) {
@@ -217,7 +226,8 @@ fn executer_sans_code(options: &Options) -> Result<sorties::Bilan, Erreur> {
     let racine = racine();
     let zone = dossier_zone(&racine, &config.zone)?;
     let especes = racine.join("contracts").join("species.csv");
-    let entrees = entrees::Entrees::charger(&options.config, &zone, &especes)?;
+    let mut entrees = entrees::Entrees::charger(&options.config, &zone, &especes)?;
+    entrees.disque_libre_simule = options.disque_libre;
 
     let threads = match options.threads {
         Some(n) => n,
