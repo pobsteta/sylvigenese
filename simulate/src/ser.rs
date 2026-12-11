@@ -1915,6 +1915,23 @@ pub fn pas_annuel_par_dalles_disque(
     bande: usize,
     sorties: Option<&Path>,
 ) -> Result<ResultatPasSer, Erreur> {
+    let (resultat, dossiers) = pas_par_dalles_sans_effacement(moteur, donnees, racine, annee, cote, bande, sorties)?;
+    crate::catalogue::supprimer_annee_precedente(&racine.join((annee - 1).to_string()), &dossiers, &format!("e7c-{cote}-{annee}"))?;
+    Ok(resultat)
+}
+
+/// Le pas de [`pas_annuel_par_dalles_disque`] **sans** effacer l'année `annee − 1` : rend le résultat et les dossiers des
+/// dalles de `annee`. La boucle range d'abord le résultat de l'année, puis efface `annee − 1` : une coupure entre les deux
+/// laisse un état que la reprise sait lire.
+fn pas_par_dalles_sans_effacement(
+    moteur: &Moteur,
+    donnees: &EntreesSer,
+    racine: &Path,
+    annee: i32,
+    cote: usize,
+    bande: usize,
+    sorties: Option<&Path>,
+) -> Result<(ResultatPasSer, Vec<PathBuf>), Erreur> {
     let demi_largeur = moteur.regeneration.plan.demi_largeur;
     if bande < demi_largeur {
         return Err(Erreur::entree_refusee(format!(
@@ -1980,12 +1997,14 @@ pub fn pas_annuel_par_dalles_disque(
         bilan.totaux.morts += resultat.totaux.morts;
         terminer_dalle(racine, annee, dalle, numero_de_dalle(dalle, &decoupage), &f, &m, &etat_fenetre, sk, &cle, sorties)?;
     }
-    crate::catalogue::supprimer_annee_precedente(&racine.join((annee - 1).to_string()), &dossiers, &cle)?;
-    Ok(ResultatPasSer {
-        comptes: bilan.comptes,
-        signalements: bilan.signalements,
-        totaux: bilan.totaux,
-    })
+    Ok((
+        ResultatPasSer {
+            comptes: bilan.comptes,
+            signalements: bilan.signalements,
+            totaux: bilan.totaux,
+        },
+        dossiers,
+    ))
 }
 
 /// La simulation du niveau SER avec `tiling_cells` : l'état de t0 est rangé sur disque par dalle (et écrit en sortie), libéré
@@ -2031,6 +2050,14 @@ static INTERRUPTION_AVANT_L_ANNEE: std::sync::Mutex<Option<(PathBuf, i32)>> = st
 #[doc(hidden)]
 pub fn interrompre_avant_l_annee(dossier: &Path, annee: Option<i32>) {
     *INTERRUPTION_AVANT_L_ANNEE.lock().unwrap() = annee.map(|a| (dossier.to_path_buf(), a));
+}
+
+static INTERRUPTION_APRES_LE_RANGEMENT: std::sync::Mutex<Option<(PathBuf, i32)>> = std::sync::Mutex::new(None);
+
+/// Pour les tests : coupure simulée entre le rangement du résultat de l'année et l'effacement de l'année précédente.
+#[doc(hidden)]
+pub fn interrompre_apres_le_rangement(dossier: &Path, annee: Option<i32>) {
+    *INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap() = annee.map(|a| (dossier.to_path_buf(), a));
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -2112,6 +2139,11 @@ fn boucle_par_dalles_et_reprise(
             totaux.morts += r.totaux.morts;
         }
         derniere = annee_reprise;
+        // Coupure entre le rangement du résultat et l'effacement de l'année précédente : on termine l'effacement.
+        if derniere > t0 {
+            let dossiers: Vec<PathBuf> = dalles.iter().map(|d| crate::catalogue::dossier_de_dalle(racine, derniere, d)).collect();
+            crate::catalogue::supprimer_annee_precedente(&racine.join((derniere - 1).to_string()), &dossiers, &format!("e7c-{cote}-{derniere}"))?;
+        }
         // Les sorties des années à refaire (écrites en partie avant la coupure) sont retirées.
         for annee in (derniere + 1)..=(t0 + reglages.years as i32) {
             for sous in ["cohorts", "cells"] {
@@ -2142,11 +2174,16 @@ fn boucle_par_dalles_et_reprise(
         }
         let debut_pas = Instant::now();
         let sortie = if ecrites.contains(&annee) { Some(dossier) } else { None };
-        let resultat = pas_annuel_par_dalles_disque(moteur, donnees, racine, annee, cote, bande, sortie)?;
+        let (resultat, dossiers) = pas_par_dalles_sans_effacement(moteur, donnees, racine, annee, cote, bande, sortie)?;
         if sortie.is_some() {
             sorties::garantir_une_partition_non_vide(dossier, annee)?;
         }
         ranger_le_resultat(racine, annee, &cle_du_calcul, &resultat)?;
+        // Le résultat est rangé AVANT d'effacer l'état de l'année précédente.
+        if INTERRUPTION_APRES_LE_RANGEMENT.lock().unwrap().as_ref() == Some(&(dossier.to_path_buf(), annee)) {
+            return Err(Erreur::interne(format!("interruption demandée après le rangement de l'année {annee} (essai)")));
+        }
+        crate::catalogue::supprimer_annee_precedente(&racine.join((annee - 1).to_string()), &dossiers, &format!("e7c-{cote}-{annee}"))?;
         comptes.ajouter(&resultat.comptes);
         signalements.extend(resultat.signalements);
         totaux.recrues += resultat.totaux.recrues;

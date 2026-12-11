@@ -1126,6 +1126,40 @@ fn l_etat_par_dalles_est_garde_sur_erreur_et_le_calcul_reprend_a_la_derniere_ann
     let _ = std::fs::remove_dir_all(&coupe);
 }
 
+/// Coupure entre le rangement du résultat de l'année t et l'effacement de l'état de t − 1 : le résultat de t est déjà rangé,
+/// l'état de t − 1 est encore là, la reprise part de t (pas de t0) et donne les sorties d'un calcul continu.
+#[test]
+fn une_coupure_entre_le_rangement_du_resultat_et_l_effacement_ne_fait_pas_repartir_de_t0() {
+    let continu = dossier_neuf("ser-rangement-continu");
+    let coupe = dossier_neuf("ser-rangement-coupe");
+    for d in [&continu, &coupe] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let mut a = zone_ser(4, 1, &continu);
+    a.tuiles_cote = Some(3);
+    simulate::sorties::simuler_et_ecrire(&a, &lancement(1), &continu.join("sim")).unwrap();
+    let mut b = zone_ser(4, 1, &coupe);
+    b.tuiles_cote = Some(3);
+    let sim = coupe.join("sim");
+    ser::interrompre_apres_le_rangement(&sim, Some(T0 + 2));
+    assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err());
+    ser::interrompre_apres_le_rangement(&sim, None);
+    let etat = sim.join("etat_dalles");
+    assert!(etat.join(format!("resultat-{}.json", T0 + 2)).exists(), "résultat de T0 + 2 rangé");
+    assert!(etat.join((T0 + 1).to_string()).exists(), "l'état de T0 + 1 n'est pas encore effacé");
+    // La reprise ne repart pas de t0 : avec une coupure avant T0 + 2 elle aboutirait, car elle commence à T0 + 3.
+    ser::interrompre_avant_l_annee(&sim, Some(T0 + 2));
+    simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).unwrap();
+    ser::interrompre_avant_l_annee(&sim, None);
+    let (annees_a, run_a, flags_a) = sorties_pour_comparaison(&continu.join("sim"), 4);
+    let (annees_b, run_b, flags_b) = sorties_pour_comparaison(&sim, 4);
+    assert_eq!(run_a, run_b);
+    assert_eq!(flags_a, flags_b);
+    assert_eq!(annees_a, annees_b);
+    let _ = std::fs::remove_dir_all(&continu);
+    let _ = std::fs::remove_dir_all(&coupe);
+}
+
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition
 /// restée sans fichier reçoit un fichier vide, comme le chemin d'un seul tenant.
 #[test]
