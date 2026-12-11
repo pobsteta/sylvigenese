@@ -39,6 +39,7 @@ fn les_options_se_lisent_et_l_inject_nan_prend_une_annee_facultative() {
             config: PathBuf::from("config.yml"),
             threads: None,
             memoire_disponible: None,
+            disque_libre: None,
             inject_nan: None
         }
     );
