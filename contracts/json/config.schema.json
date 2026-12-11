@@ -189,9 +189,21 @@
               "exclusiveMaximum": 1
             },
             "tiling_cells": {
-              "description": "optionnel (étape 7, ADR 0006 avenant du 09/12/2026) : côté, en cellules, des dalles du calcul par dalles ; absent, tout se calcule d'un seul tenant. Au niveau SER : l'état (tiges, h_dom, semis) est rangé sur disque par dalle, deux années au plus, dans sim/etat_dalles (effacé en fin d'exécution, y compris sur erreur) ; les sorties cohorts/ et cells/ sont écrites par dalle (part-<dalle>-<n>.parquet, lignes rangées dalle par dalle, non dans l'ordre des cell_id) ; la lecture des cohortes de t0 reste d'un seul tenant, donc le pic de mémoire du processus reste celui de t0 et seule la phase des années baisse. Au niveau massif : seule la convolution des graines passe par dalles, l'état reste en mémoire et la clé ne réduit pas la mémoire. Ignorée, avec un message, en mode ifn_direct. Réglage de calcul : il ne change les résultats qu'aux arrondis de la FFT près (1e-11 du maximum pour le champ de graines, voir docs/spec.md) ; la règle |Q| prend le maximum de toute la grille.",
+              "description": "optionnel (étape 7, ADR 0006 avenant du 09/12/2026) : côté, en cellules, des dalles du calcul par dalles ; absent, tout se calcule d'un seul tenant. Au niveau SER : l'état (tiges, h_dom, semis) est rangé sur disque par dalle, deux années au plus, dans sim/etat_dalles (effacé quand le calcul aboutit ; CONSERVÉ sur erreur, avec un message qui dit où il est : relancer le même calcul le reprend après la dernière année complète) ; les sorties cohorts/ et cells/ sont écrites par dalle (part-<dalle>-<n>.parquet, lignes rangées dalle par dalle, non dans l'ordre des cell_id) ; les cohortes de t0 sont lues et l'état de t0 calculé dalle par dalle (cohorts_init.parquet est relu une fois par dalle) : l'état de toute la grille n'est jamais en mémoire (seule exception : --inject-nan à t0). Au niveau massif : seule la convolution des graines passe par dalles, l'état reste en mémoire et la clé ne réduit pas la mémoire. Ignorée, avec un message, en mode ifn_direct. Réglage de calcul : il ne change les résultats qu'aux arrondis de la FFT près (1e-11 du maximum pour le champ de graines, voir docs/spec.md) ; la règle |Q| prend le maximum de toute la grille.",
               "type": "integer",
               "minimum": 1
+            }
+          }
+        },
+        "tiling": {
+          "description": "optionnel (ADR 0006, avenant du 09/12/2026) : réglages du calcul par dalles (simulate.regeneration.tiling_cells).",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "memory_ceiling_gb": {
+              "description": "plafond de mémoire, en Go, du calcul par dalles au niveau SER : si l'estimation PRUDENTE de la mémoire des années (memoire::estimer_ser_annees_par_dalles, facteur 2 sur la fenêtre, calé sur deux mesures) le dépasse, rien n'est lancé (code 4). Absent : pas de plafond. Sans effet au niveau massif (l'état y reste en mémoire).",
+              "type": "number",
+              "exclusiveMinimum": 0
             }
           }
         },

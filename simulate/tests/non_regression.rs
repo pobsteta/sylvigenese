@@ -358,6 +358,7 @@ pub fn zone_d_essai(years: u32) -> Entrees {
         ser: None,
         tuiles_cote: None,
         empreinte_des_fichiers: String::new(),
+        plafond_memoire_octets: None,
     }
 }
 

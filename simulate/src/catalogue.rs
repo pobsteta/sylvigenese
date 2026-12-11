@@ -18,9 +18,11 @@
 //!   grille) calcule le même pas ; il n'est plus appelé par la simulation, seulement par les tests d'invariance.
 //! - **Non branché** : l'ordonnanceur hors mémoire à un réel par cellule ([`avancer_une_annee`], [`ecrire_dalle`],
 //!   [`lire_dalle`]) n'est exercé que par `tests/catalogue.rs`.
-//! - **Pas codé** : le niveau massif par dalles ; la lecture de t0 par dalles ; l'appel de [`verifier_disque`] au lancement ;
-//!   la clé de config `simulate.tiling.memory_ceiling_gb` (le plafond de mémoire est un argument de [`cote_de_dalle`]) ;
-//!   l'index `sim/catalogue.json` ; la mesure de C20 et de Marsannay à 20 m.
+//! - **Branché depuis l'étape 8** : la lecture de t0 par dalles (`ser::ecrire_etat_initial_par_dalles_depuis_le_fichier`) ;
+//!   au lancement du niveau SER par dalles, [`verifier_disque_pour`] (place libre lue par [`disque_libre_octets`] contre l'état de
+//!   deux années) et la clé `simulate.tiling.memory_ceiling_gb` (contre l'estimation prudente `memoire::estimer_ser_annees_par_dalles`).
+//!   [`cote_de_dalle`] et [`octets_de_dalle`] ne sont toujours pas des gardes : la taille de dalle est celle de `tiling_cells`.
+//! - **Pas codé** : le niveau massif par dalles ; l'index `sim/catalogue.json` partagé par SER ; la mesure de C20.
 //!
 //! Étape du BRIEF codée ici : BRIEF §7, point 1, « arrivée des graines », pour une grille trop grande
 //! pour tenir en mémoire (C20 à 20 m : 74,95 M de cellules).
@@ -267,6 +269,42 @@ pub fn cote_de_dalle(
         )));
     }
     Ok(meilleur)
+}
+
+/// Refuse de partir (code 4) si la place libre du disque est sous `besoin_octets` (l'état de deux années sur disque, calculé
+/// sur la zone par l'appelant). Au lancement du calcul par dalles ; [`verifier_disque`] garde le plancher absolu de C20.
+pub fn verifier_disque_pour(libre_octets: u64, besoin_octets: u64, dossier: &Path) -> Result<(), Erreur> {
+    if libre_octets < besoin_octets {
+        return Err(Erreur::memoire_insuffisante(format!(
+            "catalogue : {:.3} Go libres sur le disque de {}, il en faut au moins {:.3} Go pour deux années d'état par dalles \
+             (sans compter les sorties) ; libérer de la place ou changer de disque, rien n'est lancé",
+            libre_octets as f64 / 1e9,
+            dossier.display(),
+            besoin_octets as f64 / 1e9
+        )));
+    }
+    Ok(())
+}
+
+/// La place libre, en octets, du disque qui porte `dossier` (existant) : `df -Pk` (POSIX), sans `unsafe` ni dépendance
+/// nouvelle. Code 2 si `df` ne répond pas ou si sa sortie n'est pas lisible : on ne devine pas la place libre.
+pub fn disque_libre_octets(dossier: &Path) -> Result<u64, Erreur> {
+    let sortie = std::process::Command::new("df")
+        .arg("-Pk")
+        .arg(dossier)
+        .output()
+        .map_err(|e| Erreur::entree_refusee(format!("catalogue : `df` impossible à lancer ({e}) : la place libre du disque est inconnue")))?;
+    let texte = String::from_utf8_lossy(&sortie.stdout);
+    let ligne = texte.lines().nth(1).unwrap_or("");
+    let ko: Option<u64> = ligne.split_whitespace().nth(3).and_then(|v| v.parse().ok());
+    match (sortie.status.success(), ko) {
+        (true, Some(ko)) => Ok(ko.saturating_mul(1024)),
+        _ => Err(Erreur::entree_refusee(format!(
+            "catalogue : sortie de `df -Pk {}` illisible ({:?}) : la place libre du disque est inconnue",
+            dossier.display(),
+            texte.trim()
+        ))),
+    }
 }
 
 /// Refuse de partir (code 4) si la place libre du disque est sous [`DISQUE_LIBRE_MINIMAL_OCTETS`].

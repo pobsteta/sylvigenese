@@ -250,8 +250,11 @@ pub fn estimer_ser(besoin: &BesoinSer) -> Result<u64, Erreur> {
 /// lu depuis le disque ; restent en mémoire toute la grille pour les couches et l'index forestier (33 octets par cellule).
 /// La formule est celle d'[`estimer_ser`] appliquée à la fenêtre, plus ces 33 octets par cellule de la grille.
 ///
-/// **Ne couvre pas t0** : la lecture des cohortes de t0 est encore d'un seul tenant, donc le pic d'une exécution est
-/// `max(estimer_ser, cette valeur)`, soit `estimer_ser` tant que t0 n'est pas lu par dalles.
+/// Couvre aussi t0 (lu et calculé par dalles depuis l'étape 8, hors `--inject-nan` à t0). **Prudente** : multipliée par
+/// [`MARGE_PAR_DALLES`] sur la part de la fenêtre.
+/// Facteur de prudence de [`estimer_ser_annees_par_dalles`] sur la part « fenêtre » (voir le recalage dans la fonction).
+pub const MARGE_PAR_DALLES: u64 = 2;
+
 pub fn estimer_ser_annees_par_dalles(besoin: &BesoinSer, cote: u64, bande: u64) -> Result<u64, Erreur> {
     let cote_fenetre = cote.saturating_add(bande.saturating_mul(2));
     let cellules_fenetre = cote_fenetre.saturating_mul(cote_fenetre).min(besoin.cellules_grille);
@@ -270,6 +273,10 @@ pub fn estimer_ser_annees_par_dalles(besoin: &BesoinSer, cote: u64, bande: u64) 
         ..*besoin
     };
     let de_la_fenetre = estimer_ser(&fenetre)?;
+    // Recalage PRUDENT (mesures du 10/12/2026 : l'estimation brute était sous le pic mesuré des années, de 18 % sur Marsannay
+    // 20 m, de 36 % sur la SER fictive de 700 × 700 ; le rapport mesuré / estimé y valait 1,23 et 1,55). Le facteur 2 couvre
+    // le pire des deux avec une marge de 29 % ; il est calé sur deux mesures seulement, à refaire sur C20.
+    let de_la_fenetre = de_la_fenetre.saturating_mul(MARGE_PAR_DALLES);
     let couches_de_la_grille = 33_u128 * u128::from(besoin.cellules_grille);
     u64::try_from(u128::from(de_la_fenetre) + couches_de_la_grille).map_err(|_| {
         Erreur::memoire_insuffisante("besoin de mémoire par dalles hors de portée (plus de 2^64 octets)".to_string())

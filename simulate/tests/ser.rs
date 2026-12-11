@@ -746,6 +746,8 @@ fn le_niveau_ser_par_dalles_redonne_le_calcul_d_un_seul_tenant() {
     }
     let reference = &sorties[0];
     assert!(!resumes[0].1.is_empty(), "épreuve sans signalement : flags.parquet ne prouve rien");
+    assert!(resumes[0].1.iter().any(|l| !l.starts_with("2022|")), "épreuve sans signalement des années suivantes");
+    assert!(resumes[0].1.iter().any(|l| l.starts_with("2022|")), "épreuve sans signalement de t0");
     for (rang, autre) in sorties.iter().enumerate().skip(1) {
         assert_eq!(resumes[0].0, resumes[rang].0, "essai {rang} : run.json (hors valeurs mises à zéro et mesures de calcul)");
         assert_eq!(resumes[0].1, resumes[rang].1, "essai {rang} : flags.parquet");
@@ -1095,12 +1097,17 @@ fn l_etat_par_dalles_est_garde_sur_erreur_et_le_calcul_reprend_a_la_derniere_ann
     assert!(sim.join("etat_dalles").join(format!("resultat-{}.json", T0 + 2)).exists(), "résultat de la dernière année complète");
     assert!(!sim.join("etat_dalles").join(format!("resultat-{}.json", T0 + 3)).exists());
 
+    // La reprise ne relit plus t0 : sans le fichier des cohortes de départ, elle aboutit quand même.
+    let cohortes = b.ser.as_ref().unwrap().chemin_cohortes.clone();
+    let mis_de_cote = cohortes.with_extension("parquet.absent");
+    std::fs::rename(&cohortes, &mis_de_cote).unwrap();
     // Une sortie à moitié écrite de l'année à refaire (restes de la coupure) ne doit pas survivre à la reprise.
     let reste = sim.join("cohorts").join(format!("year={}", T0 + 3)).join("reste-de-la-coupure.parquet");
     std::fs::create_dir_all(reste.parent().unwrap()).unwrap();
     std::fs::write(&reste, b"pas du parquet").unwrap();
     simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).unwrap();
     assert!(!reste.exists(), "les restes de l'année coupée doivent être retirés à la reprise");
+    std::fs::rename(&mis_de_cote, &cohortes).unwrap();
     assert!(!sim.join("etat_dalles").exists(), "l'état est effacé quand la reprise aboutit");
     let (annees_a, run_a, flags_a) = sorties_pour_comparaison(&continu.join("sim"), 5);
     let (annees_b, run_b, flags_b) = sorties_pour_comparaison(&sim, 5);
@@ -1196,6 +1203,83 @@ fn la_cle_de_reprise_couvre_l_empreinte_des_fichiers_d_entree() {
     assert!(simulate::sorties::simuler_et_ecrire(&b, &lancement(1), &sim).is_err(), "autres entrées : repart de t0");
     ser::interrompre_avant_l_annee(&sim, None);
     let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Lecture de t0 par dalles : les cohortes de chaque fenêtre, lues par `lire_cohortes_filtrees`, sont exactement la tranche
+/// correspondante de la lecture d'un seul tenant (même ordre de rangs, mêmes valeurs).
+#[test]
+fn la_lecture_filtree_des_cohortes_redonne_la_tranche_de_la_lecture_entiere() {
+    let dossier = dossier_neuf("ser-lecture-filtree");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let entrees = zone_ser(1, 1, &dossier);
+    let donnees = entrees.ser.as_ref().unwrap();
+    let codes: Vec<String> = donnees.essences.clone();
+    let k = 6;
+    let nf = donnees.foret.nombre();
+    let s = codes.len();
+    let mut tout = vec![simulate::entrees::ABSENTE; nf * s * k];
+    simulate::entrees::lire_cohortes(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, k, &mut tout).unwrap();
+    // Fenêtre : les rangs forestiers pairs, rangés dans l'ordre.
+    let mut rangs = std::collections::HashMap::new();
+    let mut voulus = Vec::new();
+    for rang in (0..nf).step_by(2) {
+        rangs.insert(donnees.foret.cellule_de_rang[rang] as usize, voulus.len());
+        voulus.push(rang);
+    }
+    let mut part = vec![simulate::entrees::ABSENTE; voulus.len() * s * k];
+    simulate::entrees::lire_cohortes_filtrees(&donnees.chemin_cohortes, &entrees.grille, &donnees.foret, &codes, k, &mut part, Some(&rangs)).unwrap();
+    for (i, rang) in voulus.iter().enumerate() {
+        assert_eq!(&part[i * s * k..(i + 1) * s * k], &tout[rang * s * k..(rang + 1) * s * k], "cellule de rang {rang}");
+    }
+    assert!(part.iter().any(|v| *v > 0.0), "épreuve sans cohorte");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// `simulate.tiling.memory_ceiling_gb` : sous l'estimation prudente des années par dalles, rien n'est lancé (code mémoire,
+/// aucun état écrit) ; au-dessus, le calcul aboutit. Le plafond négatif ou nul est refusé à la lecture de la config.
+#[test]
+fn le_plafond_de_memoire_du_calcul_par_dalles_refuse_ou_laisse_passer() {
+    let dossier = dossier_neuf("ser-plafond");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut entrees = zone_ser(2, 1, &dossier);
+    entrees.tuiles_cote = Some(3);
+    entrees.plafond_memoire_octets = Some(1_000);
+    let sim = dossier.join("sim");
+    let erreur = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap_err();
+    assert!(erreur.message.contains("memory_ceiling_gb"), "{}", erreur.message);
+    assert!(!sim.join("etat_dalles").exists(), "aucun état écrit quand le plafond refuse");
+    let _ = std::fs::remove_dir_all(&sim);
+    entrees.plafond_memoire_octets = Some(10_000_000_000);
+    simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Le disque : `df` rend une place libre non nulle sur le dossier d'essai ; un besoin supérieur à la place libre est refusé
+/// (code mémoire, message qui dit le dossier), un besoin inférieur passe.
+#[test]
+fn verifier_disque_refuse_un_besoin_superieur_a_la_place_libre() {
+    let dossier = dossier_neuf("ser-disque");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let libre = simulate::catalogue::disque_libre_octets(&dossier).unwrap();
+    assert!(libre > 0);
+    simulate::catalogue::verifier_disque_pour(libre, libre, &dossier).unwrap();
+    let erreur = simulate::catalogue::verifier_disque_pour(libre, libre + 1, &dossier).unwrap_err();
+    assert!(erreur.message.contains(&dossier.display().to_string()), "{}", erreur.message);
+    assert!(simulate::catalogue::disque_libre_octets(&dossier.join("n_existe_pas")).is_err(), "dossier absent : refus, pas de valeur devinée");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// En mode `ifn_direct`, `tiling_cells` est ignoré et on le dit ; en mode `cohorts` il est gardé sans message.
+#[test]
+fn tiling_cells_est_ignore_avec_un_message_en_ifn_direct() {
+    use simulate::config::{ModeRecrutement, ReglagesRegeneration};
+    let (cote, message) = simulate::entrees::tuiles_retenues(Some(64), &ModeRecrutement::IfnDirect);
+    assert_eq!(cote, None);
+    let message = message.expect("un message est attendu");
+    assert!(message.contains("tiling_cells = 64") && message.contains("ifn_direct"), "{message}");
+    let cohortes = ModeRecrutement::Cohortes(ReglagesRegeneration { demi_largeur_noyau: 3, seuil_zero: 0.05 });
+    assert_eq!(simulate::entrees::tuiles_retenues(Some(64), &cohortes), (Some(64), None));
+    assert_eq!(simulate::entrees::tuiles_retenues(None, &ModeRecrutement::IfnDirect), (None, None));
 }
 
 /// Les noms de fichiers par dalle ne se recouvrent jamais, au-delà de 100 fichiers par dalle comme avant ; une partition

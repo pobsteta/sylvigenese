@@ -52,9 +52,32 @@ catégorie **itératif**. Étiquettes : (L) lu dans le code ou dans un plan du d
   incomplet : le calcul repart de t0. **Limites** : la clé ne hache pas les fichiers d'entrée (cohortes, rasters) : un changement de
   fichier sans changement de `config.yml` n'est pas vu (à traiter avec la clé du catalogue partagé par SER, point 4) ; la lecture de
   t0 reste d'un seul tenant, donc refaite à la reprise ; une coupure entre l'effacement de l'état de l'année t − 1 et l'écriture du
-  résultat de t fait repartir de t0. **Reste dans l'ordre de la consigne** : 2 lecture de t0 par dalles ; 3 niveau massif par dalles ;
-  4 catalogue des sorties partagé par SER (d'abord vérifier si et comment le niveau massif se sert des sorties du niveau SER) ;
-  5 recalage prudent de `estimer_ser_annees_par_dalles` puis `memory_ceiling_gb` ; 6 `verifier_disque` ; 7 test `ifn_direct`.
+  résultat de t fait repartir de t0 : **corrigé le 11/12/2026** (le résultat de t est rangé avant d'effacer l'état de t − 1 ; coupure
+  simulée entre les deux, mutation de l'ordre détectée).
+- **Étape 8, suite (reprise 13, 11/12/2026).** *Clé unique* : la clé de reprise couvre aussi l'empreinte SHA-256 des fichiers d'entrée
+  de la zone (rasters, `*.csv`, `*.yml`, `cohorts_init.parquet`, `params/`, `trees_init/` ; pas les sorties) : `entrees::empreinte_des_fichiers`
+  (décision de Pascal du 11/12/2026) ; c'est la clé qu'utilisera le catalogue partagé par SER. *Lecture de t0 par dalles* : faite
+  (`ser::ecrire_etat_initial_par_dalles_depuis_le_fichier`, `entrees::lire_cohortes_filtrees`) ; `cohorts_init.parquet` est relu une
+  fois par dalle (temps contre mémoire) ; comptes et signalements de t0 sont ceux des seules cellules de cœur, et les signalements
+  de fenêtre reprennent les `cell_id` de la grille entière (un défaut des signalements par dalles, vu à cette occasion) ; la
+  reprise ne relit plus t0 (le résultat de t0 est rangé dans `resultat-<t0>.json`). Seule exception : `--inject-nan` à t0 garde la
+  lecture d'un seul tenant. *Gardes du lancement* : `memory_ceiling_gb` (`simulate.tiling.memory_ceiling_gb`, Go) contre
+  `estimer_ser_annees_par_dalles` **recalée prudente** (facteur 2 sur la fenêtre : rapports mesuré / estimé de 1,23 sur Marsannay 20 m
+  et 1,55 sur la SER fictive ; calage sur deux mesures seulement, à refaire sur C20) ; `verifier_disque_pour` (place libre lue par
+  `df -Pk`, sans `unsafe` ni dépendance nouvelle ; la `libc` n'expose pas `statvfs` sans la déclarer à la main, et `df` est POSIX)
+  contre l'état de deux années (le plancher fixe de 60 Go de `verifier_disque` reste pour C20, il n'est pas appliqué à tout
+  lancement : il bloquerait les essais et la CI). *Test `ifn_direct`* : `tuiles_retenues` rend le message de l'avertissement, testé.
+- **Lien niveau massif / niveau SER : vérifié le 11/12/2026, il n'existe pas dans le code.** Le niveau massif part de
+  `trees_init/*.parquet` (arbres) et ne lit aucune sortie du niveau SER (`sim/cohorts`, `sim/cells`) ; le niveau SER part de
+  `cohorts_init.parquet`. Aucun module ne lit l'autre (les modules ne se parlent que par fichiers, BRIEF §4, et ce fichier-là n'existe
+  pas du massif vers la SER). Conséquence : « la part d'un calcul SER qu'un autre massif de la même SER peut réutiliser » est **nulle
+  aujourd'hui**. Un catalogue partagé par SER n'aurait de sens que (a) entre deux zones du **niveau SER** de la même SER, à condition
+  que leurs grilles soient alignées sur une grille commune (aujourd'hui chaque zone a sa propre origine et ses `cell_id` : une dalle
+  de l'une n'est pas une dalle de l'autre), ou (b) si une décision de Pascal crée le lien massif → SER (le massif lirait des
+  semenciers ou des cohortes calculés au niveau SER). **Je n'ai donc pas codé la lecture du catalogue partagé** (consigne : le dire
+  avant de coder) ; question posée à Pascal.
+- **Reste** : niveau massif par dalles (non commencé, budget) ; catalogue partagé par SER (attend la réponse sur le lien) ;
+  `sim/catalogue.json` ; mesure de C20 ; relever la mémoire de t0 par dalles sur Marsannay (non mesuré après l'étape 8).
 
 ## 1. Le problème (L)
 
