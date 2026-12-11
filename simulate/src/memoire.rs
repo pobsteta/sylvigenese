@@ -297,6 +297,15 @@ pub struct BesoinMassifDalles {
     pub bandes: u64,
     /// Octets de travail de la FFT et des spectres d'UNE fenêtre ([`crate::dispersion::PlanDispersion`]).
     pub octets_fft_fenetre: u64,
+    /// Années simulées : le nombre d'arbres croît (recrues) d'environ 20 % par an sur la grille d'essai ; la borne en tient compte.
+    pub annees: u64,
+}
+
+/// Facteur de croissance prudent du nombre d'arbres sur `annees` années, en millièmes : 1,2 par an, plafonné à 100 (borne
+/// haute pour de longues durées : au-delà, la mémoire du massif n'est plus bornée par cette formule).
+pub fn croissance_des_arbres_en_milliemes(annees: u64) -> u64 {
+    let f = 1000.0 * 1.2_f64.powi(annees.min(40) as i32);
+    (f as u64).min(100_000)
 }
 
 /// Octets par cellule de la grille entière toujours en mémoire : couches lues (7 valeurs f32), couches du moteur (comme
@@ -309,7 +318,8 @@ fn octets_de_couches_par_cellule(bandes: u64) -> u64 {
 /// `bande` cellules : l'état des arbres et des semis est sur disque ; en mémoire restent les couches de la grille entière et
 /// l'état initial (entrées), plus UNE fenêtre ((cote + 2 × bande)² cellules au plus) : ses arbres (la part des arbres de la
 /// grille proportionnelle à sa surface, bornée par tous), deux copies, les tampons d'écriture, ses semis (deux copies), ses
-/// champs f64 et sa FFT. **Prudente** : le total est multiplié par [`MARGE_PAR_DALLES`] (pas encore recalée sur une mesure du
+/// champs f64 et sa FFT. Les arbres de la fenêtre sont grossis de 20 % par an de la durée du calcul (`annees`) : les recrues
+/// augmentent leur nombre au-dessus de celui de t0. **Prudente** : le total est multiplié par [`MARGE_PAR_DALLES`] (pas encore recalée sur une mesure du
 /// massif : voir le plan, mission 223).
 pub fn estimer_massif_annees_par_dalles(besoin: &BesoinMassifDalles, cote: u64, bande: u64) -> Result<u64, Erreur> {
     let trop = || Erreur::memoire_insuffisante("besoin de mémoire du massif par dalles hors de portée (plus de 2^64 octets)".to_string());
@@ -319,8 +329,12 @@ pub fn estimer_massif_annees_par_dalles(besoin: &BesoinMassifDalles, cote: u64, 
         0
     } else {
         let part = u128::from(besoin.arbres) * u128::from(cellules_fenetre) / u128::from(besoin.cellules_grille);
-        // Une fenêtre peut être plus dense que la moyenne : on compte le double, borné par tous les arbres.
-        u64::try_from(part).unwrap_or(u64::MAX).saturating_mul(2).saturating_add(1).min(besoin.arbres.max(1))
+        // Une fenêtre peut être plus dense que la moyenne : on compte le double ; les recrues font croître le nombre d'arbres au fil des
+        // années (facteur prudent) ; le tout est borné par tous les arbres, grossis du même facteur.
+        let croissance = u128::from(croissance_des_arbres_en_milliemes(besoin.annees));
+        let borne = u128::from(besoin.arbres.max(1)) * croissance / 1000;
+        let v = (u128::from(u64::try_from(part).unwrap_or(u64::MAX)) * 2 + 1) * croissance / 1000;
+        u64::try_from(v.min(borne)).unwrap_or(u64::MAX)
     };
     let par_arbre = u128::from(OCTETS_FIXES_PAR_ARBRE + besoin.texte_par_arbre);
     let par_arbre_ecrit = u128::from(2_u64 * 8) + par_arbre;
@@ -337,9 +351,12 @@ pub fn estimer_massif_annees_par_dalles(besoin: &BesoinMassifDalles, cote: u64, 
 
 /// Octets d'une année d'état du massif sur disque (borne haute : un arbre et ses textes, deux fois pour les recrues, plus les
 /// cellules et leurs semis).
-pub fn octets_etat_sur_disque(arbres: u64, texte_par_arbre: u64, cellules: u64, classes_de_semis: u64) -> u64 {
+pub fn octets_etat_sur_disque(arbres: u64, texte_par_arbre: u64, cellules: u64, classes_de_semis: u64, annees: u64) -> u64 {
     let par_arbre = OCTETS_FIXES_PAR_ARBRE + texte_par_arbre + 8;
+    let croissance = croissance_des_arbres_en_milliemes(annees);
     arbres
+        .saturating_mul(croissance)
+        .saturating_div(1000)
         .saturating_mul(2)
         .saturating_mul(par_arbre)
         .saturating_add(cellules.saturating_mul(8 + 8 + 8 + 8 * classes_de_semis))

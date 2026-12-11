@@ -1833,7 +1833,7 @@ fn la_fenetre_ne_lit_que_les_dalles_qu_elle_recouvre() {
     let dalles = decoupage.dalles();
     let mut tous = 0;
     for d in &dalles {
-        let mut e = etat_massif_d_essai(&dalle_d_essai_de(d));
+        let mut e = etat_massif_d_essai(d);
         e.cellules = simulate::massif_disque::cellules_du_coeur(d, 12);
         e.arbres = simulate::etat::EtatArbres::vide();
         e.h_dom = e.cellules.iter().map(|c| *c as f64).collect();
@@ -1858,10 +1858,6 @@ fn la_fenetre_ne_lit_que_les_dalles_qu_elle_recouvre() {
     std::fs::remove_file(simulate::catalogue::dossier_de_dalle(&racine, 2030, &dalles[1]).join("arbres.bin")).unwrap();
     assert!(simulate::massif_disque::fenetre(&racine, 2030, &dalles, &decoupage.fenetre(coin), 12, &[4, 2], "k").is_err());
     let _ = std::fs::remove_dir_all(&racine);
-}
-
-fn dalle_d_essai_de(d: &simulate::catalogue::Dalle) -> simulate::catalogue::Dalle {
-    d.clone()
 }
 
 /// Reprise : le calcul coupé avant l'année t0 + 3 garde `etat_dalles` ; le relancer le reprend après la dernière année complète et
@@ -1975,12 +1971,15 @@ fn l_estimation_de_memoire_du_massif_par_dalles_baisse_avec_la_dalle_et_le_plafo
         classes_de_semis: 30,
         bandes: 1,
         octets_fft_fenetre: 1_000_000,
+        annees: 0,
     };
     let petite = memoire::estimer_massif_annees_par_dalles(&besoin, 512, 3).unwrap();
     let grande = memoire::estimer_massif_annees_par_dalles(&besoin, 4096, 3).unwrap();
     assert!(petite < grande, "{petite} < {grande}");
     let couches = (1600_u64 * 1_000_000) * 125;
     assert!(petite > couches, "les couches de toute la grille sont comptées ({petite} > {couches})");
+    let longue = memoire::estimer_massif_annees_par_dalles(&memoire::BesoinMassifDalles { annees: 20, ..besoin }, 512, 3).unwrap();
+    assert!(longue > petite, "le nombre d'arbres croît avec les années : {longue} > {petite}");
     // Une grille de la taille de la dalle : plus de gain, l'estimation reste finie et croissante avec les arbres.
     let plus = memoire::estimer_massif_annees_par_dalles(&memoire::BesoinMassifDalles { arbres: 100_000_000, ..besoin }, 512, 3).unwrap();
     assert!(plus > petite);
@@ -2071,8 +2070,41 @@ fn mesure_de_la_memoire_du_massif() {
     let lire = |nom: &str, defaut: usize| std::env::var(nom).ok().and_then(|v| v.parse().ok()).unwrap_or(defaut);
     let (n, par_cellule, cote) = (lire("MASSIF_N", 400), lire("MASSIF_ARBRES", 12), lire("MASSIF_COTE", 0));
     let mut entrees = zone_massif(lire("MASSIF_ANNEES", 3) as u32, if cote == 0 { None } else { Some(cote) });
-    let cellules = n * n;
-    entrees.grille = simulate::grille::Grille { largeur: n, hauteur: n, origine_x: X0, origine_y: Y0, pas: 20.0, valide: vec![true; cellules] };
+    let mut arbres = Vec::with_capacity(n * n * par_cellule);
+    for cellule in 0..n * n {
+        for k in 0..par_cellule {
+            let i = (cellule * par_cellule + k) as u64;
+            let (ux, uy, ud) = (u(7, 0, i, 1, Sorte::RecrueX), u(7, 0, i, 1, Sorte::RecrueY), u(7, 0, i, 2, Sorte::Mort));
+            let (colonne, ligne) = (cellule % n, cellule / n);
+            arbres.push(ArbreNouveau {
+                tree_id: format!("t{i:08}"),
+                espece: if colonne < n / 2 { "03" } else { "09" }.to_string(),
+                cellule: cellule as u64,
+                x: X0 + (colonne as f64 + ux * 0.999) * 20.0,
+                y: Y0 - (ligne as f64 + uy * 0.999) * 20.0,
+                d130: 8.0 + ud * 45.0,
+                h: 7.0 + ud * 18.0,
+            });
+        }
+    }
+    remplacer_la_zone(&mut entrees, n, n, arbres);
+    let dossier = dossier_neuf("massif-mesure");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let debut = std::time::Instant::now();
+    let bilan = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(2), &dossier.join("sim")).unwrap();
+    eprintln!(
+        "MESURE n={n} arbres/cellule={par_cellule} cote={cote} durée={:.1}s estimation_des_années={} pic_du_processus={:?}",
+        debut.elapsed().as_secs_f64(),
+        bilan.memoire_maximale,
+        simulate::sorties::pic_memoire_residente()
+    );
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Remplace la grille, les couches et les arbres d'une zone d'essai par une grille de `largeur` × `hauteur` cellules (toutes valides).
+fn remplacer_la_zone(entrees: &mut simulate::entrees::Entrees, largeur: usize, hauteur: usize, arbres: Vec<simulate::etat::ArbreNouveau>) {
+    let cellules = largeur * hauteur;
+    entrees.grille = simulate::grille::Grille { largeur, hauteur, origine_x: X0, origine_y: Y0, pas: 20.0, valide: vec![true; cellules] };
     let c = &mut entrees.couches;
     c.h0.clear();
     c.chm_date.clear();
@@ -2090,33 +2122,87 @@ fn mesure_de_la_memoire_du_massif() {
         c.bioclim.push(0.05);
         c.ser.push(1);
     }
-    let mut arbres = Vec::with_capacity(cellules * par_cellule);
-    for cellule in 0..cellules {
-        for k in 0..par_cellule {
-            let i = (cellule * par_cellule + k) as u64;
-            let (ux, uy, ud) = (u(7, 0, i, 1, Sorte::RecrueX), u(7, 0, i, 1, Sorte::RecrueY), u(7, 0, i, 2, Sorte::Mort));
-            let (colonne, ligne) = (cellule % n, cellule / n);
-            arbres.push(ArbreNouveau {
-                tree_id: format!("t{i:08}"),
-                espece: if colonne < n / 2 { "03" } else { "09" }.to_string(),
-                cellule: cellule as u64,
-                x: X0 + (colonne as f64 + ux * 0.999) * 20.0,
-                y: Y0 - (ligne as f64 + uy * 0.999) * 20.0,
-                d130: 8.0 + ud * 45.0,
-                h: 7.0 + ud * 18.0,
-            });
+    entrees.arbres = simulate::etat::EtatArbres::depuis_initiaux(arbres).unwrap();
+}
+
+/// Une grille de 30 × 6 cellules aux sources inégales : 12 gros arbres de 03 par cellule dans le tiers ouest, un arbre fin de 09 sur
+/// trois cellules dans le tiers est, rien au milieu. Avec des dalles de 4 et K = 3, une fenêtre (10 cellules) est plus petite que la
+/// grille : le maximum de |Q| d'une fenêtre diffère de celui de la grille.
+fn zone_massif_inegale(annees: u32, cote: Option<usize>) -> simulate::entrees::Entrees {
+    use simulate::etat::ArbreNouveau;
+    let mut entrees = zone_massif_a_seuil(annees, cote, 0.2);
+    let (largeur, hauteur) = (30_usize, 6_usize);
+    let mut arbres = Vec::new();
+    for ligne in 0..hauteur {
+        for colonne in 0..largeur {
+            let cellule = (ligne * largeur + colonne) as u64;
+            let (nombre, espece, d130, h) = if colonne < 10 {
+                (12, "03", 40.0, 22.0)
+            } else if colonne >= 20 && cellule % 3 == 0 {
+                (1, "09", 8.0, 7.0)
+            } else {
+                (0, "03", 0.0, 0.0)
+            };
+            for k in 0..nombre {
+                arbres.push(ArbreNouveau {
+                    tree_id: format!("g{cellule:04}-{k}"),
+                    espece: espece.to_string(),
+                    cellule,
+                    x: X0 + (colonne as f64 + 0.1 + 0.07 * k as f64) * 20.0,
+                    y: Y0 - (ligne as f64 + 0.15 + 0.06 * k as f64) * 20.0,
+                    d130: d130 + k as f64 * 0.5,
+                    h,
+                });
+            }
         }
     }
-    entrees.arbres = EtatArbres::depuis_initiaux(arbres).unwrap();
-    let dossier = dossier_neuf("massif-mesure");
-    std::fs::create_dir_all(&dossier).unwrap();
-    let debut = std::time::Instant::now();
-    let bilan = simulate::sorties::simuler_et_ecrire(&entrees, &lancement(2), &dossier.join("sim")).unwrap();
-    eprintln!(
-        "MESURE n={n} arbres/cellule={par_cellule} cote={cote} durée={:.1}s estimation_des_années={} pic_du_processus={:?}",
-        debut.elapsed().as_secs_f64(),
-        bilan.memoire_maximale,
-        simulate::sorties::pic_memoire_residente()
-    );
-    let _ = std::fs::remove_dir_all(&dossier);
+    remplacer_la_zone(&mut entrees, largeur, hauteur, arbres);
+    entrees
+}
+
+/// La règle |Q| prend le maximum de TOUTE la grille. Sur une grille où la fenêtre d'une dalle est plus petite que la grille et où les
+/// sources sont inégales, le calcul par dalles redonne celui d'un seul tenant ; sans maximum imposé (maximum local à la fenêtre,
+/// mutation vérifiée à la main, voir le journal) les arrivées faibles ne seraient plus mises à zéro de la même façon.
+#[test]
+fn le_maximum_de_q_de_la_grille_est_impose_aux_dalles_sur_des_sources_inegales() {
+    let seul = dossier_neuf("massif-inegal-seul");
+    let dalles = dossier_neuf("massif-inegal-dalles");
+    for d in [&seul, &dalles] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    simulate::sorties::simuler_et_ecrire(&zone_massif_inegale(3, None), &lancement(1), &seul.join("sim")).unwrap();
+    simulate::sorties::simuler_et_ecrire(&zone_massif_inegale(3, Some(4)), &lancement(1), &dalles.join("sim")).unwrap();
+    let s = sorties_du_massif(&seul.join("sim"), 3);
+    assert!(!s.2[3].0.is_empty(), "épreuve sans arbre");
+    meme_sortie(&s, &sorties_du_massif(&dalles.join("sim"), 3));
+    for d in [&seul, &dalles] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// Repartir de t0 dans un dossier qui a servi à l'autre niveau (ou à l'autre mode) retire les trois familles de sorties
+/// (`trees/`, `cohorts/`, `cells/`), au niveau massif comme au niveau SER.
+#[test]
+fn repartir_de_t0_retire_les_sorties_des_trois_familles() {
+    for niveau_ser in [false, true] {
+        let dossier = dossier_neuf(&format!("massif-trois-familles-{niveau_ser}"));
+        let sim = dossier.join("sim");
+        for sous in ["trees", "cohorts", "cells"] {
+            std::fs::create_dir_all(sim.join(sous).join("year=1999")).unwrap();
+            std::fs::write(sim.join(sous).join("year=1999").join("reste.txt"), "x").unwrap();
+        }
+        std::fs::create_dir_all(sim.join("etat_dalles")).unwrap();
+        let entrees = if niveau_ser {
+            let mut e = zone_ser(2, 1, &dossier);
+            e.tuiles_cote = Some(3);
+            e
+        } else {
+            zone_massif(2, Some(3))
+        };
+        simulate::sorties::simuler_et_ecrire(&entrees, &lancement(1), &sim).unwrap();
+        for sous in ["trees", "cohorts", "cells"] {
+            assert!(!sim.join(sous).join("year=1999").exists(), "reste de {sous}/ (niveau SER : {niveau_ser})");
+        }
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
 }

@@ -227,10 +227,9 @@ comme `etat_dalles` au niveau SER.
    comptes et signalements). Clé unique = config, version du moteur, t0, empreinte des fichiers d'entrée, côté. Une autre clé repart de
    t0 et retire l'état et les sorties de la tentative (`trees/`, `cells/`) : rien ne se mêle (tests, dont « pas recalculé » par les dates
    des fichiers).
-4. **Indexation par dalle** : une fenêtre ne lit que les fichiers des dalles qu'elle recouvre, et dans chacun que les cellules de la
-   fenêtre (décalages) : plus de balayage de tous les arbres (test : une dalle trop loin peut manquer, une voisine non).
+4. **Indexation par dalle** : une fenêtre ne lit que les fichiers des dalles qu'elle recouvre ; **le fichier de chaque dalle voisine est lu et décodé en entier** (les décalages par cellule évitent seulement de copier les cellules hors de la fenêtre). Plus de balayage de tous les arbres de la grille, mais un coût de lecture par fenêtre proportionnel à la taille des dalles voisines (test : une dalle trop loin peut manquer, une voisine non).
 5. **Estimation de mémoire** : `memoire::estimer_massif_annees_par_dalles` (état initial des entrées, couches de toute la grille,
-   UNE fenêtre, FFT d'une fenêtre, ×2 de marge) ; branchée sur `memory_ceiling_gb` (refus avant toute écriture, code 4) et sur la garde
+   UNE fenêtre, FFT d'une fenêtre, ×2 de marge ; **les arbres de la fenêtre et de l'état sur disque sont grossis de 20 % par an de la durée du calcul** : le nombre d'arbres croît avec les recrues, environ 20 % par an sur la grille d'essai, au lieu de rester celui de t0 ; facteur plafonné à 100) ; branchée sur `memory_ceiling_gb` (refus avant toute écriture, code 4) et sur la garde
    du disque (état de deux années). **Prudente mais pas recalée sur C20** (voir la mesure ci-dessous).
 6. **Preuve** : sorties (arbres, cellules, `run.json`, `flags`) identiques au seul tenant, avec un seuil de |Q| qui compte et avec
    une reprise ; mutations détectées (voir le journal) ; mémoire des années mesurée (`bench/m5/mesure_massif_dalles.sh`).
@@ -243,3 +242,7 @@ comme `etat_dalles` au niveau SER.
 - La mesure n'est pas faite sur C20 : à faire. Le maximum de |Q| imposé aux dalles n'est pas détecté par une mutation « maximum local »
   sur la zone d'essai (grille trop petite : le maximum local égale le global) ; l'invariance reste prouvée par le test à seuil 0,2.
 - Les sorties du massif par dalles sont rangées dalle par dalle (`part-<dalle>-00000.parquet`), non plus en un fichier par année.
+
+**Mesure, compléments** (grille fictive 200 × 200, 12 arbres/cellule, 2 à 3 ans) : le pic du **processus entier** baisse aussi (604 → 403 Mo) ; la **durée environ double** par dalles (4,2 s contre 7,9 à 9,5 s) : deux passes par année (le maximum de |Q| de la grille, puis le pas) et chaque fenêtre relit ses voisines. **À mesurer sur C20.**
+
+**Sorties** : repartir de t0 retire `trees/`, `cohorts/` et `cells/` aux deux niveaux (un dossier ayant servi à l'autre niveau ne laisse rien).

@@ -79,7 +79,9 @@ pub fn ecrire(racine: &Path, annee: i32, dalle: &Dalle, etat: &EtatDalleMassif, 
     let n = etat.cellules.len();
     let a = &etat.arbres;
     a.verifier_les_colonnes()?;
-    if etat.h_dom.len() != n || etat.densites.iter().any(|d| n == 0 && !d.is_empty()) {
+    // Les densités de chaque candidate : un multiple du nombre de cellules (n × classes), jamais une longueur qui ne se relirait pas.
+    let densites_ok = etat.densites.iter().all(|d| if n == 0 { d.is_empty() } else { d.len() % n == 0 });
+    if etat.h_dom.len() != n || !densites_ok {
         return Err(Erreur::interne(format!("état du massif par dalles : tailles incohérentes ({n} cellules)")));
     }
     // Décalages : chaque arbre doit être dans une cellule du cœur, les arbres rangés par (cellule, numéro).
@@ -527,7 +529,7 @@ pub fn verifier_les_gardes(
     }
     let classes: u64 = regeneration.parametres.iter().map(|p| p.classes() as u64).sum();
     let cellules = entrees.grille.nombre_cellules() as u64;
-    let par_annee = crate::memoire::octets_etat_sur_disque(entrees.arbres.len() as u64, texte_par_arbre_borne(entrees), cellules, classes);
+    let par_annee = crate::memoire::octets_etat_sur_disque(entrees.arbres.len() as u64, texte_par_arbre_borne(entrees), cellules, classes, u64::from(entrees.reglages.years));
     catalogue::verifier_disque_pour(catalogue::disque_libre_octets(dossier)?, 2 * par_annee, dossier)
 }
 
@@ -559,6 +561,7 @@ pub fn estimation_des_annees(entrees: &crate::entrees::Entrees, regeneration: &R
             classes_de_semis: classes,
             bandes: bandes as u64,
             octets_fft_fenetre: octets_fft_de_la_fenetre(regeneration, cote)?,
+            annees: u64::from(entrees.reglages.years),
         },
         cote as u64,
         bande,
@@ -648,7 +651,7 @@ fn boucle_et_reprise(
     } else {
         // Rien à reprendre (pas d'état, autre clé, état incomplet) : l'état ET les sorties de la tentative précédente sont retirés.
         let _ = std::fs::remove_dir_all(racine);
-        for sous in ["trees", "cells"] {
+        for sous in ["trees", "cohorts", "cells"] {
             let _ = std::fs::remove_dir_all(dossier.join(sous));
         }
         comptes = Comptes::default();

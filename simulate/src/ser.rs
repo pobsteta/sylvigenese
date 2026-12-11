@@ -2262,7 +2262,7 @@ fn boucle_par_dalles_et_reprise(
         // On repart de t0 (rien à reprendre : autre clé ou état incomplet) : l'état ET les sorties de la tentative précédente sont
         // retirés, sinon des fichiers d'un autre découpage se mêleraient aux nouveaux (`cohorts/`, `cells/`).
         let _ = std::fs::remove_dir_all(racine);
-        for sous in ["cohorts", "cells"] {
+        for sous in ["trees", "cohorts", "cells"] {
             let _ = std::fs::remove_dir_all(dossier.join(sous));
         }
         let initial = match etat {
