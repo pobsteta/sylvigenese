@@ -403,12 +403,14 @@ impl<'a> Moteur<'a> {
         )?;
         let classes = Classes::nouvelles(donnees.reglages.largeur_classe_cm, donnees.reglages.classes);
         let modeles = preparer_modeles_ser(entrees, &donnees.essences)?;
-        let mut regeneration = Regeneration::preparer(
+        // Par dalles : pas de spectre de la grille entière (mission 233), chaque fenêtre refait les siens.
+        let mut regeneration = Regeneration::preparer_selon(
             &modeles,
             &entrees.regeneration,
             &entrees.referentiel,
             &reglages_regeneration,
             &geometrie,
+            entrees.tuiles_cote.is_some(),
         )?;
         if let Some(cote) = entrees.tuiles_cote {
             regeneration = regeneration.par_dalles(cote)?;
@@ -467,6 +469,8 @@ impl<'a> Moteur<'a> {
             candidates: self.modeles.candidates.len() as u64,
             valeurs_fft: (plan.colonnes_fft * plan.lignes_fft) as u64,
             valeurs_spectre: (plan.colonnes_spectrales() * plan.lignes_fft) as u64,
+            valeurs_noyaux: self.regeneration.noyaux.iter().map(|n| n.poids.len() as u64).sum(),
+            spectres_gardes: self.regeneration.spectres.len() as u64,
             lignes_par_fichier: sorties::LIGNES_PAR_FICHIER as u64,
         }
     }
@@ -1829,7 +1833,7 @@ pub fn pas_annuel_par_dalles_sans_garde(
             if !champ.iter().any(|v| *v > 0.0) {
                 continue;
             }
-            let recu = m.regeneration.plan.convoluer(&champ, &m.regeneration.spectres[rang_candidat])?;
+            let recu = m.regeneration.plan.convoluer(&champ, m.regeneration.spectre_de_grille(rang_candidat)?)?;
             for cellule in &f.cellules_du_coeur {
                 maxima[rang_candidat] = maxima[rang_candidat].max(recu[*cellule].abs());
             }
@@ -2005,7 +2009,7 @@ fn pas_par_dalles_sans_effacement(
             if !champ.iter().any(|v| *v > 0.0) {
                 continue;
             }
-            let recu = m.regeneration.plan.convoluer(&champ, &m.regeneration.spectres[rang_candidat])?;
+            let recu = m.regeneration.plan.convoluer(&champ, m.regeneration.spectre_de_grille(rang_candidat)?)?;
             for cellule in &f.cellules_du_coeur {
                 maxima[rang_candidat] = maxima[rang_candidat].max(recu[*cellule].abs());
             }

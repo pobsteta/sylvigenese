@@ -456,7 +456,7 @@ pub fn maxima_des_arrivees(
         if !graines.iter().any(|g| *g > 0.0) {
             continue;
         }
-        let recu = regeneration.plan.convoluer(&graines, &regeneration.spectres[rang_candidat])?;
+        let recu = regeneration.plan.convoluer(&graines, regeneration.spectre_de_grille(rang_candidat)?)?;
         for cellule in 0..n {
             if coeur[cellule] {
                 maxima[rang_candidat] = maxima[rang_candidat].max(recu[cellule].abs());
@@ -1340,6 +1340,7 @@ pub fn pas_annuel(
 #[derive(Debug, Clone)]
 pub struct Regeneration {
     pub parametres: Vec<ParametresSemis>,
+    /// Spectres des noyaux sur la grille entière ; **vide** en calcul par dalles ([`Regeneration::preparer_par_dalles`]).
     pub spectres: Vec<SpectreNoyau>,
     pub noyaux: Vec<Noyau>,
     pub plan: PlanDispersion,
@@ -1363,9 +1364,24 @@ impl Regeneration {
         reglages: &ReglagesRegeneration,
         geometrie: &GeometrieGrille,
     ) -> Result<Regeneration, Erreur> {
+        Self::preparer_selon(modeles, lignes, referentiel, reglages, geometrie, false)
+    }
+
+    /// Comme [`Regeneration::preparer`], mais `sans_spectres_de_grille` omet le spectre de chaque noyau sur la grille entière
+    /// (mission 233) : en mode par dalles, chaque fenêtre refait ses propres spectres et ceux de la grille ne serviraient pas ;
+    /// pour C20 ils coûtent ~2,65 Go par essence candidate, alloués avant la garde de mémoire. Le chemin d'un seul tenant
+    /// (`false`) est inchangé.
+    pub fn preparer_selon(
+        modeles: &Modeles,
+        lignes: &[LigneRegeneration],
+        referentiel: &Referentiel,
+        reglages: &ReglagesRegeneration,
+        geometrie: &GeometrieGrille,
+        sans_spectres_de_grille: bool,
+    ) -> Result<Regeneration, Erreur> {
         let plan = PlanDispersion::nouveau(geometrie.largeur, geometrie.hauteur, reglages.demi_largeur_noyau)?;
         let mut parametres = Vec::with_capacity(modeles.candidates.len());
-        let mut spectres = Vec::with_capacity(modeles.candidates.len());
+        let mut spectres = Vec::with_capacity(if sans_spectres_de_grille { 0 } else { modeles.candidates.len() });
         let mut noyaux = Vec::with_capacity(modeles.candidates.len());
         for rang in &modeles.candidates {
             let espece = &modeles.essences[*rang].espece;
@@ -1384,7 +1400,9 @@ impl Regeneration {
                 reglages.demi_largeur_noyau,
             )
             .map_err(|e| avec_essence(e, espece))?;
-            spectres.push(plan.spectre(&noyau)?);
+            if !sans_spectres_de_grille {
+                spectres.push(plan.spectre(&noyau)?);
+            }
             noyaux.push(noyau);
             parametres.push(p);
         }
@@ -1411,13 +1429,37 @@ impl Regeneration {
         Ok(self)
     }
 
+    /// Prépare directement pour le calcul par dalles de côté `cote` : sans spectre de la grille entière (mission 233), puis
+    /// le découpage ([`Regeneration::par_dalles`]).
+    pub fn preparer_par_dalles(
+        modeles: &Modeles,
+        lignes: &[LigneRegeneration],
+        referentiel: &Referentiel,
+        reglages: &ReglagesRegeneration,
+        geometrie: &GeometrieGrille,
+        cote: usize,
+    ) -> Result<Regeneration, Erreur> {
+        Self::preparer_selon(modeles, lignes, referentiel, reglages, geometrie, true)?.par_dalles(cote)
+    }
+
+    /// Le spectre du noyau de l'essence candidate `rang_candidat` sur la grille entière. Code 1 (erreur interne) s'il a été omis
+    /// (mode par dalles : voir [`Regeneration::preparer_selon`]) : on signale, on ne devine pas.
+    pub fn spectre_de_grille(&self, rang_candidat: usize) -> Result<&SpectreNoyau, Erreur> {
+        self.spectres.get(rang_candidat).ok_or_else(|| {
+            Erreur::interne(format!(
+                "spectre de la grille entière absent pour l'essence candidate {rang_candidat} (calcul par dalles : chaque fenêtre \
+                 calcule ses spectres)"
+            ))
+        })
+    }
+
     /// Les graines arrivées sur chaque cellule : convolution du champ de l'essence candidate `rang_candidat`, puis règle
     /// |Q|. D'un seul tenant, ou dalle par dalle avec le maximum de toute la grille. Rend aussi le nombre de valeurs mises
     /// à zéro (diagnostic : il compte le bruit de FFT, il dépend donc du découpage).
     pub fn arrivees(&self, champ: &[f64], rang_candidat: usize, quoi: &str) -> Result<(Vec<f64>, u64), Erreur> {
         match &self.decoupage {
             None => {
-                let mut arrivees = self.plan.convoluer(champ, &self.spectres[rang_candidat])?;
+                let mut arrivees = self.plan.convoluer(champ, self.spectre_de_grille(rang_candidat)?)?;
                 let mises = match &self.maximum_impose {
                     Some(maxima) => {
                         dispersion::mettre_a_zero_au_maximum(&mut arrivees, self.seuil_zero, maxima[rang_candidat], quoi)?

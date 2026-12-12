@@ -164,3 +164,23 @@ Les mesures de §1 et §2 viennent de trois courts scripts jetables **non versio
 1. `ogr` : filtre `codeser = 'C20'` sur `/vsizip/…/ser_l93.zip`, union, enveloppe arrondie à 20 m (`floor`/`ceil`), rastérisation par bandes de 2 000 lignes (`gdal.RasterizeLayer`) pour compter les cellules de la SER ; dalles de 1 km : même rastérisation avec `ALL_TOUCHED=TRUE`.
 2. WFS : `GetFeature` sur `IGNF_LIDAR-HD_METADONNEE:metadata` avec `BBOX=45.77,2.94,49.9,6.96,urn:ogc:def:crs:EPSG::4326`, `SORTBY=coordonnees_nw`, `PROPERTYNAME=…` sans géométrie, par pages de 5 000 (25 pages, ≈ 1 min chacune) ; la clé de jointure est `coordonnees_nw` = « XXXX-YYYY » (km, coin nord-ouest).
 3. GetMap : `BBOX = (X·1000 − 0,25 ; (Y−1)·1000 + 0,25 ; X·1000 + 999,75 ; Y·1000 + 0,25)`, `WIDTH=HEIGHT=2000`, `FORMAT=image/geotiff`.
+
+## 9. Mission 233 : spectres de la grille entière retirés du mode par dalles (12/12/2026)
+
+**Corrigé** (§1 B) : avec `simulate.regeneration.tiling_cells`, `Moteur::preparer` ne calcule plus le spectre des noyaux sur la grille entière
+(`Regeneration::preparer_selon(…, sans_spectres_de_grille = true)`, `simulate/src/pas.rs`). Les noyaux (petits : (2K + 1)² valeurs) restent ; chaque fenêtre refait ses spectres,
+comme avant. Un accès à un spectre absent est une erreur interne signalée (`spectre_de_grille`), jamais une valeur devinée. Sans `tiling_cells` : chemin inchangé.
+La garde est donc **vraie** : plus rien de grand n'est alloué avant elle en mode par dalles. Elle compte aussi les valeurs des noyaux (`BesoinSer.valeurs_noyaux`) et
+les spectres de la grille réellement gardés (`BesoinSer.spectres_gardes` : toutes les candidates d'un seul tenant, 0 par dalles ; les fenêtres en gardent une par candidate).
+
+**Estimation recalculée pour C20** (rectangle 14 439 × 22 603 = 326 364 717 cellules, 28,6 M de forêt non mesurés, 8 candidates, S = 8, K = 6, bande 4, marge ×2 ;
+test `l_estimation_compte_les_spectres_gardes_et_les_noyaux`, `simulate/tests/memoire.rs`) :
+
+| `tiling_cells` | Estimation de la garde | Plafond 24 Go | Réel attendu (spectres de la grille en moins : −21,2 Go) |
+|---|---|---|---|
+| 2048 | **25,18 Go** | refusé (code 4, rien d'écrit) | — |
+| 1 024 | **22,47 Go** | accepté (marge 6 %) | ≈ 22,5 Go (E, à mesurer en passe 6) |
+| 512 | **21,79 Go** | accepté (marge 9 %) | ≈ 21,8 Go (E) |
+
+Avant : même garde (25,5 / 23,4 / 22,1 Go chez moi), mais réel 43 à 47 Go. Ces estimations recoupent celles du relecteur (25,0 / 22,4 / 21,8). **Recommandation reconduite
+(§1 A, E)** : `tiling_cells: 1024` ou 512. Le pic réel de C20 n'est pas mesuré (C20 non lancé).
