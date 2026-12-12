@@ -169,6 +169,8 @@ fréquentes de C20 **dans l'IFN** (un décompte par essence, pas une valeur éco
 
 ## 8. Passes de 3 $ et coûts
 
+> **Mise à jour après la passe 0 et sa reprise 1 (12/12/2026, `docs/plans/c20-passe0.md`).** Chiffres qui bougent : rectangle **326,4 M** de cellules (§1 attendait 150 à 225 M) ; mémoire gardée **25,5 Go contre 24 Go**, et **réelle ≈ 43 à 47 Go** car `Moteur::preparer` garde les spectres des noyaux de la grille entière (≈ 21 Go pour 8 candidates, non vus par la garde) : **une passe de plus, sur le moteur, avant la passe 6** (total **8,5 à 11 passes**, E) ; **32 100 dalles** couvertes sur 32 110 ; MNH de **16 Mo** par dalle, **514 Go** et **≈ 42 h** de téléchargement en série par WMS ; **disque : 514 Go > 186 Go libres sur `data1`**, donc la passe 2 télécharge, agrège à 20 m et **efface dalle par dalle**, ne gardant que les rasters à 20 m ; la date de levé est **par dalle dans l'index WFS** (`lire_dates_vol.R` inutile pour C20). Recommandation : corriger d'abord le moteur, puis rectangle entier à `tiling_cells: 1024` et mesure du pic en passe 6.
+
 Le coût d'une passe est celui qu'ont eu les passes de ce projet (3 $ par passe d'agent, L : consigne de la fiche) ; **le nombre de passes est mon estimation**, pas une mesure.
 
 | Passe | Contenu | Dépend de | Coût (E) |
