@@ -23,9 +23,9 @@
      des générateurs d'essai (§5, §6).
 3. **Trois entrées dépendent d'autres projets de Pascal** (`site_potential.tif` : typopeuplement ; `station_gradients.tif` :
    sylvostation ; `params/` : IFN brut et tarif-nemeton hors dépôt). Je ne les produis pas, je dis ce qu'il faut demander.
-4. **Tout ce qui est écologique est provisoire** tant que Pascal n'a pas tranché les questions du §9. Ce que je recommande : une
-   **première mesure de durée et de mémoire sur entrées provisoires**, marquée comme telle partout, **sans lecture écologique** (§9, question 1).
-5. **Ordre de grandeur de la préparation** : 6,5 à 9 passes de 3 $ (**20 à 27 $**, E) pour les entrées provisoires, hors cohortes réelles
+4. **Tout ce qui est écologique est provisoire** tant que les cohortes et la régénération réelles (voie B) ne sont pas faites. **Décision de Pascal du 12/12/2026 (§9)** : une
+   **première mesure de durée et de mémoire sur entrées provisoires**, marquée comme telle partout, **sans lecture écologique** (§9, décision 1).
+5. **Ordre de grandeur de la préparation** : 7,5 à 10 passes de 3 $ (**22,5 à 30 $**, E) pour les entrées provisoires, hors cohortes réelles
    (mission à part, non chiffrée). Détail au §8.
 
 ## 1. Emprise exacte de C20
@@ -44,7 +44,7 @@ cellules** (E, 150 à 225 M), dont une majorité hors SER (valeur `ser.tif` d'un
 chaque raster d'un seul tenant (`lire_raster`, L, `entrees.rs:1278`), et l'estimation compte 33 à 125 octets par cellule de grille pour
 ces couches (L, plan 223) : **9 Go pour 75 M cellules, jusqu'à 28 Go pour 225 M** (E). Cette part peut dépasser le plafond de 24 Go
 de `c20-config.yml`. **La première chose à faire (passe 0) est de calculer le rectangle** ; si le surcoût est réel, c'est une décision de
-sens (découper C20 en deux grilles ? mettre les cellules hors SER hors grille ? voir question 5).
+sens (découper C20 en deux grilles ? mettre les cellules hors SER hors grille ? voir décision 5 du §9 : sous le plafond de 24 Go, rectangle entier gardé, cellules hors SER inertes ; au-delà, retour à Pascal avec le chiffre).
 
 **Où ranger** (proposition, rien écrit) : les entrées finales tiennent en **17 à 26 Go** (E, §2) et la sortie d'une année de C20 est
 bien plus lourde ; le moteur écrit `sim/` à côté des entrées, dans `data/<zone>/`, avec un plancher de 60 Go libres (L). `/` a 71 Go
@@ -60,7 +60,7 @@ sur 75 M cellules (150 à 225 M si le rectangle est plus grand, E).
 | # | Entrée | Source (millésime, licence) | Chaîne existante | À l'échelle de C20 ? | Taille finale (E) |
 |---|---|---|---|---|---|
 | 1 | `grid.tif` | contour SER (IGN/IFN, `ser_l93.zip`, licence **non citée par le README de `tools/zones` (H : Licence Ouverte, à vérifier en passe 0)**) | `grid_template` + `write_grid_raster` (L, `prepare_grid.R:71,639`) | **oui** (une fonction de `terra`, pas de lecture de données) ; mais appelée dans `prepare_grid` qui exige tout le reste | < 1 Go |
-| 2 | `forest_mask.tif` | **BD Forêt V2** de l'IGN, recoupée, sans la TFV `LA6` (décision de Pascal du 29/11/2026, L README) ; (un masque dérivé du MNH n'est **pas** proposé : il contredirait cette décision, voir question 8) | `prepare_grid` à partir de `forest_mask.gpkg` | **non en l'état** : un seul GeoPackage pour plusieurs départements (nombre à tirer du contour), rasterisation d'un coup. Par dalle : oui | < 0,5 Go |
+| 2 | `forest_mask.tif` | **BD Forêt V2** de l'IGN, recoupée, sans la TFV `LA6` (décision de Pascal du 29/11/2026, L README) ; (un masque dérivé du MNH n'est **pas** proposé : il contredirait cette décision, décision 8 du §9, écarté) | `prepare_grid` à partir de `forest_mask.gpkg` | **non en l'état** : un seul GeoPackage pour plusieurs départements (nombre à tirer du contour), rasterisation d'un coup. Par dalle : oui | < 0,5 Go |
 | 3 | `h0.tif` | **MNH LiDAR HD** de l'IGN à 50 cm (Licence Ouverte 2.0, H : à confirmer), percentile 95 par cellule de 20 m (PROVISOIRE, L spec §5) | `aggregate_h0` (L, `prepare_grid.R:405`) | **non en l'état** (voir §3) ; **oui par dalle** | 1 à 2 Go |
 | 4 | `chm_date.tif` | date de vol par dalle | `lire_dates_vol.R` : **lit les points** des LAZ (0,5 %, `lidR`) (L README) | **non** : exigerait de télécharger les nuages de points de C20 (centaines de Go, E). **À remplacer par la date que l'IGN publie avec les dalles** (H, à vérifier en passe 0 : index des blocs LiDAR HD) | < 0,2 Go |
 | 5 | `site_potential.tif` | **typopeuplement**, bande `h_pot` de `variables.tif` (projet de Pascal ; prototype « non validé », RMSE 3,33 m sur Couchey, L journal 30/11) | `tools/zones` étape `h_pot` (L) ; la bande n'est **jamais remplacée** par un autre calcul (L README) | dépend de typopeuplement sur C20, **hors dépôt** | 1 à 2 Go |
@@ -79,12 +79,12 @@ Total des fichiers finaux : **de l'ordre de 17 à 26 Go** (E, cohortes comprises
 entière avant d'agréger (L `:446`) ; le MNH de C20 compte **1,2 × 10¹¹ pixels de 50 cm** sur la SER (29 980 km² × 4 M px/km², calcul), **4,6 × 10¹⁰** en
 forêt seule. Aucune mémoire de portable n'y tient d'un seul tenant, et le chemin n'a jamais été mesuré au-delà de Couchey (35 km²).
 
-**Chemin proposé (code, passes 1 et 2 ; **sous réserve de la question 6**, script parallèle ou `prepare` par dalles)** : un script `tools/zones/assembler_ser_par_dalles.R`, **à côté de** `prepare`, qui pour chaque dalle
+**Chemin retenu (décision 6 du §9, Pascal, 12/12/2026) : `prepare` lui-même devient capable de travailler par dalles, une seule chaîne, aucun script parallèle ; une ADR est à écrire en passe 1.** Code en passes 1 et 2. `prepare` fait alors, pour chaque dalle
 de 1 km du MNH IGN (les dalles sont alignées sur des multiples de 1 km ; 1 km = 50 cellules de 20 m exactement, E : à vérifier sur la dalle
 réelle, l'IGN décale le pixel d'un demi-pixel, déjà géré par `aggregate_h0`) : (a) télécharge le MNH de la dalle ; (b) agrège h0 (percentile 95) ;
 (c) efface le brut ; (d) écrit un petit fichier de dalle ; puis assemble en un raster final (`gdalbuildvrt` puis `gdal_translate`, formats
 ouverts, logiciels libres). Reprise par dalle (un marqueur, comme `.done` du moteur). **Réutilise** `aggregate_h0`, `write_grid_raster` et la
-validation `contracts/validate` ; ne touche pas à `prepare`.
+validation `contracts/validate`. **Ce choix coûte plus qu'un script à côté** : il modifie `prepare_grid`, dont les tests (`test-prepare-grid.R` : 49 attentes, `test-prepare-trees.R`, etc., L plan 20 m) doivent rester verts à l'identique sur les petites zones (une zone d'une seule dalle doit redonner les mêmes fichiers qu'aujourd'hui, au bit près), et il doit rendre facultatives les entrées inutiles à C20 (`dtm.tif`, polygones nemeton, `lidar_tiles.gpkg`) **sans valeur par défaut silencieuse** : l'ADR dit comment (mode « SER » explicite dans `config.yml`). Estimation (E) : passe 1 de 2 à 3 passes au lieu de 1 à 2.
 
 | Grandeur | Estimation (E, jamais mesurée) | Base |
 |---|---|---|
@@ -115,8 +115,7 @@ l'emprise : **l'emprise doit couvrir le rectangle du §1**, faute de quoi l'éta
 2. **Prototype non validé** : le `h_pot` de Couchey était « appris sur le relief seul, RMSE 3,33 m, non validé » (L journal 30/11). Pour C20, **le statut de
    la couche est celui que typopeuplement déclare** ; il est recopié dans `zone.yml`/le rapport, jamais embelli.
 
-Demande à faire à Pascal : **les deux couches existent-elles déjà sur C20 entière ?** Si oui (sylvostation a été calibré sur C20, L), les passes 3 et 4 du §8 se réduisent à une
-copie validée.
+**Décision 4 du §9 (Pascal, 12/12/2026)** : ces deux couches **n'existent pas** sur C20 entière (sorties complètes de sylvostation : D11 seulement). Ce sont **deux missions à part** (sylvostation sur C20, typopeuplement sur C20), ouvertes par l'orchestrateur **après la passe 0**, plan d'abord ; leur coût n'est pas dans ce plan. La passe 3 du §8 en dépend.
 
 ## 5. `cohorts_init.parquet` : le point de sens principal
 
@@ -130,7 +129,7 @@ copie validée.
 2 048 cellules** (la taille de lecture du moteur, L), sinon pyarrow ne tient pas. `bench/m5/cohortes_marsannay_provisoire.py` construit tout en
 mémoire pour 56 000 cellules (L) : **ne tient pas tel quel** à C20. **Réutilisable en passe 5** : `bench/m5/zone_foret.py` (L) traite `cohorts_init.parquet` **par lots, mémoire bornée à toute taille** ; son schéma de lecture et d'écriture par lots sert de modèle à l'écrivain.
 
-**D'où viennent les cohortes ?** Trois voies, et c'est à Pascal de choisir (question 2) :
+**D'où viennent les cohortes ?** Trois voies, et Pascal a choisi la voie A le 12/12/2026 (décision 1 du §9) :
 
 | Voie | Principe | Coût de passe | Valeur écologique | Compatible avec les règles |
 |---|---|---|---|---|
@@ -139,11 +138,11 @@ mémoire pour 56 000 cellules (L) : **ne tient pas tel quel** à C20. **Réutili
 | **C. Hybride** | A pour la première mesure, B ensuite, **mêmes noms de fichiers** | A + B | A d'abord, B après | oui |
 
 **Blocage de B (L journal 30/11 et 105)** : sylvostation n'écrit pas la classe de station **par placette** (calculée en mémoire) ; le croisement
-station × peuplement × stade « ne peut pas être compté aujourd'hui » ; la source des **types de végétation réels de C20** est une question ouverte depuis le 30/11
-(le catalogue `biomes/*.yml` ne porte que 16 types fictifs). B n'est donc **pas prête** : c'est une mission à ouvrir, pas une passe de préparation.
+station × peuplement × stade « ne peut pas être compté aujourd'hui » ; la source des **types de végétation réels de C20** est **reportée à l'ouverture de la mission des cohortes réelles** (décision 2 du §9)
+(le catalogue `biomes/*.yml` ne porte que 16 types fictifs). B n'est donc **pas prête** : c'est une mission à ouvrir (hors de ce plan), pas une passe de préparation.
 
 **Choix de S pour la mesure (A)** : le temps et la mémoire dépendent du nombre d'essences S (4 × S × K octets par cellule, L ADR 0006). Prendre S = 2 comme à Marsannay
-**sous-estimerait** la mémoire d'un facteur 4. Je propose **S = 8 et K = 6** (S = 8 de l'ADR 0006, L ; K = 6 de `c20-config.yml`, L), avec les huit essences les plus
+**sous-estimerait** la mémoire d'un facteur 4. **Décidé : S = 8 et K = 6** (S = 8 de l'ADR 0006, L ; K = 6 de `c20-config.yml`, L), avec les huit essences les plus
 fréquentes de C20 **dans l'IFN** (un décompte par essence, pas une valeur écologique ; liste à dire, source citée).
 
 ## 6. `params/regeneration.parquet`
@@ -174,33 +173,36 @@ Le coût d'une passe est celui qu'ont eu les passes de ce projet (3 $ par passe 
 
 | Passe | Contenu | Dépend de | Coût (E) |
 |---|---|---|---|
-| **0** | **Lire** le contour SER dans le cache de sylvostation (lecture seule, déjà sur le disque) ; calculer le rectangle et le nombre de cellules ; mesurer 3 dalles MNH réelles (taille, date, alignement) ; vérifier la couverture LiDAR HD de C20 ; trouver où l'IGN publie la date de levé | question 3 (trois dalles MNH) | 1 passe |
-| **1** | Script par dalle : grille, masque, SER, h0 ; tests sur la zone fictive et sur Couchey (même résultat que `prepare` sur `h0.tif`, **mutation** : décalage d'un demi-pixel détecté) | passe 0 | 1 à 2 passes |
+| **0** | **Lire** le contour SER dans le cache de sylvostation (lecture seule, déjà sur le disque) ; calculer le rectangle et le nombre de cellules ; **télécharger** et mesurer 3 dalles MNH réelles (taille, date, alignement) ; vérifier la couverture LiDAR HD de C20 ; trouver où l'IGN publie la date de levé | décision 3 (trois dalles MNH, rangées sur `/media/pascal/data1`, **montage à vérifier** avant d'écrire) | 1 passe |
+| **1** | **ADR** (`prepare` par dalles, une seule chaîne, mode « SER » explicite) ; `prepare` par dalles : grille, masque, SER, h0 ; dalle sans donnée marquée « sans donnée » et comptée au rapport (décision 7) ; tests : zone fictive et Couchey identiques à aujourd'hui, **mutation** : décalage d'un demi-pixel détecté | passe 0 | **2 à 3 passes** |
 | **2** | Lancement sur C20 (heures de calcul, peu de jetons) : surveiller, reprendre, valider chaque raster avec `contracts/validate` | passe 1 ; `data1` monté | 1 passe |
-| **3** | Poser `site_potential` et `station_gradients` (assembleur), contrôle d'emprise et de couverture | dépôts de Pascal | 0,5 à 1 passe |
+| **3** | Poser `site_potential` et `station_gradients` (assembleur), contrôle d'emprise et de couverture | **missions à part** sylvostation C20 et typopeuplement C20 (hors total) | 0,5 à 1 passe |
 | **4** | `dynamics` + `import_tarif` sur l'IFN de C20 (S essences) | accès à l'IFN brut | 1 passe |
 | **5** | `regeneration.parquet` provisoire + `cohorts_init.parquet` voie A (écrivain par dalle, S = 8, K = 6), avec tests de volume et de conformité | passes 2 et 4 | 1 à 2 passes |
 | **6** | Validation d'ensemble : `contracts/validate` sur la zone, estimation de mémoire du moteur (garde), `zone.yml`, `config_c20.yml` ; lancement **non fait** (top départ de Pascal) | toutes | 1 passe |
 
-**Total : 6,5 à 9 passes, soit 20 à 27 $ (E).** Aucune de ces passes ne lance la mesure de C20 (la décision du 11/12/2026 la réserve au top départ de Pascal). **Hors périmètre** : la voie B des cohortes (mission à part, non chiffrée).
+**Total : 7,5 à 10 passes, soit 22,5 à 30 $ (E)**, passe 3 comprise mais **sans** les deux missions dont elle dépend. Aucune de ces passes ne lance la mesure de C20 (la décision du 11/12/2026 la réserve au top départ de Pascal). **Hors périmètre** : la voie B des cohortes (mission à part, non chiffrée).
 
-## 9. Recommandation et questions pour Pascal (une par une)
+## 9. Décisions de Pascal du 12/12/2026 et recommandation
 
-**Recommandation** : lancer la passe 0 (peu coûteuse, la seule qui lève les inconnues du §1 et du §3), puis les passes 1 et 2, et **faire en parallèle la demande de Pascal sur
-typopeuplement et sylvostation** (§4), car c'est ce qui prendra le plus de temps. Pour les cohortes et la régénération, **voie A** pour une première mesure de durée et de mémoire seulement, **avec S = 8** :
-elle répond à la seule question que la mesure peut trancher (C20 tient-elle dans 31 Go et 5 jours ?) sans prétendre à un résultat écologique, et elle se remplace plus tard sans toucher
-au moteur (mêmes noms de fichiers). Je ne recommande **pas** de commencer par la voie B : elle est bloquée en amont (§5) et son coût est ouvert.
+Les cinq questions posées par la première version de ce plan sont **tranchées** par Pascal le 12/12/2026 (plus les trois mineurs de la relecture). Rien n'est à lui redemander.
 
-À poser **une par une**, dans cet ordre :
+| N° | Décision (Pascal, 2026-12-12) | Effet sur le plan |
+|---|---|---|
+| 1 | **Oui** : voie A. Cohortes initiales et régénération **provisoires** (S = 8 essences les plus fréquentes de C20 dans l'IFN, K = 6), marquées `provisoire`, pour une **mesure de durée et de mémoire seulement**. | §5, §6, passe 5 |
+| 2 | Source des types de végétation : **reportée** à l'ouverture de la mission des cohortes réelles (voie B). | §5 ; voie B hors total |
+| 3 | **Oui** : la passe 0 peut télécharger **trois dalles MNH LiDAR HD** de l'IGN, rangées sur `/media/pascal/data1` (**montage à vérifier**). Le contour SER est lu dans le cache de sylvostation. | passe 0 |
+| 4 | sylvostation et typopeuplement **n'existent pas** sur C20 entière (sorties complètes de sylvostation : D11 seulement) : **deux missions à part**, ouvertes par l'orchestrateur après la passe 0, plan d'abord. | §4 ; passe 3 en dépend |
+| 5 | Le rectangle est mesuré en passe 0. **Sous le plafond de 24 Go** : `grid.tif` rectangulaire entier, cellules hors SER inertes. **Au-delà** : retour à Pascal avec le chiffre. | §1 |
+| 6 | Architecture : **`prepare` rendu capable de travailler par dalles** (une seule chaîne), **pas** de script parallèle. **ADR à écrire en passe 1.** | §3, passes 1 et 2 |
+| 7 | LiDAR HD partiel : les cellules sont **gardées, marquées « sans donnée », non calculées, comptées au rapport**. | passe 1 |
+| 8 | Masque : **BD Forêt V2 maintenue** (décision du 29/11/2026) ; masque dérivé du MNH **écarté**. | §2 |
 
-1. **Accepte-t-on des cohortes initiales et une régénération provisoires pour une première mesure de durée et de mémoire seulement ?** (Oui : voie A, S = 8, marquées `provisoire`, aucun résultat lu comme écologique ; non : la mesure attend la voie B, mission à part, de plusieurs passes.)
-2. **Quelle est la source des types de végétation de C20**, nécessaire à la voie B (question ouverte du 30/11) ?
-3. **Autorises-tu le téléchargement de trois dalles MNH de l'IGN en passe 0** (action extérieure ; le contour SER, lui, est lu dans le cache de sylvostation, sans téléchargement) ?
-4. **typopeuplement et sylvostation existent-ils déjà sur C20 entière à 20 m, sur la grille du §1 ?** Sinon, qui les lance et quand ?
-5. **Si le rectangle de C20 dépasse nettement 75 M cellules** (passe 0) : accepte-t-on un `grid.tif` rectangulaire (cellules hors SER lues mais inertes), ou faut-il le plafonner ?
-6. **Architecture (a)** : un script parallèle à `prepare` (`assembler_ser_par_dalles.R`, proposé au §3) ou un `prepare` rendu capable de travailler par dalles ? Choix d'architecture : **une ADR est à prévoir** dans les deux cas. Le plan ne tranche pas.
-7. **Couverture (b)** : que faire si le LiDAR HD ne couvre pas toute C20 (dalles manquantes : cellules signalées sans donnée, C20 réduite à la partie couverte, attente) ? Le plan ne tranche pas.
-8. **Masque (c)** : l'alternative « masque dérivé du MNH » contredit la décision du 29/11/2026 (BD Forêt V2 pour le masque). Elle est signalée comme telle, **non proposée** ; la maintiens-tu écartée ?
+**Ordre recommandé** : passe 0 ; en parallèle, l'orchestrateur ouvre les deux missions sylvostation et typopeuplement (les plus longues) ; passes 1 et 2 ; passes 4 et 5 ; passe 3 quand les
+deux missions ont rendu ; passe 6. La voie A répond à la seule question que la mesure peut trancher (C20 tient-elle dans 31 Go et 5 jours ?) sans prétendre à un résultat écologique, et se
+remplace plus tard sans toucher au moteur (mêmes noms de fichiers).
+
+**Question restante** : aucune. Un retour à Pascal est prévu à un seul endroit : un rectangle de C20 au-delà du plafond de 24 Go (décision 5).
 
 ## 10. Ce que ce plan ne dit pas
 
