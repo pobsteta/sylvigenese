@@ -344,8 +344,10 @@ fn l_estimation_du_niveau_ser_est_la_formule_fermee() {
         valeurs_fft: 1200,
         valeurs_spectre: 620,
         lignes_par_fichier: 65_536,
+        valeurs_noyaux: 50,
+        spectres_gardes: 2,
     };
-    let durable = 33 * 1000 + 800 * (4 + 8 + 4 * 2 * 6 + 8 * 8) + 16 * 620 * 2;
+    let durable = 33 * 1000 + 800 * (4 + 8 + 4 * 2 * 6 + 8 * 8) + 16 * 620 * 2 + 8 * 50;
     let pas = 800 * (16 + 8 * 2) + 1000 * 17 + 16 * 620 + 8 * 1200;
     let ecriture = (800 * 2 * 6) * memoire::OCTETS_LIGNE_ECRITE;
     let lecture = (800 * 2 * 6) * memoire::OCTETS_LIGNE_LUE;
@@ -1613,6 +1615,37 @@ fn la_garde_de_lancement_utilise_l_estimation_par_dalles_avec_tiling_cells() {
     assert_eq!(accepte(&entrees, "seul"), seul <= milieu, "sans la clé : estimation d'un seul tenant");
     entrees.tuiles_cote = Some(3);
     assert_eq!(accepte(&entrees, "dalles"), dalles <= milieu, "avec la clé : estimation par dalles");
+    let _ = std::fs::remove_dir_all(&dossier);
+}
+
+/// Mission 233 : avec `tiling_cells`, le moteur ne calcule ni ne garde les spectres des noyaux de la grille entière (chaque fenêtre
+/// refait les siens) ; sans la clé, il les garde comme avant. Test de mutation : si les spectres de la grille sont remis en mode par
+/// dalles, la première assertion échoue. Un accès à un spectre absent est signalé (erreur), jamais deviné.
+#[test]
+fn le_mode_par_dalles_ne_garde_pas_les_spectres_de_la_grille_entiere() {
+    let dossier = dossier_neuf("ser-sans-spectres");
+    std::fs::create_dir_all(&dossier).unwrap();
+    let mut entrees = zone_ser(1, 1, &dossier);
+    entrees.tuiles_cote = None;
+    let seul = ser::Moteur::preparer(&entrees, entrees.ser.as_ref().unwrap()).unwrap();
+    let besoin_seul = seul.besoin();
+    let candidates = seul.modeles.candidates.len();
+    assert!(candidates > 0);
+    assert_eq!(seul.regeneration.spectres.len(), candidates, "d'un seul tenant : un spectre par candidate (chemin inchangé)");
+    assert!(seul.regeneration.spectre_de_grille(0).is_ok());
+    assert_eq!(besoin_seul.spectres_gardes, candidates as u64);
+    drop(seul);
+    entrees.tuiles_cote = Some(3);
+    let dalles = ser::Moteur::preparer(&entrees, entrees.ser.as_ref().unwrap()).unwrap();
+    assert!(dalles.regeneration.spectres.is_empty(), "par dalles : aucun spectre de la grille entière");
+    assert_eq!(dalles.regeneration.noyaux.len(), candidates, "les noyaux (petits) restent : les fenêtres en ont besoin");
+    assert!(dalles.regeneration.decoupage.is_some());
+    assert!(dalles.regeneration.spectre_de_grille(0).is_err(), "spectre absent : signalé, pas deviné");
+    // Le besoin de mémoire (taille de FFT de la grille) est le même : l'estimation par dalles le borne par la fenêtre.
+    let besoin_dalles = dalles.besoin();
+    assert_eq!(besoin_dalles.spectres_gardes, 0, "par dalles : aucun spectre de la grille compté comme gardé");
+    assert_eq!(besoin_seul.valeurs_fft, besoin_dalles.valeurs_fft);
+    assert!(besoin_dalles.valeurs_noyaux > 0, "les noyaux alloués avant la garde sont comptés");
     let _ = std::fs::remove_dir_all(&dossier);
 }
 

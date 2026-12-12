@@ -141,6 +141,8 @@ fn l_estimation_des_annees_par_dalles_ne_compte_que_la_fenetre() {
         valeurs_fft: 100_000_000,
         valeurs_spectre: 50_000_000,
         lignes_par_fichier: 1_000_000,
+        valeurs_noyaux: 8 * 169,
+        spectres_gardes: 8,
     };
     let seul = estimer_ser(&grand).unwrap();
     let par_dalles = estimer_ser_annees_par_dalles(&grand, 1024, 3).unwrap();
@@ -155,4 +157,40 @@ fn l_estimation_des_annees_par_dalles_ne_compte_que_la_fenetre() {
         ..grand
     };
     assert!(estimer_ser_annees_par_dalles(&petit, 3, 3).unwrap() >= estimer_ser(&petit).unwrap());
+}
+
+/// Mission 233 : les spectres de la grille entière gardés (d'un seul tenant) sont comptés ; par dalles, seuls ceux de la fenêtre le
+/// sont. Mutation : si l'estimation par dalles recomptait `spectres_gardes` de la grille, l'écart avec 0 spectre gardé disparaîtrait.
+#[test]
+fn l_estimation_compte_les_spectres_gardes_et_les_noyaux() {
+    use simulate::memoire::{estimer_ser, estimer_ser_annees_par_dalles, BesoinSer};
+    let base = BesoinSer {
+        cellules_grille: 326_364_717,
+        cellules_foret: 28_600_000,
+        especes: 8,
+        classes: 12,
+        classes_semis: 24,
+        candidates: 8,
+        valeurs_fft: 14_580 * 22_680,
+        valeurs_spectre: (14_580 / 2 + 1) * 22_680,
+        lignes_par_fichier: 65_536,
+        valeurs_noyaux: 8 * 169,
+        spectres_gardes: 8,
+    };
+    let sans = BesoinSer { spectres_gardes: 0, ..base };
+    let ecart = estimer_ser(&base).unwrap() - estimer_ser(&sans).unwrap();
+    assert_eq!(ecart, 16 * base.valeurs_spectre * 8, "huit spectres de 2,65 Go");
+    // Par dalles : le résultat ne dépend pas des spectres gardés de la grille (la fenêtre refait les siens).
+    for cote in [2048, 1024, 512] {
+        assert_eq!(
+            estimer_ser_annees_par_dalles(&base, cote, 4).unwrap(),
+            estimer_ser_annees_par_dalles(&sans, cote, 4).unwrap()
+        );
+    }
+    // Recalcul C20 (rectangle 14 439 × 22 603, 8 candidates) : voir docs/plans/c20-passe0.md.
+    for (cote, plafond_go) in [(2048_u64, 26.0_f64), (1024, 24.0), (512, 22.5)] {
+        let go = estimer_ser_annees_par_dalles(&sans, cote, 4).unwrap() as f64 / 1e9;
+        eprintln!("C20 côté {cote} : {go:.2} Go");
+        assert!(go < plafond_go, "côté {cote} : {go}");
+    }
 }

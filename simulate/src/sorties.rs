@@ -527,16 +527,22 @@ pub fn simuler_et_ecrire(
     let regeneration = match &entrees.recrutement {
         ModeRecrutement::IfnDirect => None,
         ModeRecrutement::Cohortes(reglages) => {
-            let regeneration = Regeneration::preparer(
-                &modeles,
-                &entrees.regeneration,
-                &entrees.referentiel,
-                reglages,
-                &cellules.geometrie,
-            )?;
             Some(match entrees.tuiles_cote {
-                Some(cote) => regeneration.par_dalles(cote)?,
-                None => regeneration,
+                Some(cote) => Regeneration::preparer_par_dalles(
+                    &modeles,
+                    &entrees.regeneration,
+                    &entrees.referentiel,
+                    reglages,
+                    &cellules.geometrie,
+                    cote,
+                )?,
+                None => Regeneration::preparer(
+                    &modeles,
+                    &entrees.regeneration,
+                    &entrees.referentiel,
+                    reglages,
+                    &cellules.geometrie,
+                )?,
             })
         }
     };

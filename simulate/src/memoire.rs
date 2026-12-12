@@ -187,6 +187,10 @@ pub struct BesoinSer {
     pub valeurs_spectre: u64,
     /// Lignes au plus d'un fichier Parquet écrit.
     pub lignes_par_fichier: u64,
+    /// Valeurs f64 de tous les noyaux (2K + 1)² × candidates : alloués avant la garde (mission 233).
+    pub valeurs_noyaux: u64,
+    /// Spectres de la grille entière réellement gardés (toutes les candidates d'un seul tenant, **0** par dalles).
+    pub spectres_gardes: u64,
 }
 
 /// Octets d'une ligne de `sim/cells` en construction : cell_id (8), six réels (8 × 6), l'en-tête
@@ -231,7 +235,8 @@ pub fn estimer_ser(besoin: &BesoinSer) -> Result<u64, Erreur> {
     let f = u128::from(besoin.cellules_foret);
     let durable = 33 * c
         + f * (4 + 8 + 4 * u128::from(besoin.especes) * u128::from(besoin.classes) + 8 * u128::from(besoin.classes_semis))
-        + 16 * u128::from(besoin.valeurs_spectre) * u128::from(besoin.candidates);
+        + 16 * u128::from(besoin.valeurs_spectre) * u128::from(besoin.spectres_gardes)
+        + 8 * u128::from(besoin.valeurs_noyaux);
     let pas = f * (16 + 8 * u128::from(besoin.candidates))
         + c * (1 + 8 + 8)
         + 16 * u128::from(besoin.valeurs_spectre)
@@ -273,6 +278,8 @@ pub fn estimer_ser_annees_par_dalles(besoin: &BesoinSer, cote: u64, bande: u64) 
         cellules_foret: foret_fenetre,
         valeurs_fft: besoin.valeurs_fft.min(cellules_fenetre.saturating_mul(4)),
         valeurs_spectre: besoin.valeurs_spectre.min(cellules_fenetre.saturating_mul(2)),
+        // Les fenêtres refont leurs spectres (une par candidate) ; ceux de la grille entière ne sont pas gardés.
+        spectres_gardes: besoin.candidates,
         ..*besoin
     };
     let de_la_fenetre = estimer_ser(&fenetre)?;
