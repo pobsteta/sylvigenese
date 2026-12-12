@@ -46,7 +46,7 @@ ces couches (L, plan 223) : **9 Go pour 75 M cellules, jusqu'à 28 Go pour 225 M
 de `c20-config.yml`. **La première chose à faire (passe 0) est de calculer le rectangle** ; si le surcoût est réel, c'est une décision de
 sens (découper C20 en deux grilles ? mettre les cellules hors SER hors grille ? voir question 5).
 
-**Où ranger** (proposition, rien écrit) : les entrées finales tiennent en **5 à 10 Go** (E, §2) et la sortie d'une année de C20 est
+**Où ranger** (proposition, rien écrit) : les entrées finales tiennent en **13 à 18 Go** (E, §2) et la sortie d'une année de C20 est
 bien plus lourde ; le moteur écrit `sim/` à côté des entrées, dans `data/<zone>/`, avec un plancher de 60 Go libres (L). `/` a 71 Go
 libres : **trop juste**. Je propose **`/media/pascal/data1/sylvigenese/c20/`** (186 Go libres), relié par `data/c20` (lien symbolique, `data/`
 est hors dépôt). Le montage de `data1` n'est pas permanent : le script de lancement doit refuser (code explicite) si le point de montage est absent, sinon un
