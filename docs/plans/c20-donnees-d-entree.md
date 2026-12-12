@@ -39,14 +39,14 @@
 | Emprise du `grid.tif` | **rectangle englobant** du contour, arrondi vers l'extérieur sur des multiples de 20 m (`grid_template`, L). **Non calculée** : le contour n'est pas dans le dépôt. | — |
 
 **Point à ne pas manquer** : les 75 M cellules sont celles de **la SER**. Le `grid.tif` est un rectangle ; C20 est un arc étroit
-(Meuse, Haute-Marne, Côte-d'Or, Haute-Saône, Doubs…, liste à tirer du contour) : le rectangle compte sans doute **2 à 3 fois plus de
+(les départements concernés sont à tirer du contour, non lu ici) : le rectangle compte sans doute **2 à 3 fois plus de
 cellules** (E, 150 à 225 M), dont une majorité hors SER (valeur `ser.tif` d'une autre SER, ou sans donnée). Conséquence : le moteur lit
 chaque raster d'un seul tenant (`lire_raster`, L, `entrees.rs:1278`), et l'estimation compte 33 à 125 octets par cellule de grille pour
 ces couches (L, plan 223) : **9 Go pour 75 M cellules, jusqu'à 28 Go pour 225 M** (E). Cette part peut dépasser le plafond de 24 Go
 de `c20-config.yml`. **La première chose à faire (passe 0) est de calculer le rectangle** ; si le surcoût est réel, c'est une décision de
 sens (découper C20 en deux grilles ? mettre les cellules hors SER hors grille ? voir question 5).
 
-**Où ranger** (proposition, rien écrit) : les entrées finales tiennent en **13 à 18 Go** (E, §2) et la sortie d'une année de C20 est
+**Où ranger** (proposition, rien écrit) : les entrées finales tiennent en **17 à 26 Go** (E, §2) et la sortie d'une année de C20 est
 bien plus lourde ; le moteur écrit `sim/` à côté des entrées, dans `data/<zone>/`, avec un plancher de 60 Go libres (L). `/` a 71 Go
 libres : **trop juste**. Je propose **`/media/pascal/data1/sylvigenese/c20/`** (186 Go libres), relié par `data/c20` (lien symbolique, `data/`
 est hors dépôt). Le montage de `data1` n'est pas permanent : le script de lancement doit refuser (code explicite) si le point de montage est absent, sinon un
@@ -59,8 +59,8 @@ sur 75 M cellules (150 à 225 M si le rectangle est plus grand, E).
 
 | # | Entrée | Source (millésime, licence) | Chaîne existante | À l'échelle de C20 ? | Taille finale (E) |
 |---|---|---|---|---|---|
-| 1 | `grid.tif` | contour SER (IGN/IFN, `ser_l93.zip`, Licence Ouverte Etalab, L README) | `grid_template` + `write_grid_raster` (L, `prepare_grid.R:71,639`) | **oui** (une fonction de `terra`, pas de lecture de données) ; mais appelée dans `prepare_grid` qui exige tout le reste | < 1 Go |
-| 2 | `forest_mask.tif` | **BD Forêt V2** de l'IGN, recoupée, sans la TFV `LA6` (décision de Pascal du 29/11/2026, L README) ; ou masque dérivé du MNH | `prepare_grid` à partir de `forest_mask.gpkg` | **non en l'état** : un seul GeoPackage pour ~15 départements (H), rasterisation d'un coup. Par dalle : oui | < 0,5 Go |
+| 1 | `grid.tif` | contour SER (IGN/IFN, `ser_l93.zip`, licence **non citée par le README de `tools/zones` (H : Licence Ouverte, à vérifier en passe 0)**) | `grid_template` + `write_grid_raster` (L, `prepare_grid.R:71,639`) | **oui** (une fonction de `terra`, pas de lecture de données) ; mais appelée dans `prepare_grid` qui exige tout le reste | < 1 Go |
+| 2 | `forest_mask.tif` | **BD Forêt V2** de l'IGN, recoupée, sans la TFV `LA6` (décision de Pascal du 29/11/2026, L README) ; (un masque dérivé du MNH n'est **pas** proposé : il contredirait cette décision, voir question 8) | `prepare_grid` à partir de `forest_mask.gpkg` | **non en l'état** : un seul GeoPackage pour plusieurs départements (nombre à tirer du contour), rasterisation d'un coup. Par dalle : oui | < 0,5 Go |
 | 3 | `h0.tif` | **MNH LiDAR HD** de l'IGN à 50 cm (Licence Ouverte 2.0, H : à confirmer), percentile 95 par cellule de 20 m (PROVISOIRE, L spec §5) | `aggregate_h0` (L, `prepare_grid.R:405`) | **non en l'état** (voir §3) ; **oui par dalle** | 1 à 2 Go |
 | 4 | `chm_date.tif` | date de vol par dalle | `lire_dates_vol.R` : **lit les points** des LAZ (0,5 %, `lidR`) (L README) | **non** : exigerait de télécharger les nuages de points de C20 (centaines de Go, E). **À remplacer par la date que l'IGN publie avec les dalles** (H, à vérifier en passe 0 : index des blocs LiDAR HD) | < 0,2 Go |
 | 5 | `site_potential.tif` | **typopeuplement**, bande `h_pot` de `variables.tif` (projet de Pascal ; prototype « non validé », RMSE 3,33 m sur Couchey, L journal 30/11) | `tools/zones` étape `h_pot` (L) ; la bande n'est **jamais remplacée** par un autre calcul (L README) | dépend de typopeuplement sur C20, **hors dépôt** | 1 à 2 Go |
@@ -69,9 +69,9 @@ sur 75 M cellules (150 à 225 M si le rectangle est plus grand, E).
 | 8 | `zone.yml` | à écrire | `assembler_zone_nemeton.R` l'écrit s'il n'existe pas | trivial | < 1 Ko |
 | 9 | `params/` (`growth`, `mortality`, `recruitment`, `height_curve`, `allometry`) | **IFN brut** (C20 : 10 487 placettes, 116 335 arbres vivants de 1re visite, L `types-vegetation-ifn.md`), Licence Ouverte ; `tarif-nemeton` | `dynamics` (R, `mgcv`) + `import_tarif` (L Makefile) | **oui** : la taille est celle de l'IFN, pas de la grille ; durée non mesurée à cette échelle (E : minutes à quelques heures) | < 10 Mo |
 | 10 | `params/regeneration.parquet` | Lososová et al. 2023 (CC BY, **lue**), Niinemets et Valladares 2006 (sans licence : **lue, non recopiable**), Frontiers (feuille de données), Gaudio (thèse) (L `regeneration.md`) | **aucune** (le contrat existe, `regeneration.schema.json`) ; `tests/m5/ser_fictive.py` fabrique une table d'essai | — | < 1 Mo |
-| 11 | `cohorts_init.parquet` | à construire (§5) | **aucune** pour C20 ; `bench/m5/cohortes_marsannay_provisoire.py` fait du provisoire à Marsannay | **non en l'état** (voir §5) | **3 à 8 Go** (E, §5) |
+| 11 | `cohorts_init.parquet` | à construire (§5) | **aucune** pour C20 ; `bench/m5/cohortes_marsannay_provisoire.py` fait du provisoire à Marsannay | **non en l'état** (voir §5) | **7 à 16 Go** (E, §5) |
 
-Total des fichiers finaux : **de l'ordre de 13 à 18 Go** (E, cohortes comprises), à comparer au pic de mémoire de lecture du moteur (§1).
+Total des fichiers finaux : **de l'ordre de 17 à 26 Go** (E, cohortes comprises : ~10 Go de rasters, 7 à 16 Go de cohortes), à comparer au pic de mémoire de lecture du moteur (§1).
 
 ## 3. Rasters 3 à 7 : de la dalle de 1 km au rectangle de C20
 
@@ -79,7 +79,7 @@ Total des fichiers finaux : **de l'ordre de 13 à 18 Go** (E, cohortes comprises
 entière avant d'agréger (L `:446`) ; le MNH de C20 compte **1,2 × 10¹¹ pixels de 50 cm** sur la SER (29 980 km² × 4 M px/km², calcul), **4,6 × 10¹⁰** en
 forêt seule. Aucune mémoire de portable n'y tient d'un seul tenant, et le chemin n'a jamais été mesuré au-delà de Couchey (35 km²).
 
-**Chemin proposé (code, passes 1 et 2)** : un script `tools/zones/assembler_ser_par_dalles.R`, **à côté de** `prepare`, qui pour chaque dalle
+**Chemin proposé (code, passes 1 et 2 ; **sous réserve de la question 6**, script parallèle ou `prepare` par dalles)** : un script `tools/zones/assembler_ser_par_dalles.R`, **à côté de** `prepare`, qui pour chaque dalle
 de 1 km du MNH IGN (les dalles sont alignées sur des multiples de 1 km ; 1 km = 50 cellules de 20 m exactement, E : à vérifier sur la dalle
 réelle, l'IGN décale le pixel d'un demi-pixel, déjà géré par `aggregate_h0`) : (a) télécharge le MNH de la dalle ; (b) agrège h0 (percentile 95) ;
 (c) efface le brut ; (d) écrit un petit fichier de dalle ; puis assemble en un raster final (`gdalbuildvrt` puis `gdal_translate`, formats
@@ -88,9 +88,9 @@ validation `contracts/validate` ; ne touche pas à `prepare`.
 
 | Grandeur | Estimation (E, jamais mesurée) | Base |
 |---|---|---|
-| Dalles de 1 km | 29 980 (SER entière) ; ~11 440 si forêt seule | surface ÷ 1 km² |
+| Dalles de 1 km | 29 980 (SER entière) ; « forêt seule » ~11 440 : **l'économie est une hypothèse, probablement surestimée** (38 % de forêt fragmentée : la plupart des dalles de 1 km en touchent une part) | surface ÷ 1 km² |
 | MNH IGN par dalle (50 cm, Float32, compressé) | 5 à 15 Mo | **hypothèse** : à mesurer sur 3 dalles en passe 0 |
-| Volume téléchargé | **150 à 450 Go** (SER) ; 57 à 170 Go (forêt seule) | produit |
+| Volume téléchargé | **150 à 450 Go** (SER) ; 57 à 170 Go (forêt seule, borne basse peu probable, voir ci-dessus) | produit |
 | Temps de téléchargement | 1,5 h (170 Go à 30 Mo/s) à plusieurs jours si l'IGN bride | **hypothèse** de débit ; non testé |
 | Temps de calcul par dalle (agrégation P95 de 4 M pixels) | 0,2 à 1 s | **hypothèse** ; Couchey ne donne pas ce chiffre (956 s pour tout `prepare`) |
 | Pic de mémoire | < 1 Go par fil | une dalle à la fois |
@@ -123,11 +123,12 @@ copie validée.
 **Contrat** (L) : par cellule forestière, essence (code espar), classe de diamètre (K = 6 classes de 5 cm, L `c20-config.yml`), `stems_ha`,
 `source` non vide. L'état des semis n'y est pas : il est déduit à t0 « en régime » par le moteur (L, décision Q2 du 26/11).
 
-**Volume** : 28,6 M cellules forestières × (nombre d'essences présentes par cellule, 2 à 4, H) × (classes remplies, 3 à 6) ≈ **170 à 690 M lignes** (E).
-Au même ordre que dans le plan 210 (ADR 0006 compte S = 8 essences et K = 6, soit 192 octets par cellule d'état, 5,5 Go sur 28,6 M cellules, L/E).
-En Parquet compressé : **3 à 8 Go** (E, 5 à 12 octets par ligne). **Le fichier ne se construit pas en mémoire** : il faut un écrivain par groupes de lignes, **par dalle de
+**Volume** : en voie A (S = 8 essences **partout**, K = 6 classes de `c20-config.yml`), 8 × 6 = 48 lignes par cellule × 28,6 M cellules forestières
+≈ **1,37 milliard de lignes** (calcul ; si une classe sans tige est omise, moins). En mémoire d'état du moteur : 4 × 8 × 6 = 192 octets par cellule, soit 5,5 Go
+(formule de l'ADR 0006, **dont les valeurs sont S = 8, K = 15, 480 octets par cellule** ; K = 6 vient de `c20-config.yml`, le calcul à K = 6 est le mien). En Parquet compressé :
+**7 à 16 Go** (E, 5 à 12 octets par ligne, hypothèse à mesurer). Une voie B (2 à 4 essences par cellule, H) donnerait 3 à 4 fois moins. **Le fichier ne se construit pas en mémoire** : il faut un écrivain par groupes de lignes, **par dalle de
 2 048 cellules** (la taille de lecture du moteur, L), sinon pyarrow ne tient pas. `bench/m5/cohortes_marsannay_provisoire.py` construit tout en
-mémoire pour 56 000 cellules (L) : **ne tient pas tel quel** à C20.
+mémoire pour 56 000 cellules (L) : **ne tient pas tel quel** à C20. **Réutilisable en passe 5** : `bench/m5/zone_foret.py` (L) traite `cohorts_init.parquet` **par lots, mémoire bornée à toute taille** ; son schéma de lecture et d'écriture par lots sert de modèle à l'écrivain.
 
 **D'où viennent les cohortes ?** Trois voies, et c'est à Pascal de choisir (question 2) :
 
@@ -142,7 +143,7 @@ station × peuplement × stade « ne peut pas être compté aujourd'hui » ; la 
 (le catalogue `biomes/*.yml` ne porte que 16 types fictifs). B n'est donc **pas prête** : c'est une mission à ouvrir, pas une passe de préparation.
 
 **Choix de S pour la mesure (A)** : le temps et la mémoire dépendent du nombre d'essences S (4 × S × K octets par cellule, L ADR 0006). Prendre S = 2 comme à Marsannay
-**sous-estimerait** la mémoire d'un facteur 4. Je propose **S = 8 et K = 6** (valeurs de l'ADR 0006, L), avec les huit essences les plus
+**sous-estimerait** la mémoire d'un facteur 4. Je propose **S = 8 et K = 6** (S = 8 de l'ADR 0006, L ; K = 6 de `c20-config.yml`, L), avec les huit essences les plus
 fréquentes de C20 **dans l'IFN** (un décompte par essence, pas une valeur écologique ; liste à dire, source citée).
 
 ## 6. `params/regeneration.parquet`
@@ -164,7 +165,7 @@ fréquentes de C20 **dans l'IFN** (un décompte par essence, pas une valeur éco
 | `trees` | > 20 Go sur un MNH entier (L, mission 213) | — | — | **hors du chemin SER** |
 | MNH par dalle de 1 km | < 1 Go par fil (E) | heures (téléchargement, E) | < 5 Go de transit (E) | **tient** si le débit tient |
 | `dynamics` | petite (IFN) | minutes à heures (E) | négligeable | tient |
-| `cohorts_init` | écrivain par dalle requis | heures (E) | 3 à 8 Go (E) | **à coder** (voie A) |
+| `cohorts_init` | écrivain par dalle requis | heures (E) | 7 à 16 Go (E) | **à coder** (voie A) |
 | Lecture par le moteur | 9 à 28 Go selon le rectangle (E, §1) | — | — | **à vérifier avant la mesure** |
 
 ## 8. Passes de 3 $ et coûts
@@ -173,7 +174,7 @@ Le coût d'une passe est celui qu'ont eu les passes de ce projet (3 $ par passe 
 
 | Passe | Contenu | Dépend de | Coût (E) |
 |---|---|---|---|
-| **0** | Télécharger le contour SER (quelques Mo) ; calculer le rectangle et le nombre de cellules ; mesurer 3 dalles MNH réelles (taille, date, alignement) ; vérifier la couverture LiDAR HD de C20 ; trouver où l'IGN publie la date de levé | question 3 (téléchargement autorisé) | 1 passe |
+| **0** | **Lire** le contour SER dans le cache de sylvostation (lecture seule, déjà sur le disque) ; calculer le rectangle et le nombre de cellules ; mesurer 3 dalles MNH réelles (taille, date, alignement) ; vérifier la couverture LiDAR HD de C20 ; trouver où l'IGN publie la date de levé | question 3 (trois dalles MNH) | 1 passe |
 | **1** | Script par dalle : grille, masque, SER, h0 ; tests sur la zone fictive et sur Couchey (même résultat que `prepare` sur `h0.tif`, **mutation** : décalage d'un demi-pixel détecté) | passe 0 | 1 à 2 passes |
 | **2** | Lancement sur C20 (heures de calcul, peu de jetons) : surveiller, reprendre, valider chaque raster avec `contracts/validate` | passe 1 ; `data1` monté | 1 passe |
 | **3** | Poser `site_potential` et `station_gradients` (assembleur), contrôle d'emprise et de couverture | dépôts de Pascal | 0,5 à 1 passe |
@@ -194,9 +195,12 @@ au moteur (mêmes noms de fichiers). Je ne recommande **pas** de commencer par l
 
 1. **Accepte-t-on des cohortes initiales et une régénération provisoires pour une première mesure de durée et de mémoire seulement ?** (Oui : voie A, S = 8, marquées `provisoire`, aucun résultat lu comme écologique ; non : la mesure attend la voie B, mission à part, de plusieurs passes.)
 2. **Quelle est la source des types de végétation de C20**, nécessaire à la voie B (question ouverte du 30/11) ?
-3. **Autorises-tu la passe 0 : téléchargement du contour SER (quelques Mo) et de trois dalles MNH de l'IGN** (action extérieure, Licence Ouverte) ?
+3. **Autorises-tu le téléchargement de trois dalles MNH de l'IGN en passe 0** (action extérieure ; le contour SER, lui, est lu dans le cache de sylvostation, sans téléchargement) ?
 4. **typopeuplement et sylvostation existent-ils déjà sur C20 entière à 20 m, sur la grille du §1 ?** Sinon, qui les lance et quand ?
 5. **Si le rectangle de C20 dépasse nettement 75 M cellules** (passe 0) : accepte-t-on un `grid.tif` rectangulaire (cellules hors SER lues mais inertes), ou faut-il le plafonner ?
+6. **Architecture (a)** : un script parallèle à `prepare` (`assembler_ser_par_dalles.R`, proposé au §3) ou un `prepare` rendu capable de travailler par dalles ? Choix d'architecture : **une ADR est à prévoir** dans les deux cas. Le plan ne tranche pas.
+7. **Couverture (b)** : que faire si le LiDAR HD ne couvre pas toute C20 (dalles manquantes : cellules signalées sans donnée, C20 réduite à la partie couverte, attente) ? Le plan ne tranche pas.
+8. **Masque (c)** : l'alternative « masque dérivé du MNH » contredit la décision du 29/11/2026 (BD Forêt V2 pour le masque). Elle est signalée comme telle, **non proposée** ; la maintiens-tu écartée ?
 
 ## 10. Ce que ce plan ne dit pas
 
