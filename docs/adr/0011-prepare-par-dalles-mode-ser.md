@@ -1,7 +1,7 @@
 # ADR 0011 — `prepare` par dalles, mode « ser » explicite
 
 - **Date :** 2026-12-16
-- **Statut :** **proposée** (décisions 6 et 7 de Pascal du 2026-12-12 et voie A du 2026-12-16 ; à confirmer par Pascal à la relecture de la PR)
+- **Statut :** **acceptée (Pascal, 2026-12-16)** — décisions 6 et 7 du 2026-12-12 et voie A du 2026-12-16 ; les trois points ci-dessous sont tranchés tels qu'écrits
 - **Proposée par :** `dev` de la mission 276 (passe 1 du plan `docs/plans/c20-donnees-d-entree.md`, §3 et §8)
 - **Complète :** l'[ADR 0009](0009-grille-20m.md) (grille de 20 m). Ne remplace rien.
 
@@ -62,7 +62,7 @@ dalle en cours** ; ce mode n'existe que si `config.yml` le demande **expliciteme
   pas un effet de bord, la cause est `terra::rasterize(cover = TRUE)`, dont le sous-échantillonnage dépend de la fenêtre rasterisée (déjà dit au
   code de `forest_by_share`). Le correctif n'est donc pas gardé ; le mode complet n'est pas touché. Grille, SER et h0 sont identiques au bit près.
 
-## Points à trancher par Pascal (choix de `dev`, gardés en l'état)
+## Décisions de Pascal (2026-12-16) (choix de `dev`, gardés en l'état)
 
 1. **Dalle qui ne touche aucun polygone du masque forestier** : non téléchargée, `h0` au nodata, comptée au rapport (économie sur le rectangle
    de C20). Autre choix : tout le rectangle, au prix de ~4 fois plus de dalles.
