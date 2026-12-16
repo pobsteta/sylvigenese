@@ -34,7 +34,7 @@ dalle en cours** ; ce mode n'existe que si `config.yml` le demande **expliciteme
    = une rangée de dalles sur toute la largeur), jamais la grille entière en mémoire.
 5. **Reprise.** Une dalle agrégée (`h0_<x>_<y>.tif`) ou marquée sans donnée (`sans_donnee_<x>_<y>.txt`) n'est **pas retéléchargée**. Une
    clé (`cle.txt` : emprise, maille, taille de dalle, probabilité) refuse de réutiliser des dalles faites pour une autre grille.
-   Un rasters de dalle n'apparaît qu'une fois complet (écrit sous un nom provisoire, puis renommé).
+   Un raster de dalle n'apparaît qu'une fois complet (écrit sous un nom provisoire, puis renommé).
 6. **Dalle sans LiDAR** (décision 7) : marquée « sans donnée », cellules au nodata, **comptée au rapport** (dalles, cellules, dont
    forestières), jamais comblée. Une erreur de réseau n'est **jamais** prise pour « sans donnée » : `prepare` s'arrête après trois essais.
 7. **Masque** : BD Forêt V2 maintenue (décision 8) ; règle de la moitié de la cellule, inchangée.
@@ -46,6 +46,21 @@ dalle en cours** ; ce mode n'existe que si `config.yml` le demande **expliciteme
 - `chm_date.tif` n'est pas produit : la date de levé est dans l'index WFS de l'IGN (passe suivante).
 - Le téléchargement par WMS (`kind: wms`) est écrit selon `docs/plans/c20-passe0.md` §6 ; testé par les seuls tests sans réseau
   (`kind: dossier`) et par au plus trois dalles réelles en passe 1.
+
+- **Dalle absente de l'IGN, constat du 2026-12-16** : GetMap sur une des 10 dalles manquantes de C20 (0918-6836, passe 0 §2) rend **HTTP 200 et
+  une image de 16 Mo, 2000 × 2000, dont tous les pixels sont NaN** (ni −9999, ni 0, ni erreur). La détection (aucune valeur dans la dalle)
+  la marque « sans donnée » ; elle n'est jamais agrégée à 0. Le seuil −9999 est gardé en filet.
+- **Réponse vide passagère** : une réponse vide est **redemandée deux fois** (pause croissante) avant le marqueur ; le marqueur
+  `sans_donnee_<x>_<y>.txt` est **définitif pour la reprise** (la dalle n'est pas redemandée) et dit comment la redemander (l'effacer). Il ne
+  distingue pas encore « absente de l'index WFS » d'« absente du WMS » : la comparaison à l'index (qui fait foi pour la couverture) viendra avec
+  `chm_date.tif`, en passe suivante.
+- **Emprise du GetMap** : fonction pure `chm_wms_bbox`, testée ([X−0,25 ; X+L−0,25] × [Y−L+0,25 ; Y+0,25]) et acceptée par `aggregate_h0`.
+
+## Points à trancher par Pascal (choix de `dev`, gardés en l'état)
+
+1. **Dalle qui ne touche aucun polygone du masque forestier** : non téléchargée, `h0` au nodata, comptée au rapport (économie sur le rectangle
+   de C20). Autre choix : tout le rectangle, au prix de ~4 fois plus de dalles.
+2. **`run_prepare` en mode « ser »** : ne fait que la grille (ni IFN, ni peuplements, ni arbres : autres passes).
 
 ## Réversibilité
 

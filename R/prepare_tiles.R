@@ -64,6 +64,11 @@ tile_template <- function(t, res) {
   terra::rast(xmin = t$cx0, xmax = t$cx1, ymin = t$cy0, ymax = t$cy1, resolution = res, crs = GRID_CRS)
 }
 
+#' Emprise du GetMap d'une dalle (xmin, ymin, xmax, ymax), convention de l'IGN que lit aggregate_h0 : décalée
+#' d'un demi-pixel de 0,25 m vers l'ouest en x et vers le nord en y : [x - 0,25 ; x + L - 0,25] x
+#' [yt - L + 0,25 ; yt + 0,25] (x : bord ouest, yt : bord nord de la dalle, L : côté).
+chm_wms_bbox <- function(x, yt, tile_m) c(x - 0.25, yt - tile_m + 0.25, x + tile_m - 0.25, yt + 0.25)
+
 #' Récupère le MNH brut d'une dalle vers `dest` (dossier de transit). TRUE si fait, FALSE si la
 #' source n'a pas cette dalle (sans donnée). Une erreur de réseau arrête (jamais « sans donnée »).
 fetch_chm_tile <- function(src, t, tile_m, dest) {
@@ -73,7 +78,7 @@ fetch_chm_tile <- function(src, t, tile_m, dest) {
     return(isTRUE(file.copy(f, dest, overwrite = TRUE)))
   }
   # WMS GetMap : emprise décalée d'un demi-pixel comme l'IGN (passe 0, §6), 2 pixels par mètre
-  bbox <- c(t$x - 0.25, t$yt - tile_m + 0.25, t$x + tile_m - 0.25, t$yt + 0.25)
+  bbox <- chm_wms_bbox(t$x, t$yt, tile_m)
   url <- sprintf(paste0("%s?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=%s&STYLES=&CRS=EPSG:2154",
                         "&BBOX=%s&WIDTH=%d&HEIGHT=%d&FORMAT=image/geotiff"),
                  CHM_WMS_URL, CHM_WMS_LAYER, paste(format(bbox, nsmall = 2, trim = TRUE), collapse = ","),
@@ -90,7 +95,7 @@ fetch_chm_tile <- function(src, t, tile_m, dest) {
 
 #' Une dalle : télécharge, agrège h0, range, efface le brut. Rend list(state, raw_bytes) avec state
 #' « agregee » ou « sans_donnee ». Le MNH brut est effacé quoi qu'il arrive (on.exit).
-process_chm_tile <- function(cfgp, t, res, tiles_dir, report = NULL) {
+process_chm_tile <- function(cfgp, t, res, tiles_dir) {
   nm <- tile_name(t)
   h0_path <- file.path(tiles_dir, paste0("h0_", nm, ".tif"))
   none_path <- file.path(tiles_dir, paste0("sans_donnee_", nm, ".txt"))
@@ -99,23 +104,32 @@ process_chm_tile <- function(cfgp, t, res, tiles_dir, report = NULL) {
   dir.create(cfgp$transit_dir, recursive = TRUE, showWarnings = FALSE)
   raw <- file.path(cfgp$transit_dir, paste0("mnh_", nm, ".tif"))
   on.exit(unlink(raw), add = TRUE)
-  got <- fetch_chm_tile(cfgp$chm_source, t, cfgp$tile_m, raw)
-  empty <- !got
-  raw_bytes <- if (got) file.size(raw) else 0
-  if (got) {
-    chm <- terra::rast(raw)
-    # le GeoTIFF du WMS déclare « EPSG:2154 » comme nom, sans code d'autorité : on accepte les deux
-    d <- terra::crs(chm, describe = TRUE)
-    if (!(identical(as.character(d$code), "2154") || identical(as.character(d$name), "EPSG:2154"))) {
-      stop(sprintf("dalle %s : le MNH n'est pas en EPSG:2154", nm), call. = FALSE)
+  # Une dalle absente de l'IGN reçoit du WMS une image 2000 x 2000 entièrement NaN (mesuré le 16/12/2026 sur
+  # la dalle manquante 0918-6836, HTTP 200, 16 Mo) : jamais -9999 ni 0. Une réponse vide peut aussi être
+  # passagère : en WMS elle est redemandée deux fois (pause croissante) avant le marqueur « sans donnée ».
+  essais <- if (identical(cfgp$chm_source$kind, "wms")) 3L else 1L
+  for (essai in seq_len(essais)) {
+    got <- fetch_chm_tile(cfgp$chm_source, t, cfgp$tile_m, raw)
+    empty <- !got
+    raw_bytes <- if (got) file.size(raw) else 0
+    if (got) {
+      chm <- terra::rast(raw)
+      # le GeoTIFF du WMS déclare « EPSG:2154 » comme nom, sans code d'autorité : on accepte les deux
+      d <- terra::crs(chm, describe = TRUE)
+      if (!(identical(as.character(d$code), "2154") || identical(as.character(d$name), "EPSG:2154"))) {
+        stop(sprintf("dalle %s : le MNH n'est pas en EPSG:2154", nm), call. = FALSE)
+      }
+      terra::crs(chm) <- GRID_CRS   # même système, déclaré comme la grille (sinon compareGeom refuse)
+      if (identical(cfgp$chm_source$kind, "wms")) chm <- terra::ifel(chm <= CHM_WMS_NODATA, NA, chm)
+      mx <- terra::global(chm, "max", na.rm = TRUE)[1, 1]
+      if (is.na(mx)) empty <- TRUE
     }
-    terra::crs(chm) <- GRID_CRS   # même système, déclaré comme la grille (sinon compareGeom refuse)
-    if (identical(cfgp$chm_source$kind, "wms")) chm <- terra::ifel(chm <= CHM_WMS_NODATA, NA, chm)
-    mx <- terra::global(chm, "max", na.rm = TRUE)[1, 1]
-    if (is.na(mx)) empty <- TRUE
+    if (!empty || essai == essais) break
+    unlink(raw); Sys.sleep(2 * essai)
   }
   if (empty) {
-    writeLines("MNH absent ou sans aucune valeur : dalle sans donnée (jamais comblée)", none_path)
+    writeLines(c("MNH absent ou sans aucune valeur : dalle sans donnée (jamais comblée)",
+               "pour la redemander : effacer ce fichier puis relancer prepare"), none_path)
     return(list(state = "sans_donnee", raw_bytes = raw_bytes, resumed = FALSE))
   }
   h0 <- aggregate_h0(chm, tile_template(t, res), report = NULL)
@@ -126,7 +140,10 @@ process_chm_tile <- function(cfgp, t, res, tiles_dir, report = NULL) {
 }
 
 #' Écrit une bande de lignes dans un raster en cours d'écriture (matrice lignes x colonnes).
-strip_values <- function(r, m) as.vector(t(m))
+strip_values <- function(m) as.vector(t(m))
+
+#' Valeurs d'un raster en matrice lignes x colonnes.
+mat <- function(r) matrix(terra::values(r, mat = FALSE), nrow = terra::nrow(r), byrow = TRUE)
 
 #' Prépare une zone par dalles (mode « ser »). Mêmes sorties que prepare_grid() pour grid.tif,
 #' forest_mask.tif, ser.tif, ser.csv, h0.tif ; ni dtm, ni chm_date, ni gradients, ni stand_map.
@@ -203,7 +220,6 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
       cols <- round((t$cx0 - terra::xmin(tmpl)) / res) + seq_len(terra::ncol(tt))
       box <- sf::st_as_sfc(sf::st_bbox(c(xmin = t$x, ymin = t$yt - cfgp$tile_m, xmax = t$x + cfgp$tile_m, ymax = t$yt), crs = sf::st_crs(2154)))
       near <- which(lengths(sf::st_intersects(mask_geom, box)) > 0L)
-      mat <- function(r) matrix(terra::values(r, mat = FALSE), nrow = terra::nrow(r), byrow = TRUE)
       # masque forestier de la dalle
       if (length(near) > 0L) {
         mk <- mask_sf[near, ]
@@ -241,9 +257,9 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
       mH[, cols] <- hm
     }
     terra::writeValues(rg, rep(1, nr * ncol_g), row0, nr)
-    terra::writeValues(rf, strip_values(rf, mF), row0, nr)
-    terra::writeValues(rs, strip_values(rs, mS), row0, nr)
-    terra::writeValues(rh, strip_values(rh, mH), row0, nr)
+    terra::writeValues(rf, strip_values(mF), row0, nr)
+    terra::writeValues(rs, strip_values(mS), row0, nr)
+    terra::writeValues(rh, strip_values(mH), row0, nr)
   }
   for (r in list(rg, rf, rs, rh)) terra::writeStop(r)
   closed <- TRUE

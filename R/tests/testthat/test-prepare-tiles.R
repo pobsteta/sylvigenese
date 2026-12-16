@@ -21,7 +21,10 @@ dalles_locales <- function(tile_m, iign = FALSE, fonction = NULL, sans = charact
       t <- terra::crop(chm, terra::ext(x, x + tile_m, yt - tile_m, yt))
     } else {
       t <- terra::rast(xmin = x, xmax = x + tile_m, ymin = yt - tile_m, ymax = yt, resolution = 0.5, crs = "EPSG:2154")
-      terra::values(t) <- fonction(terra::xFromCell(t, seq_len(terra::ncell(t))) - if (iign) 0.25 else 0)
+      # les centres vrais sont ceux de l'emprise décalée : x - 0,25 et y + 0,25 par rapport à l'emprise posée ici
+      cel <- seq_len(terra::ncell(t))
+      terra::values(t) <- fonction(terra::xFromCell(t, cel) - if (iign) 0.25 else 0,
+                                   terra::yFromCell(t, cel) + if (iign) 0.25 else 0)
     }
     if (iign) terra::ext(t) <- c(x - 0.25, x + tile_m - 0.25, yt - tile_m + 0.25, yt + 0.25)
     terra::writeRaster(t, file.path(dir, sprintf("mnh_%s.tif", nm)), overwrite = TRUE)
@@ -64,17 +67,93 @@ test_that("le mode par dalles passe le vrai validateur", {
   expect_no_error(suppressMessages(prepare_grid(z, cfg_dalles(dalles_locales(500), 500))))
 })
 
-test_that("dalles de l'IGN décalées d'un demi-pixel : chaque pixel va à la cellule qui contient son centre", {
+test_that("dalles de l'IGN décalées d'un demi-pixel : chaque pixel va à la cellule qui contient son centre (x et y)", {
   z <- zone_t()
-  f <- function(x) (x - 700000) / 10
+  f <- function(x, y) (x - 700000) / 10 + (y - 6500000) / 7
   cfg <- cfg_dalles(dalles_locales(200, iign = TRUE, fonction = f))
   suppressMessages(prepare_grid(z, cfg, validate = FALSE))
   h0 <- terra::rast(file.path(z, "h0.tif"))
-  # centres des pixels de la cellule [x0, x0 + 20[ : x0, x0 + 0,5, ..., x0 + 19,5 (40 valeurs)
-  attendu <- function(x0) unname(stats::quantile(f(x0 + 0.5 * (0:39)), 0.95, type = 7))
-  for (x0 in c(700000, 700020, 700400, 700980)) {
-    expect_equal(terra::extract(h0, cbind(x0 + 10, 6500500))[1, 1], attendu(x0), tolerance = 1e-5, info = as.character(x0))
+  # centres de la cellule [x0, x0 + 20[ x ]y0, y0 + 20] : x0 + 0,5 k (k = 0..39), y0 + 0,5 k (k = 1..40) ;
+  # un centre sur une limite va vers l'est en x et vers le sud en y
+  attendu <- function(x0, y0) {
+    g <- expand.grid(x = x0 + 0.5 * (0:39), y = y0 + 0.5 * (1:40))
+    unname(stats::quantile(f(g$x, g$y), 0.95, type = 7))
   }
+  for (p in list(c(700000, 6500000), c(700020, 6500100), c(700400, 6500500), c(700980, 6500980))) {
+    expect_equal(terra::extract(h0, cbind(p[1] + 10, p[2] + 10))[1, 1], attendu(p[1], p[2]),
+                 tolerance = 1e-5, info = paste(p, collapse = " "))
+  }
+})
+
+test_that("emprise du GetMap : décalée d'un demi-pixel comme aggregate_h0 la lit", {
+  b <- chm_wms_bbox(862000, 6951000, 1000)
+  expect_equal(b, c(861999.75, 6950000.25, 862999.75, 6951000.25))   # xmin, ymin, xmax, ymax
+  # la même emprise, posée sur une grille de 20 m, est acceptée comme décalage d'un demi-pixel
+  r <- terra::rast(xmin = b[1], xmax = b[3], ymin = b[2], ymax = b[4], resolution = 0.5, crs = GRID_CRS)
+  terra::values(r) <- 1
+  tmpl <- terra::rast(xmin = 862000, xmax = 863000, ymin = 6950000, ymax = 6951000, resolution = 20, crs = GRID_CRS)
+  expect_no_error(h <- aggregate_h0(r, tmpl))
+  expect_true(all(terra::values(h) == 1))
+})
+
+test_that("une réponse WMS toute NaN (dalle absente de l'IGN) est une dalle sans donnée, jamais agrégée à 0", {
+  dalles <- dalles_locales(200)
+  f <- file.path(dalles, "mnh_700200_6500800.tif")
+  r <- terra::rast(f); terra::values(r) <- NaN
+  tmp <- tempfile(fileext = ".tif"); terra::writeRaster(r, tmp); file.copy(tmp, f, overwrite = TRUE)
+  z <- zone_t()
+  suppressMessages(prepare_grid(z, cfg_dalles(dalles), validate = FALSE))
+  expect_true(is.na(terra::extract(terra::rast(file.path(z, "h0.tif")), cbind(700300, 6500700))[1, 1]))
+  expect_true(file.exists(file.path(z, "prepare_tiles", "sans_donnee_700200_6500800.txt")))
+})
+
+test_that("Couchey (données hors dépôt) : le mode par dalles redonne le mode complet", {
+  src <- Sys.getenv("SYLVIGENESE_COUCHEY", unset = file.path(racine_t, "data", "couchey", "inputs"))
+  skip_if(!all(file.exists(file.path(src, c("chm.tif", "forest_mask.gpkg", "ser.gpkg")))),
+          paste0("données de Couchey absentes (", src, ") : hors dépôt, selon la convention du projet ; variable SYLVIGENESE_COUCHEY pour un autre emplacement"))
+  z1 <- tempfile("couchey1_"); z2 <- tempfile("couchey2_")
+  # mode complet : toutes les entrées de Couchey, par lien (lecture seule ; prepare n'écrit que sous la zone)
+  dir.create(z1); file.symlink(normalizePath(src), file.path(z1, "inputs"))
+  dir.create(file.path(z2, "inputs"), recursive = TRUE)
+  file.copy(file.path(src, c("forest_mask.gpkg", "ser.gpkg")), file.path(z2, "inputs"))
+  chm <- terra::rast(file.path(src, "chm.tif"))
+  tuiles <- tempfile("dalles_couchey_"); dir.create(tuiles)
+  transit <- tempfile("transit_")
+  on.exit(unlink(c(z1, z2, tuiles, transit), recursive = TRUE), add = TRUE)
+  tm <- 1000
+  e <- terra::ext(chm)
+  # le MNH de Couchey est dans la convention de l'IGN (décalé d'un demi-pixel) : les dalles le sont aussi
+  for (x in seq(floor(e$xmin / tm) * tm, e$xmax - 1e-6, by = tm)) for (yt in seq(ceiling(e$ymax / tm) * tm, e$ymin + 1e-6, by = -tm)) {
+    d <- terra::ext(max(x - 0.25, e$xmin), min(x + tm - 0.25, e$xmax), max(yt - tm + 0.25, e$ymin), min(yt + 0.25, e$ymax))
+    if (d$xmin >= d$xmax || d$ymin >= d$ymax) next
+    terra::writeRaster(terra::crop(chm, d), file.path(tuiles, sprintf("mnh_%.0f_%.0f.tif", x, yt)))
+  }
+  cfg0 <- read_config(file.path(racine_t, "config.yml"))
+  suppressMessages(prepare_grid(z1, cfg0, validate = FALSE))
+  suppressMessages(prepare_grid(z2, cfg_dalles(tuiles, tm, transit), validate = FALSE))
+  # grille et SER : identiques au bit près
+  for (f in c("grid.tif", "ser.tif")) expect_identical(val(z1, f), val(z2, f), info = f)
+  # masque : terra::rasterize(cover = TRUE) sous-échantillonne selon la fenêtre ; seules des cellules au ras du seuil
+  # de 50 % peuvent changer (mesuré sur Couchey : 22 cellules sur 88 084, parts exactes de 48 % à 53 %)
+  m1 <- val(z1, "forest_mask.tif"); m2 <- val(z2, "forest_mask.tif")
+  diff <- which(m1 != m2)
+  expect_lt(length(diff), 0.001 * length(m1))
+  if (length(diff) > 0L) {
+    g <- terra::rast(file.path(z1, "forest_mask.tif"))
+    u <- sf::st_union(sf::st_geometry(read_layer_2154(file.path(src, "forest_mask.gpkg"), "forest_mask")))
+    for (k in diff) {
+      xy <- terra::xyFromCell(g, k)
+      box <- sf::st_as_sfc(sf::st_bbox(c(xmin = xy[1] - 10, ymin = xy[2] - 10, xmax = xy[1] + 10, ymax = xy[2] + 10), crs = sf::st_crs(2154)))
+      share <- as.numeric(sf::st_area(sf::st_intersection(box, u))) / 400
+      expect_true(share > 0.45 && share < 0.55, info = paste("cellule", k, "part exacte", share))
+    }
+  }
+  # h0 : identique là où la dalle a été traitée ; une cellule sans h0 dans le mode par dalles est hors de toute dalle qui touche le masque
+  h1 <- val(z1, "h0.tif"); h2 <- val(z2, "h0.tif")
+  ok <- !is.na(h2)
+  expect_identical(h1[ok], h2[ok])
+  expect_true(all(m2[!ok & !is.na(h1)] == 0))
+  expect_length(list.files(transit), 0L)
 })
 
 test_that("une dalle brute est effacée du transit, même quand l'agrégation échoue", {
