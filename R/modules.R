@@ -60,15 +60,13 @@ run_prepare <- function(config_path = "config.yml", depends_on = NULL) {
     # la première écriture (grid.tif, ...) : une entrée refusée ne laisse aucune sortie à moitié
     # produite. Les signalements IFN vont dans le même rapport_prepare.html que ceux de la grille.
     report <- new_report()
-    if (!is.null(cfg$prepare)) {
-      # Mode par dalles (ADR 0011) : grille, masque, SER, h0 seulement ; l'IFN, les peuplements et
-      # les arbres relèvent d'autres passes (plan c20-donnees-d-entree.md §8).
-      prepare_grid(zone_dir, cfg, report = report)
-      return(invisible(NULL))
-    }
-    ifn <- prepare_ifn_check(zone_dir, report)
-    stands <- prepare_stands_check(zone_dir)
+    # Mode par dalles (ADR 0011) : grille, masque, SER, h0 seulement ; l'IFN, les peuplements et
+    # les arbres relèvent d'autres passes (plan c20-donnees-d-entree.md §8) : aucun contrôle IFN.
+    par_dalles <- !is.null(cfg$prepare)
+    ifn <- if (!par_dalles) prepare_ifn_check(zone_dir, report)
+    stands <- if (!par_dalles) prepare_stands_check(zone_dir)
     prepare_grid(zone_dir, cfg, report = report)
+    if (par_dalles) return(invisible(NULL))
     # Station aux placettes (mission 024) : après la grille, dont elle lit ser.tif et ser.csv ; ses
     # lignes « IFN : station » s'ajoutent au même rapport, réécrit ensuite.
     prepare_ifn(zone_dir, checked = ifn, report = report)
