@@ -56,11 +56,18 @@ dalle en cours** ; ce mode n'existe que si `config.yml` le demande **expliciteme
   `chm_date.tif`, en passe suivante.
 - **Emprise du GetMap** : fonction pure `chm_wms_bbox`, testée ([X−0,25 ; X+L−0,25] × [Y−L+0,25 ; Y+0,25]) et acceptée par `aggregate_h0`.
 
+- **Masque forestier : écart mesuré sur Couchey.** Mode par dalles contre mode complet : **22 cellules sur 88 084 (0,025 %)** diffèrent, toutes
+  au ras du seuil (part de forêt exacte, calculée avec `sf`, de 48 % à 53 %). Seules 3 des 22 sont sur la première ou dernière ligne ou colonne
+  d'une dalle ; rasteriser chaque dalle sur une fenêtre élargie d'une maille de 20 m de chaque côté, puis découper, en laisse encore 18 : ce n'est
+  pas un effet de bord, la cause est `terra::rasterize(cover = TRUE)`, dont le sous-échantillonnage dépend de la fenêtre rasterisée (déjà dit au
+  code de `forest_by_share`). Le correctif n'est donc pas gardé ; le mode complet n'est pas touché. Grille, SER et h0 sont identiques au bit près.
+
 ## Points à trancher par Pascal (choix de `dev`, gardés en l'état)
 
 1. **Dalle qui ne touche aucun polygone du masque forestier** : non téléchargée, `h0` au nodata, comptée au rapport (économie sur le rectangle
    de C20). Autre choix : tout le rectangle, au prix de ~4 fois plus de dalles.
 2. **`run_prepare` en mode « ser »** : ne fait que la grille (ni IFN, ni peuplements, ni arbres : autres passes).
+3. **Masque** : accepter l'écart de 0,025 % aux cellules à 50 % (test borné), ou remplacer `cover = TRUE` par une part exacte par cellule (change aussi le mode complet : décision de sens, hors de cette PR).
 
 ## Réversibilité
 

@@ -39,6 +39,20 @@ cfg_dalles <- function(dir, tile_m = 200, transit = tempfile("transit_")) {
   cfg
 }
 
+# Cellules (ordre de terra::values) des dalles dont un h0 de dalle existe sous prepare_tiles/
+tuile_traitee <- function(z, tm, h2) {
+  g <- terra::rast(file.path(z, "h0.tif"))
+  xy <- terra::xyFromCell(g, seq_len(terra::ncell(g)))
+  nom <- paste0("h0_", sprintf("%.0f_%.0f", floor(xy[, 1] / tm) * tm, ceiling(xy[, 2] / tm) * tm), ".tif")
+  nom %in% list.files(file.path(z, "prepare_tiles"), "^h0_.*[.]tif$")
+}
+
+# Remplace une fonction de l'environnement global (où R/*.R est lu) le temps du test (local_mocked_bindings veut un paquet).
+remplacer <- function(nom, f, env = globalenv(), cadre = parent.frame()) {
+  ancien <- get(nom, envir = env); assign(nom, f, envir = env)
+  withr::defer(assign(nom, ancien, envir = env), envir = cadre)
+}
+
 val <- function(z, f) terra::values(terra::rast(file.path(z, f)), mat = FALSE)
 
 test_that("zone fictive : le mode par dalles redonne grille, masque, SER et h0 du mode complet", {
@@ -107,6 +121,31 @@ test_that("une réponse WMS toute NaN (dalle absente de l'IGN) est une dalle san
   expect_true(file.exists(file.path(z, "prepare_tiles", "sans_donnee_700200_6500800.txt")))
 })
 
+test_that("WMS : une réponse vide est redemandée ; trois réponses vides font une dalle sans donnée", {
+  t <- data.frame(x = 700000, yt = 6501000, cx0 = 700000, cx1 = 700200, cy0 = 6500800, cy1 = 6501000)
+  reponse <- function(dest, valeur) {
+    r <- terra::rast(xmin = 699999.75, xmax = 700199.75, ymin = 6500800.25, ymax = 6501000.25, resolution = 0.5, crs = "EPSG:2154")
+    terra::values(r) <- valeur; terra::writeRaster(r, dest, overwrite = TRUE); TRUE
+  }
+  cfgp <- function() list(tile_m = 200, transit_dir = tempfile("transit_"), chm_source = list(kind = "wms"))
+  appels <- 0
+  remplacer("pause_wms", function(secondes) NULL)
+  # NaN puis valide : agrégée
+  remplacer("fetch_chm_tile", function(src, t, tile_m, dest) { appels <<- appels + 1; reponse(dest, if (appels == 1) NaN else 7) })
+  td <- tempfile("tuiles_"); dir.create(td)
+  expect_identical(process_chm_tile(cfgp(), t, 20, td)$state, "agregee")
+  expect_equal(appels, 2)
+  expect_true(file.exists(file.path(td, "h0_700000_6501000.tif")))
+  # trois NaN : marqueur
+  appels <- 0
+  remplacer("fetch_chm_tile", function(src, t, tile_m, dest) { appels <<- appels + 1; reponse(dest, NaN) })
+  td2 <- tempfile("tuiles_"); dir.create(td2)
+  expect_identical(process_chm_tile(cfgp(), t, 20, td2)$state, "sans_donnee")
+  expect_equal(appels, 3)
+  expect_true(file.exists(file.path(td2, "sans_donnee_700000_6501000.txt")))
+  expect_false(file.exists(file.path(td2, "h0_700000_6501000.tif")))
+})
+
 test_that("Couchey (données hors dépôt) : le mode par dalles redonne le mode complet", {
   src <- Sys.getenv("SYLVIGENESE_COUCHEY", unset = file.path(racine_t, "data", "couchey", "inputs"))
   skip_if(!all(file.exists(file.path(src, c("chm.tif", "forest_mask.gpkg", "ser.gpkg")))),
@@ -148,11 +187,14 @@ test_that("Couchey (données hors dépôt) : le mode par dalles redonne le mode 
       expect_true(share > 0.45 && share < 0.55, info = paste("cellule", k, "part exacte", share))
     }
   }
-  # h0 : identique là où la dalle a été traitée ; une cellule sans h0 dans le mode par dalles est hors de toute dalle qui touche le masque
+  # aucune dalle sans donnée ; h0 : identique sur toutes les cellules des dalles traitées (NaN compris) ; une cellule sans h0
+  # dans le mode par dalles est hors de toute dalle qui touche le masque
+  expect_length(list.files(file.path(z2, "prepare_tiles"), "^sans_donnee_"), 0L)
   h1 <- val(z1, "h0.tif"); h2 <- val(z2, "h0.tif")
-  ok <- !is.na(h2)
-  expect_identical(h1[ok], h2[ok])
-  expect_true(all(m2[!ok & !is.na(h1)] == 0))
+  traitee <- tuile_traitee(z2, tm, h2)
+  expect_true(any(traitee))
+  expect_identical(h1[traitee], h2[traitee])
+  expect_true(all(m2[!traitee] == 0))
   expect_length(list.files(transit), 0L)
 })
 

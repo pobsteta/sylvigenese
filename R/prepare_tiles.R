@@ -64,6 +64,9 @@ tile_template <- function(t, res) {
   terra::rast(xmin = t$cx0, xmax = t$cx1, ymin = t$cy0, ymax = t$cy1, resolution = res, crs = GRID_CRS)
 }
 
+#' Pause entre deux demandes d'une même dalle (fonction à part pour que les tests la neutralisent).
+pause_wms <- function(secondes) Sys.sleep(secondes)
+
 #' Emprise du GetMap d'une dalle (xmin, ymin, xmax, ymax), convention de l'IGN que lit aggregate_h0 : décalée
 #' d'un demi-pixel de 0,25 m vers l'ouest en x et vers le nord en y : [x - 0,25 ; x + L - 0,25] x
 #' [yt - L + 0,25 ; yt + 0,25] (x : bord ouest, yt : bord nord de la dalle, L : côté).
@@ -125,7 +128,7 @@ process_chm_tile <- function(cfgp, t, res, tiles_dir) {
       if (is.na(mx)) empty <- TRUE
     }
     if (!empty || essai == essais) break
-    unlink(raw); Sys.sleep(2 * essai)
+    unlink(raw); pause_wms(2 * essai)
   }
   if (empty) {
     writeLines(c("MNH absent ou sans aucune valeur : dalle sans donnée (jamais comblée)",
@@ -139,7 +142,8 @@ process_chm_tile <- function(cfgp, t, res, tiles_dir) {
   list(state = "agregee", raw_bytes = raw_bytes, resumed = FALSE)
 }
 
-#' Écrit une bande de lignes dans un raster en cours d'écriture (matrice lignes x colonnes).
+#' Valeurs d'une bande de dalles (matrice lignes x colonnes), à la suite, ligne par ligne : l'ordre attendu
+#' par terra::writeValues.
 strip_values <- function(m) as.vector(t(m))
 
 #' Valeurs d'un raster en matrice lignes x colonnes.
