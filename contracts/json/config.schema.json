@@ -40,6 +40,28 @@
         }
       }
     },
+    "prepare": {
+      "description": "mode de prepare par dalles (ADR 0011) ; absent = mode complet, inchangé. Toutes les clés sont obligatoires : aucune valeur par défaut silencieuse",
+      "type": "object",
+      "required": ["mode", "tile_m", "transit_dir", "chm_source"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"description": "seul mode par dalles : « ser » (grille, masque forestier, SER, h0 ; entrées inutiles à la SER non lues)", "const": "ser"},
+        "tile_m": {"description": "côté d'une dalle en mètres, multiple de la maille (1000 pour le MNH de l'IGN)", "type": "integer", "minimum": 20},
+        "transit_dir": {"description": "dossier de transit du MNH brut : une dalle brute à la fois, effacée après agrégation", "type": "string", "minLength": 1},
+        "chm_source": {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "if": {"properties": {"kind": {"const": "dossier"}}},
+          "then": {"required": ["dir"]},
+          "properties": {
+            "kind": {"description": "« wms » : GetMap du MNH LiDAR HD de l'IGN ; « dossier » : dalles locales mnh_<x>_<y>.tif (x = bord ouest, y = bord nord de la dalle, en mètres)", "enum": ["wms", "dossier"]},
+            "dir": {"description": "dossier des dalles locales (kind « dossier »)", "type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
     "management": {
       "description": "gestion sylvicole : aucune en v1 (spec §6)",
       "const": "none"

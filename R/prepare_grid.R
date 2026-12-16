@@ -587,6 +587,8 @@ stand_map_values <- function(stand_id) {
 #' fichiers écrits. Arrête avec un message en français à la première entrée refusée. `report` :
 #' rapport de prepare, déjà porteur des signalements de l'IFN quand `run_prepare()` l'a rempli.
 prepare_grid <- function(zone_dir, cfg, validate = TRUE, report = new_report()) {
+  # Mode par dalles : explicite (bloc `prepare` de config.yml, ADR 0011), jamais pris en silence.
+  if (!is.null(cfg$prepare)) return(prepare_grid_ser(zone_dir, cfg, validate, report))
   res <- cfg$grid$resolution_m
   if (is.null(res) || !is.numeric(res) || res <= 0) {
     stop("config.yml : grid.resolution_m manquante ou invalide", call. = FALSE)
