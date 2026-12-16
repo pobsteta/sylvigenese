@@ -60,6 +60,12 @@ run_prepare <- function(config_path = "config.yml", depends_on = NULL) {
     # la première écriture (grid.tif, ...) : une entrée refusée ne laisse aucune sortie à moitié
     # produite. Les signalements IFN vont dans le même rapport_prepare.html que ceux de la grille.
     report <- new_report()
+    if (!is.null(cfg$prepare)) {
+      # Mode par dalles (ADR 0011) : grille, masque, SER, h0 seulement ; l'IFN, les peuplements et
+      # les arbres relèvent d'autres passes (plan c20-donnees-d-entree.md §8).
+      prepare_grid(zone_dir, cfg, report = report)
+      return(invisible(NULL))
+    }
     ifn <- prepare_ifn_check(zone_dir, report)
     stands <- prepare_stands_check(zone_dir)
     prepare_grid(zone_dir, cfg, report = report)
