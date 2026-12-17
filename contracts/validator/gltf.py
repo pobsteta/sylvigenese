@@ -19,7 +19,8 @@ Règles, dans l'ordre où le message les dit :
 - nom `<espar>_<stade>.glb`, ou `generique_<groupe>.glb` (repli signalé, Q3) ; le code espar est
   celui de `contracts/species.csv`, avec un modèle propre (`tarif_nemeton_code` non vide) ; **un
   code qui en partage un autre est un alias** et n'a pas de fichier propre (pas de doublon, M2) ;
-  `extras` redit l'essence, le stade et l'essence du générateur du nom.
+  `extras` redit l'essence, le stade, l'essence du générateur et le groupe (colonne `groupe` de
+  species.csv, version 0.2 du contrat, mission 110) du nom.
 
 Le glTF-Validator de Khronos n'est pas appelé ici : il s'ajoute au job `m6` de la CI (plan T4).
 """
@@ -55,6 +56,11 @@ def species_rows():
     """Lignes de contracts/species.csv, dans l'ordre du fichier."""
     with open(CONTRACTS_DIR / "species.csv", encoding="utf-8", newline="") as f:
         return list(csv.DictReader(f))
+
+
+def species_group(espar):
+    """Groupe (colonne `groupe` de species.csv) d'un code espar ; None s'il est absent."""
+    return next((r["groupe"] for r in species_rows() if r["espar"] == espar), None)
 
 
 def model_owner(espar):
@@ -423,7 +429,8 @@ def check_name(stem, gltf, findings):
     if owner != species:
         findings.error(f"{stem}.glb : le code {species} est un alias de {owner} (même essence "
                        f"{essence}) : pas de doublon, le modèle est {owner}_{stage}.glb")
-    for key, expected in (("species", species), ("stage", stage), ("essence_generateur", essence)):
+    for key, expected in (("species", species), ("stage", stage), ("essence_generateur", essence),
+                          ("groupe", species_group(species))):
         if extras.get(key) != expected:
             findings.error(f"extras.{key} = {extras.get(key)!r}, {expected!r} attendu d'après le nom "
                            f"{stem}.glb et species.csv")

@@ -3,7 +3,9 @@
 Étape du BRIEF codée : §4 (un `.glb` par essence et stade, `<species>_<stage>.glb`), §9 (arbres synthétiques
 provisoires), spec §2 et §9 ; ADR 0007 (choix 2 à 5) ; plan `docs/plans/m6a.md` T1, T2, T12 et les décisions
 de Pascal Q2 (feuillage en cartes, couleur unie, provisoire), Q3 (essence sans exemplaire : modèle générique
-feuillu ou résineux, signalé, jamais un emprunt). Missions 028 (modèles génériques) et 070.
+feuillu ou résineux, signalé, jamais un emprunt). Missions 028 (modèles génériques) et 070. Mission 110 : tout
+modèle porte `extras.groupe` (feuillu ou résineux, colonne `groupe` de species.csv), exemplaires compris ; la vue
+en tire les textures d'illustration de sa famille (contrat assets.tree_model 0.2).
 
 - Un seul constructeur de maillage (`lod.py`), deux sorties (T1) : le `.glb` de `assets/trees/` (les trois
   niveaux, `MSFT_lod`) et le contenu `.gltf` des tuiles, qui reprend les MÊMES sommets du niveau LOD2
@@ -286,6 +288,11 @@ def own_model(exemplar: exemplar_lib.Exemplar, model: exemplar_lib.SpeciesModel,
     if settings.card_size_m is None or not settings.color_by_group:
         raise ModuleError("config.yml : viewer.foliage.card_size_m et color_by_group sont exigés pour dessiner les "
                           "cartes de feuillage (Q2) des modèles du générateur")
+    if model.group not in GROUPS:
+        # mission 110 : la famille (feuillu ou résineux) vient de species.csv (colonne groupe), jamais devinée ; la vue
+        # en tire les textures d'illustration de l'écorce et du feuillage
+        raise ModuleError(f"contracts/species.csv : le code {model.code} ({exemplar.essence}) a pour groupe "
+                          f"{model.group!r} : {' ou '.join(GROUPS)} attendu (extras.groupe du modèle)")
     color = settings.color_by_essence.get(exemplar.essence) or settings.color_by_group.get(model.group)
     if color is None:
         raise ModuleError(f"config.yml : aucune couleur de feuillage pour {exemplar.essence} ni pour le groupe "
@@ -295,7 +302,7 @@ def own_model(exemplar: exemplar_lib.Exemplar, model: exemplar_lib.SpeciesModel,
     meta = exemplar.meta
     stem = f"{model.owner}_{exemplar.stage}"
     extras = {"species": model.owner, "stage": exemplar.stage, "source_commit": meta["source_commit"],
-              "essence_generateur": exemplar.essence, "D_cm": float(meta["D_cm"]), "H_m": float(meta["H_m"]),
+              "essence_generateur": exemplar.essence, "groupe": model.group, "D_cm": float(meta["D_cm"]), "H_m": float(meta["H_m"]),
               "hbh_m": float(meta["hbh_m"]), "Rh_m": float(meta["Rh_m"]), "graine": exemplar.seed,
               "H_ref_m": measures["h_ref_m"], "rayon_houppier_ref_m": measures["r_ref_m"],
               "provisoire": True, "synthetique": True,

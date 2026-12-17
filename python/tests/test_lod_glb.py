@@ -173,6 +173,7 @@ def test_glb_trois_niveaux_msft_lod_et_extras(reg):
     assert doc["nodes"][0]["extras"]["MSFT_screencoverage"] == COVER
     extras = doc["extras"]
     assert extras["species"] == "09" and extras["stage"] == "mature" and extras["essence_generateur"] == "Fagus_sylvatica"
+    assert extras["groupe"] == "feuillu", "mission 110 : la famille de species.csv, exigée par le contrat 0.2"
     assert extras["source_commit"] == "0000000" and extras["graine"] == 7 and extras["synthetique"] is True
     assert extras["D_cm"] == 30.0 and extras["H_m"] == 24.0 and extras["b_cible"] == 1.0
     assert extras["H_ref_m"] == pytest.approx(24.0, rel=0.01) and extras["rayon_houppier_ref_m"] > 0
@@ -290,6 +291,16 @@ def test_resolution_du_modele_alias_generique_et_jamais_un_emprunt(tmp_path):
     assert reg.resolve("10", "mature") == ("generique_feuillu", "generic")    # châtaignier : aucun modèle du générateur
     with pytest.raises(ModuleError, match="absente de contracts/species.csv"):
         reg.resolve("99Z", "mature")
+
+
+def test_le_groupe_vient_de_species_csv_et_un_groupe_inconnu_est_refuse(tmp_path):
+    """Mission 110 : extras.groupe de chaque modèle d'exemplaire = colonne groupe de species.csv, jamais devinée."""
+    F.write(tmp_path, "Abies_alba", "old")
+    reg = registry(tmp_path)
+    assert reg.model("61_old").extras["groupe"] == "resineux"
+    sans = exemplars.SpeciesModel("61", "Abies_alba", "61", "")
+    with pytest.raises(ModuleError, match=r"groupe ''.*feuillu ou resineux attendu"):
+        models.own_model(reg.exemplars[("Abies_alba", "old")], sans, reg.settings)
 
 
 def test_reglages_absents_ou_incoherents_sont_des_erreurs():

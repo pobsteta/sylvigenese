@@ -68,7 +68,7 @@ func test_une_cle_d_affichage_retiree_est_nommee() -> void:
 		return
 	# clés dont le nom est unique dans le bloc : la ligne retirée est la seule de ce nom
 	for chemin in ["camera.eye_height_m", "camera.speed_m_s", "camera.fast_factor", "camera.mouse_sensitivity", "camera.pitch_limit_rad", "camera.key_turn_rad_s", "seedlings.generic_radius_over_height",
-			"sun.elevation_deg", "hud.title_font_size", "hud.state_height_px", "hud.margin_px", "grass.wind_noise_frequency", "lod.chunk_m"]:
+			"sun.elevation_deg", "hud.title_font_size", "hud.state_height_px", "hud.margin_px", "grass.trample_radius_m", "lod.chunk_m"]:
 		var feuille := str(chemin).get_slice(".", 1)
 		var lignes := []
 		var retirees := 0

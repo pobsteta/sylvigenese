@@ -152,12 +152,15 @@ func test_le_bois_et_le_feuillage_ont_des_couleurs_distinctes() -> void:
 	var view: Node3D = V.new()
 	view.cfg = _config()
 	add_child_autofree(view)
-	var res := _two_surface_res()
+	var res: Dictionary = view._load_model(ProjectSettings.globalize_path(FIXTURES + "arbre_ecorce_feuillage.glb"))   # famille lue (110)
+	assert_true(res["ok"], str(res["error"]))
 	view.paint_model(res)
 	for lv in res["levels"]:
 		var mesh: Mesh = lv["mesh"]
-		var wood := (mesh.surface_get_material(0) as StandardMaterial3D).albedo_color
-		var leaf := (mesh.surface_get_material(1) as StandardMaterial3D).albedo_color
+		# mission 109 : matériau du vent de la démo (ShaderMaterial) ; mission 110 : la couleur reste dans albedo_color, en
+		# modulation de la texture de la famille
+		var wood: Color = (mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter("albedo_color")
+		var leaf: Color = (mesh.surface_get_material(1) as ShaderMaterial).get_shader_parameter("albedo_color")
 		assert_ne(wood, leaf, "le tronc n'a pas la couleur du feuillage")
 		assert_eq(wood, Color(str(view.cfg["wood"]["color"])), "le bois : viewer.wood.color")
 		assert_eq(leaf, Color("#4f7a32"), "les cartes : extras.feuillage.couleur du modèle")

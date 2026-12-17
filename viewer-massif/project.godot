@@ -24,6 +24,21 @@ rendering_device/fallback_to_opengl3=true
 
 [shader_globals]
 
+; Mission 109 : vent des arbres (shaders/tree_wind.gdshader, copié de godot-forest-demo). Valeurs nulles ici : la vue les
+; pose au démarrage depuis config.yml (viewer.wind : direction, speed, strength), sans valeur de repli.
+gnd_wind_direction={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+gnd_wind_speed={
+"type": "float",
+"value": 0.0
+}
+gnd_wind_strength={
+"type": "float",
+"value": 0.0
+}
+
 sgt_player_position={
 "type": "vec3",
 "value": Vector3(100000, 100000, 100000)
@@ -40,17 +55,19 @@ sgt_motion_texture={
 "type": "sampler2D",
 "value": ""
 }
+; Vent de l'herbe (sgt_wind_direction, sgt_wind_strength, sgt_wind_turbulence) : valeurs nulles ici, la vue les pose au
+; démarrage depuis config.yml (viewer.grass.wind ; relecture de la PR #33). sgt_wind_movement reste à zéro, comme dans la démo.
 sgt_wind_direction={
 "type": "vec3",
-"value": Vector3(1, 0, 0)
+"value": Vector3(0, 0, 0)
 }
 sgt_wind_strength={
 "type": "float",
-"value": 0.15
+"value": 0.0
 }
 sgt_wind_turbulence={
 "type": "float",
-"value": 1.0
+"value": 0.0
 }
 sgt_wind_movement={
 "type": "vec3",
