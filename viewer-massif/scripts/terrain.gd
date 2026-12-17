@@ -24,35 +24,42 @@ static func height_at(block: Dictionary, x: float, y: float) -> float:
 	return lerpf(a, b, ty) - float(block["origin"]["z"])
 
 
-## Part du sol couverte par les houppiers, en chaque point (xs[c], ys[r]) de la grille du maillage (mission 278, sous-bois
-## selon le couvert) : somme des surfaces de houppier (disque de largeur cw) des arbres de hauteur >= `min_height_m` dont le
-## pied est à moins de `radius_m` du point, rapportée à la surface du disque de rayon `radius_m`, bornée à 1. Approximation
-## d'illustration (un houppier compte en entier ou pas du tout), calculée depuis les arbres déjà lus par la vue : rien n'est
-## écrit dans les résultats. Rend un tableau [r * xs.size() + c].
-static func cover_grid(trees: Array, xs: PackedFloat32Array, ys: PackedFloat32Array, radius_m: float, min_height_m: float) -> PackedFloat32Array:
-	var nc := xs.size()
-	var out := PackedFloat32Array()
-	out.resize(nc * ys.size())
-	var disc := PI * radius_m * radius_m
+## Couvert des houppiers en chaque sommet du maillage (mission 278, sous-bois selon le couvert). Par cellule de la maille du
+## bloc (ground.resolution_m, nx x ny) : surface des houppiers pi (cw/2)^2 des arbres de hauteur >= `min_height_m` dont le pied
+## tombe dans la cellule, divisée par la surface de la cellule, bornée à 1 ; un arbre n'est compté que dans sa cellule (sa
+## cellule est calculée directement : coût en O(nombre d'arbres)). Le sommet prend la moyenne des cellules voisines (3 x 3
+## autour de la cellule du sommet). Les sommets d'arête du bloc ne voient pas le bloc voisin : la moyenne n'y porte que sur
+## les cellules du bloc, une bande plus claire est possible aux jointures (laissé en l'état : illustration). Rien n'est écrit
+## dans les résultats. Rend un tableau [r * xs.size() + c], r et c comme dans build_mesh.
+static func cover_grid(trees: Array, xs: PackedFloat32Array, ys: PackedFloat32Array, res: float, nx: int, ny: int, min_height_m: float) -> PackedFloat32Array:
+	var cells := PackedFloat32Array()
+	cells.resize(nx * ny)
 	for t in trees:
 		if float(t["h"]) < min_height_m or float(t["cw"]) <= 0.0:
 			continue
-		var tx := float(t["x"])
-		var ty := float(t["y"])
-		var area := PI * pow(float(t["cw"]) / 2.0, 2.0)
-		for r in range(ys.size()):
-			if absf(ys[r] - ty) > radius_m:
-				continue
-			for c in range(nc):
-				if Vector2(xs[c] - tx, ys[r] - ty).length() <= radius_m:
-					out[r * nc + c] += area / disc
-	for i in range(out.size()):
-		out[i] = minf(out[i], 1.0)
+		var jx := clampi(floori(float(t["x"]) / res), 0, nx - 1)
+		var iy := clampi(floori(float(t["y"]) / res), 0, ny - 1)
+		cells[iy * nx + jx] += PI * pow(float(t["cw"]) / 2.0, 2.0) / (res * res)
+	for k in range(cells.size()):
+		cells[k] = minf(cells[k], 1.0)
+	var out := PackedFloat32Array()
+	out.resize(xs.size() * ys.size())
+	for r in range(ys.size()):
+		var cy := clampi(floori(ys[r] / res), 0, ny - 1)
+		for c in range(xs.size()):
+			var cx := clampi(floori(xs[c] / res), 0, nx - 1)
+			var sum := 0.0
+			var n := 0
+			for dy in range(maxi(cy - 1, 0), mini(cy + 1, ny - 1) + 1):
+				for dx in range(maxi(cx - 1, 0), mini(cx + 1, nx - 1) + 1):
+					sum += cells[dy * nx + dx]
+					n += 1
+			out[r * xs.size() + c] = sum / float(n)
 	return out
 
 
 ## Maillage du terrain en coordonnées de Godot (repère T6), relatif à l'origine du bloc ; les bords sont prolongés jusqu'à
-## l'arête du bloc pour que deux blocs voisins se touchent. `understory` ({radius_m, min_height_m, darkening}, vide : sol
+## l'arête du bloc pour que deux blocs voisins se touchent. `understory` ({min_height_m, darkening}, vide : sol
 ## uni) : la couleur de sommet vaut 1 - darkening x couvert, le sol s'assombrit sous les houppiers (mission 278).
 static func build_mesh(block: Dictionary, understory: Dictionary = {}) -> ArrayMesh:
 	var g: Dictionary = block["ground"]
@@ -69,7 +76,7 @@ static func build_mesh(block: Dictionary, understory: Dictionary = {}) -> ArrayM
 	ys.append(0.0)
 	var cover := PackedFloat32Array()
 	if not understory.is_empty():
-		cover = cover_grid(block["trees"], xs, ys, float(understory["radius_m"]), float(understory["min_height_m"]))
+		cover = cover_grid(block["trees"], xs, ys, res, nx, ny, float(understory["min_height_m"]))
 	var dark := float(understory["darkening"]) if not understory.is_empty() else 0.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

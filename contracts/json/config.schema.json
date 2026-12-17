@@ -504,7 +504,6 @@
           "type": "object",
           "required": [
             "color",
-            "understory_radius_m",
             "understory_min_height_m",
             "understory_darkening"
           ],
@@ -514,11 +513,6 @@
               "type": "string",
               "pattern": "^#[0-9a-f]{6}$",
               "description": "couleur unie du sol"
-            },
-            "understory_radius_m": {
-              "description": "rayon (m) du disque sur lequel le couvert des houppiers est mesuré autour d'un sommet du sol (mission 278, illustration)",
-              "type": "number",
-              "exclusiveMinimum": 0
             },
             "understory_min_height_m": {
               "description": "hauteur (m) à partir de laquelle un arbre compte dans le couvert du sous-bois",

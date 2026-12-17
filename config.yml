@@ -80,10 +80,9 @@ viewer:
     key_turn_rad_s: 1.2     # rotation au clavier (flèches), en radians par seconde
   ground:                   # illustration, non mesurée
     color: "#5c543d"
-    # mission 278 : sous-bois assombri selon le couvert local des houppiers (arbres déjà lus par la vue) ; SANS SOURCE, provisoire
-    understory_radius_m: 10       # disque (m) sur lequel le couvert est mesuré autour de chaque sommet du sol
+    # mission 278 : sous-bois assombri selon le couvert des houppiers par cellule de la maille du sol, moyenné sur 3 x 3 cellules (arbres déjà lus par la vue) ; SANS SOURCE, provisoire
     understory_min_height_m: 2    # hauteur (m) à partir de laquelle un arbre compte dans le couvert
-    understory_darkening: 0.6     # part retirée à la couleur du sol sous un couvert complet
+    understory_darkening: 0.6     # part retirée à la couleur du sol sous un couvert complet ; appliquée à la couleur de sommet, donc en linéaire (vertex_color_is_srgb non activé)
   sun:                      # illustration, non mesurée
     elevation_deg: 50
     azimuth_deg: 30
@@ -157,7 +156,7 @@ viewer:
     quality: "haut"         # préréglage appliqué : haut, moyen ou bas ; --quality <nom> le remplace ; Compatibility : bas
     presets:                # mêmes clés pour les trois ; haut = la démo (mission 278 : SDFGI rétabli, luminance 31 contre 39 dans la démo, sous-bois visible, mesuré sur m4_charge ; la 277 l'avait coupé à 7,2 avec la lumière d'avant ; la cause n'était pas le GPU) ; moyen : sans SDFGI ni SSIL ; bas : sans SDFGI, sans SSIL, sans brouillard volumétrique
       haut: {sdfgi: true, ssil: true, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
-      moyen: {sdfgi: false, ssil: false, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
+      moyen: {sdfgi: false, ssil: false, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: false, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
       bas: {sdfgi: false, ssil: false, ssao: false, volumetric_fog: false, fog: true, glow: true, color_correction: true, auto_exposure: false, sun_shafts: false, shadows: true, grass_interaction: false, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 100}   # shadow_max_distance_m 100 : SANS SOURCE, provisoire (la démo : 200)
     environment:            # materials/environment.tres de la démo ; mission 110 : lumière réglée pour un massif (valeurs de la démo citées)
       background_energy: 0.73

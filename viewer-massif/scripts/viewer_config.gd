@@ -13,7 +13,7 @@ const TreeTextures := preload("res://scripts/tree_textures.gd")
 const REQUIRED := [
 	"provisoire", "mention", "view.radius_m",
 	"camera.eye_height_m", "camera.fov_deg", "camera.far_m", "camera.speed_m_s", "camera.fast_factor", "camera.mouse_sensitivity", "camera.pitch_limit_rad", "camera.key_turn_rad_s",
-	"ground.color", "ground.understory_radius_m", "ground.understory_min_height_m", "ground.understory_darkening", "sun.elevation_deg", "sun.azimuth_deg",
+	"ground.color", "ground.understory_min_height_m", "ground.understory_darkening", "sun.elevation_deg", "sun.azimuth_deg",
 	"hud.title_font_size", "hud.title_color", "hud.state_font_size", "hud.title_outline_px", "hud.state_outline_px", "hud.outline_color", "hud.state_height_px", "hud.margin_px", "hud.top_margin_px", "hud.north_size_px", "hud.north_color", "hud.listed_models",
 	"grass.radius_m", "grass.recenter_distance_m", "grass.max_instances", "grass.blade_height_m", "grass.blades_per_m2_at_full_cover", "grass.color",
 	"grass.light_mode", "grass.alpha_scissor_threshold", "grass.backlight", "grass.scale_var", "grass.grass_strength", "grass.interactive_level_xz", "grass.interactive_level_y", "grass.interaction_texture_px", "grass.trample_radius_m", "grass.wind.direction.x", "grass.wind.direction.up", "grass.wind.direction.z", "grass.wind.strength", "grass.wind.turbulence",
@@ -57,7 +57,6 @@ const NUMBERS := {
 	"camera.key_turn_rad_s": {"type": "number", "exclusiveMinimum": 0},
 	"sun.elevation_deg": {"type": "number", "minimum": 0, "maximum": 90},
 	"sun.azimuth_deg": {"type": "number"},
-	"ground.understory_radius_m": {"type": "number", "exclusiveMinimum": 0},
 	"ground.understory_min_height_m": {"type": "number", "minimum": 0},
 	"ground.understory_darkening": {"type": "number", "minimum": 0, "maximum": 1},
 	"hud.title_font_size": {"type": "integer", "minimum": 1},

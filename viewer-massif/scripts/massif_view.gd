@@ -282,7 +282,7 @@ func _build_block(zone_dir: String, id: String) -> Dictionary:
 	root.position = Frame.block_to_godot(off.x, off.y, off.z)
 	add_child(root)
 	var ground := MeshInstance3D.new()
-	ground.mesh = Terrain.build_mesh(data, {"radius_m": float(cfg["ground"]["understory_radius_m"]), "min_height_m": float(cfg["ground"]["understory_min_height_m"]), "darkening": float(cfg["ground"]["understory_darkening"])})
+	ground.mesh = Terrain.build_mesh(data, {"min_height_m": float(cfg["ground"]["understory_min_height_m"]), "darkening": float(cfg["ground"]["understory_darkening"])})
 	var gm := StandardMaterial3D.new()
 	gm.vertex_color_use_as_albedo = true
 	gm.albedo_color = Color(str(cfg["ground"]["color"]))
