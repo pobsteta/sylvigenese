@@ -62,10 +62,10 @@ func test_la_texture_suit_la_famille_du_modele() -> void:
 		assert_false(_materiaux(feuillu, k)[1].get_shader_parameter("use_triplanar"), "cartes : UV")
 		assert_false(_materiaux(feuillu, k)[1].get_shader_parameter("fill_transparent"), "cartes : découpées")
 	assert_false(_materiaux(feuillu, 2)[1].get_shader_parameter("use_triplanar"), "croix : UV dans chaque plan")
-	assert_true(_materiaux(feuillu, 2)[1].get_shader_parameter("fill_transparent"), "croix : rien n'est découpé")
+	assert_false(_materiaux(feuillu, 2)[1].get_shader_parameter("fill_transparent"), "croix ajourée (mission 278) : vides découpés")
 	for k in range(3):
 		assert_true(_materiaux(resineux, k)[1].get_shader_parameter("use_triplanar"), "générique : houppier plein en triplanaire")
-		assert_true(_materiaux(resineux, k)[1].get_shader_parameter("fill_transparent"), "houppier plein : rien n'est découpé")
+		assert_false(_materiaux(resineux, k)[1].get_shader_parameter("fill_transparent"), "houppier ajouré (mission 278) : vides découpés")
 	assert_false(_materiaux(feuillu, 0)[0].get_shader_parameter("fill_transparent"))
 
 
@@ -163,9 +163,15 @@ func test_une_croix_qui_n_est_pas_faite_de_plans_verticaux_est_refusee() -> void
 func test_le_houppier_plein_suit_viewer_foliage_full_crown() -> void:
 	var T = need(TT)
 	var cfg := _config()
-	assert_eq(str(cfg["foliage"]["full_crown"]), "texture", "choix de l'orchestrateur par délégation de Pascal, 06/12/2026")
+	assert_eq(str(cfg["foliage"]["full_crown"]), "ajoure", "mission 278 : houppier ajouré (« texture » : choix du 06/12/2026, houppier plein)")
 	for kind in ["plein", "croix"]:
-		assert_true(T.look(cfg, "foliage", "feuillu", kind)["textured"])
+		var l: Dictionary = T.look(cfg, "foliage", "feuillu", kind)
+		assert_true(l["textured"])
+		assert_false(l["fill_transparent"], "%s ajouré : les vides de la texture sont découpés, pas remplis" % kind)
+	cfg["foliage"]["full_crown"] = "texture"
+	for kind in ["plein", "croix"]:
+		assert_true(T.look(cfg, "foliage", "feuillu", kind)["fill_transparent"], "%s plein : les vides prennent la couleur de l'essence" % kind)
+	assert_false(T.look(cfg, "foliage", "feuillu", "cartes")["fill_transparent"])
 	cfg["foliage"]["full_crown"] = "couleur_unie"
 	for kind in ["plein", "croix"]:
 		assert_false(T.look(cfg, "foliage", "feuillu", kind)["textured"], "%s : couleur unie" % kind)
