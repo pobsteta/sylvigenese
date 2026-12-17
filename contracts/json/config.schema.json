@@ -503,7 +503,9 @@
           "description": "apparence du sol (provisoire, illustration, non mesurée ; aucune valeur par défaut dans les scripts : clé absente = la vue s'arrête, code 3)",
           "type": "object",
           "required": [
-            "color"
+            "color",
+            "understory_min_height_m",
+            "understory_darkening"
           ],
           "additionalProperties": false,
           "properties": {
@@ -511,6 +513,17 @@
               "type": "string",
               "pattern": "^#[0-9a-f]{6}$",
               "description": "couleur unie du sol"
+            },
+            "understory_min_height_m": {
+              "description": "hauteur (m) à partir de laquelle un arbre compte dans le couvert du sous-bois",
+              "type": "number",
+              "minimum": 0
+            },
+            "understory_darkening": {
+              "description": "part de la couleur du sol retirée sous un couvert complet (0 : sol uni ; 1 : noir)",
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
             }
           }
         },
@@ -930,7 +943,8 @@
               "description": "houppier plein (modèles génériques) et croix de plans du LOD2 des modèles du générateur : texture d'illustration de la famille ou couleur unie de l'essence ; question posée à Pascal (relecture de la mission 110). Illustration, non mesurée.",
               "enum": [
                 "texture",
-                "couleur_unie"
+                "couleur_unie",
+                "ajoure"
               ]
             }
           }

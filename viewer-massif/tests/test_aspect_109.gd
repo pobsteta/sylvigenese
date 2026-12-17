@@ -75,15 +75,14 @@ func test_les_trois_prereglages_sont_lus_avec_les_memes_cles() -> void:
 		assert_eq(cles, attendues, "préréglage %s : les clés de PRESET_KEYS, ni plus ni moins" % nom)
 
 
-## Mission 277 : « haut » est la démo SAUF SDFGI, qui rend l'image presque noire sur Quadro K5100M (Vulkan, Godot 4.6.3 ;
-## capture : luminance moyenne 7 sur 255 avec SDFGI, 82 sans, zone m4_charge). Ce test verrouille ce choix : le remettre
-## à true doit être décidé, pas glissé.
-func test_haut_est_la_demo_sans_sdfgi_et_bas_coupe_sdfgi_ssil_et_le_brouillard_volumetrique() -> void:
+## Mission 277 : « haut » avait SDFGI coupé (image presque noire : luminance 7 sur 255 avec, 82 sans, zone m4_charge). Mission 278 :
+## après exposition, ambiance, écorce, sous-bois et houppiers ajourés rapprochés de la démo, SDFGI donne 31 (la démo : 39) avec
+## un sous-bois visible : « haut » est de nouveau la démo entière. Le recouper à false doit être décidé, pas glissé.
+func test_haut_est_la_demo_avec_sdfgi_et_bas_coupe_sdfgi_ssil_et_le_brouillard_volumetrique() -> void:
 	var cfg := _config()
 	var haut: Dictionary = cfg["render"]["presets"]["haut"]
 	var bas: Dictionary = cfg["render"]["presets"]["bas"]
-	assert_false(bool(haut["sdfgi"]), "haut : SDFGI coupé (image noire mesurée sur Quadro K5100M, mission 277)")
-	for k in ["ssil", "ssao", "volumetric_fog", "glow", "fog", "color_correction", "auto_exposure", "sun_shafts", "shadows"]:
+	for k in ["sdfgi", "ssil", "ssao", "volumetric_fog", "glow", "fog", "color_correction", "auto_exposure", "sun_shafts", "shadows"]:
 		assert_true(bool(haut[k]), "haut (la démo) : %s" % k)
 	for k in ["sdfgi", "ssil", "volumetric_fog"]:
 		assert_false(bool(bas[k]), "bas : sans %s" % k)
@@ -295,7 +294,7 @@ func test_l_environnement_suit_le_prereglage_et_les_valeurs_de_config() -> void:
 	assert_true(sky["ok"], str(sky["error"]))
 	var haut: Environment = R.environment(render, render["presets"]["haut"], sky["material"], "forward_plus")
 	var bas: Environment = R.environment(render, render["presets"]["bas"], sky["material"], "forward_plus")
-	assert_false(haut.sdfgi_enabled, "SDFGI coupé en haut (mission 277)")
+	assert_true(haut.sdfgi_enabled, "SDFGI rétabli en haut (mission 278)")
 	assert_true(haut.ssil_enabled and haut.volumetric_fog_enabled)
 	assert_false(bas.sdfgi_enabled or bas.ssil_enabled or bas.volumetric_fog_enabled)
 	assert_eq(haut.tonemap_mode, Environment.TONE_MAPPER_AGX)

@@ -13,7 +13,8 @@
 ##   une répétition tous les viewer.foliage.crown_triplanar_scale_m) ; un LOD2 qui n'est pas fait de plans verticaux est refusé ;
 ## - modèle générique (`extras.generique`) : houppier plein, texture du feuillage en projection triplanaire (coordonnées du monde).
 ## Houppier plein et croix du LOD2 : texture ou couleur unie selon viewer.foliage.full_crown (question posée à Pascal ;
-## « texture » en attendant) ; les vides de la texture y prennent la couleur de l'essence (le houppier garde sa masse).
+## « texture » : les vides de la texture y prennent la couleur de l'essence, le houppier garde sa masse ; « ajoure » (mission 278) :
+## les vides sont découpés par le seuil alpha, comme sur les cartes : le houppier laisse passer la lumière (SDFGI, ombres).
 ## L'écorce est posée par projection triplanaire dans le shader (tree_wind.gdshader), en coordonnées du monde.
 extends RefCounted
 
@@ -24,7 +25,7 @@ const CARD_TRIANGLES := 2
 ## Écart toléré (m), vu d'en haut, entre un point d'un plan de la croix du LOD2 et la droite du plan (lod.py écrit des plans exacts).
 const PLANE_TOLERANCE_M := 0.001
 ## Rendus possibles du houppier plein et de la croix du LOD2 (viewer.foliage.full_crown).
-const FULL_CROWNS := ["texture", "couleur_unie"]
+const FULL_CROWNS := ["texture", "couleur_unie", "ajoure"]
 
 
 ## Ligne du bandeau : ce que montrent l'écorce et le feuillage.
@@ -206,6 +207,6 @@ static func look(cfg: Dictionary, role: String, group: String, kind: String) -> 
 			"fill_transparent": false}
 	var f: Dictionary = cfg["foliage"]
 	var full := kind != "cartes"
-	return {"textured": not full or str(f["full_crown"]) == "texture", "texture": load(str(f["texture"][group])), "normal": null,
-		"normal_scale": 0.0, "tint_share": float(f["tint_share"]), "triplanar": kind == "plein", "fill_transparent": full,
+	return {"textured": not full or str(f["full_crown"]) != "couleur_unie", "texture": load(str(f["texture"][group])), "normal": null,
+		"normal_scale": 0.0, "tint_share": float(f["tint_share"]), "triplanar": kind == "plein", "fill_transparent": full and str(f["full_crown"]) != "ajoure",
 		"triplanar_scale": float(f["crown_triplanar_scale_m"]), "triplanar_sharpness": float(f["crown_triplanar_sharpness"])}
