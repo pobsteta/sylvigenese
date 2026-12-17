@@ -56,7 +56,7 @@ voisins, caméra, sol, soleil, textes, herbe, case de 25 m) ; aucune n'est écri
   orientation de `viewer.sun`), rendu des couleurs AgX et table de couleurs `lut3.png`, ombrage de contact (SSAO), lumière
   indirecte (SSIL, SDFGI), halo (glow), brouillard de profondeur et volumétrique, exposition automatique, ciel nuageux en
   couches sur le panorama « Autumn Field (Pure Sky) » de Poly Haven, rayons de soleil. Trois préréglages (`viewer.render.presets`) :
-  `haut` (la démo), `moyen` (sans SDFGI ni SSIL), `bas` (ni SDFGI, ni SSIL, ni SSAO, ni brouillard volumétrique, ni exposition
+  `haut` (la démo, sans SDFGI : mission 277, SDFGI rend l'image presque noire sur Quadro K5100M), `moyen` (sans SDFGI ni SSIL), `bas` (ni SDFGI, ni SSIL, ni SSAO, ni brouillard volumétrique, ni exposition
   automatique, ni rayons, herbe sans écartement). La ligne « Rendu : préréglage … » du bas de l'écran dit celui qui est appliqué.
 - Vent : les arbres (bois et feuillage, même mouvement) bougent par le shader `tree_wind` de la démo ; réglages `viewer.wind`.
 - Écorce et feuillage (mission 110, retour sur Q2) : textures CC0 d'ambientCG, communes à une famille (feuillus, résineux) et non

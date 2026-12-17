@@ -151,8 +151,8 @@ viewer:
   # (flottants) sont arrondies à 8 bits (#rrggbb). Aucune ressource .tres de la démo n'est copiée : tout est ici.
   render:                   # illustration, non mesurée
     quality: "haut"         # préréglage appliqué : haut, moyen ou bas ; --quality <nom> le remplace ; Compatibility : bas
-    presets:                # mêmes clés pour les trois ; haut = la démo ; bas : sans SDFGI, sans SSIL, sans brouillard volumétrique
-      haut: {sdfgi: true, ssil: true, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
+    presets:                # mêmes clés pour les trois ; haut = la démo SAUF sdfgi (mission 277) : SDFGI rend l image presque noire sur Quadro K5100M (Vulkan, Godot 4.6.3), mesuré ; bas : sans SDFGI, sans SSIL, sans brouillard volumétrique
+      haut: {sdfgi: false, ssil: true, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
       moyen: {sdfgi: false, ssil: false, ssao: true, volumetric_fog: true, fog: true, glow: true, color_correction: true, auto_exposure: true, sun_shafts: true, shadows: true, grass_interaction: true, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 200}
       bas: {sdfgi: false, ssil: false, ssao: false, volumetric_fog: false, fog: true, glow: true, color_correction: true, auto_exposure: false, sun_shafts: false, shadows: true, grass_interaction: false, fxaa: true, shadow_splits: 2, shadow_max_distance_m: 100}   # shadow_max_distance_m 100 : SANS SOURCE, provisoire (la démo : 200)
     environment:            # materials/environment.tres de la démo ; mission 110 : lumière réglée pour un massif (valeurs de la démo citées)

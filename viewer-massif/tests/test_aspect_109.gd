@@ -75,11 +75,15 @@ func test_les_trois_prereglages_sont_lus_avec_les_memes_cles() -> void:
 		assert_eq(cles, attendues, "préréglage %s : les clés de PRESET_KEYS, ni plus ni moins" % nom)
 
 
-func test_haut_est_la_demo_et_bas_coupe_sdfgi_ssil_et_le_brouillard_volumetrique() -> void:
+## Mission 277 : « haut » est la démo SAUF SDFGI, qui rend l'image presque noire sur Quadro K5100M (Vulkan, Godot 4.6.3 ;
+## capture : luminance moyenne 7 sur 255 avec SDFGI, 82 sans, zone m4_charge). Ce test verrouille ce choix : le remettre
+## à true doit être décidé, pas glissé.
+func test_haut_est_la_demo_sans_sdfgi_et_bas_coupe_sdfgi_ssil_et_le_brouillard_volumetrique() -> void:
 	var cfg := _config()
 	var haut: Dictionary = cfg["render"]["presets"]["haut"]
 	var bas: Dictionary = cfg["render"]["presets"]["bas"]
-	for k in ["sdfgi", "ssil", "ssao", "volumetric_fog", "glow", "fog", "color_correction", "auto_exposure", "sun_shafts", "shadows"]:
+	assert_false(bool(haut["sdfgi"]), "haut : SDFGI coupé (image noire mesurée sur Quadro K5100M, mission 277)")
+	for k in ["ssil", "ssao", "volumetric_fog", "glow", "fog", "color_correction", "auto_exposure", "sun_shafts", "shadows"]:
 		assert_true(bool(haut[k]), "haut (la démo) : %s" % k)
 	for k in ["sdfgi", "ssil", "volumetric_fog"]:
 		assert_false(bool(bas[k]), "bas : sans %s" % k)
@@ -166,7 +170,7 @@ func test_compatibility_prend_bas_et_dit_ce_qu_il_ne_rend_pas() -> void:
 	assert_true(r["ok"])
 	assert_eq(r["name"], "bas")
 	assert_eq(r["requested"], "haut")
-	for mot in ["Compatibility", "« bas »", "« haut »", "SDFGI", "SSIL", "brouillard volumétrique", "rayons de soleil"]:
+	for mot in ["Compatibility", "« bas »", "« haut »", "SSIL", "brouillard volumétrique", "rayons de soleil"]:
 		assert_string_contains(str(r["message"]), mot)
 	var M = need(MAIN)
 	assert_eq(M.quality_text(r), r["message"], "la ligne est dite à l'écran")
@@ -291,7 +295,8 @@ func test_l_environnement_suit_le_prereglage_et_les_valeurs_de_config() -> void:
 	assert_true(sky["ok"], str(sky["error"]))
 	var haut: Environment = R.environment(render, render["presets"]["haut"], sky["material"], "forward_plus")
 	var bas: Environment = R.environment(render, render["presets"]["bas"], sky["material"], "forward_plus")
-	assert_true(haut.sdfgi_enabled and haut.ssil_enabled and haut.volumetric_fog_enabled)
+	assert_false(haut.sdfgi_enabled, "SDFGI coupé en haut (mission 277)")
+	assert_true(haut.ssil_enabled and haut.volumetric_fog_enabled)
 	assert_false(bas.sdfgi_enabled or bas.ssil_enabled or bas.volumetric_fog_enabled)
 	assert_eq(haut.tonemap_mode, Environment.TONE_MAPPER_AGX)
 	assert_almost_eq(haut.tonemap_exposure, float(render["environment"]["tonemap_exposure"]), 1e-6)
