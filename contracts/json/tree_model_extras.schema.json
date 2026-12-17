@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:sylvigenese:tree_model_extras",
   "title": "Extras d'un modèle d'arbre .glb (assets/trees/*.glb, M6a, mission 068, ADR 0007 projet)",
-  "description": "Ce que porte `extras` à la racine du glTF d'un modèle d'arbre, lu par le validateur de .glb (validator/gltf.py) sur un objet {extras} tiré du bloc JSON (l'extension MSFT_lod dans extensionsUsed est contrôlée par le validateur). Deux formes. Modèle du générateur (tarif-nemeton, repris par fichiers, Q1) : essence, stade, `source_commit` (commit du dépôt tarif-nemeton qui a écrit l'exemplaire), dimensions de l'exemplaire (D_cm, H_m, hbh_m, Rh_m, b_cible, graine ; `b_cible` facultatif si `calage` = « non calé »), `calage` (« calé » | « non calé », obligatoire) et `calage_raisons` (facultatif) et de référence du modèle (H_ref_m, rayon_houppier_ref_m, en mètres, dans le repère y-up du glTF), `provisoire` et `synthetique` vrais (« arbre synthétique ; ne valide aucun tarif », BRIEF §9), `feuillage` (Q2 : cartes, couleur unie). Modèle générique (repli signalé, Q3) : `generique` vrai et `groupe`. Aucune valeur écologique dans ce schéma : seulement des types et des signes (une dimension est strictement positive). Les règles qui croisent le nom du fichier et species.csv (essence, alias, essence du générateur) sont dans le validateur.",
-  "x-schema-version": "0.1",
+  "description": "Ce que porte `extras` à la racine du glTF d'un modèle d'arbre, lu par le validateur de .glb (validator/gltf.py) sur un objet {extras} tiré du bloc JSON (l'extension MSFT_lod dans extensionsUsed est contrôlée par le validateur). Deux formes. Modèle du générateur (tarif-nemeton, repris par fichiers, Q1) : essence, stade, `source_commit` (commit du dépôt tarif-nemeton qui a écrit l'exemplaire), dimensions de l'exemplaire (D_cm, H_m, hbh_m, Rh_m, b_cible, graine ; `b_cible` facultatif si `calage` = « non calé »), `calage` (« calé » | « non calé », obligatoire) et `calage_raisons` (facultatif) et de référence du modèle (H_ref_m, rayon_houppier_ref_m, en mètres, dans le repère y-up du glTF), `provisoire` et `synthetique` vrais (« arbre synthétique ; ne valide aucun tarif », BRIEF §9), `feuillage` (Q2 : cartes, couleur unie), `groupe` (version 0.2, mission 110 : feuillu ou resineux, colonne groupe de species.csv, exigé). Modèle générique (repli signalé, Q3) : `generique` vrai et `groupe`. Aucune valeur écologique dans ce schéma : seulement des types et des signes (une dimension est strictement positive). Les règles qui croisent le nom du fichier et species.csv (essence, alias, essence du générateur, groupe) sont dans le validateur.",
+  "x-schema-version": "0.2",
   "type": "object",
   "required": ["extras"],
   "properties": {
@@ -24,7 +24,7 @@
         }
       },
       "else": {
-        "required": ["species", "stage", "source_commit", "essence_generateur", "D_cm", "H_m", "hbh_m", "Rh_m", "graine", "H_ref_m", "rayon_houppier_ref_m", "provisoire", "synthetique", "feuillage", "calage"],
+        "required": ["species", "stage", "source_commit", "essence_generateur", "groupe", "D_cm", "H_m", "hbh_m", "Rh_m", "graine", "H_ref_m", "rayon_houppier_ref_m", "provisoire", "synthetique", "feuillage", "calage"],
         "if": {"required": ["calage"], "properties": {"calage": {"const": "non calé"}}},
         "else": {"required": ["b_cible"]},
         "additionalProperties": false,
@@ -34,6 +34,7 @@
           "stage": {"$ref": "urn:sylvigenese:enum:stage"},
           "source_commit": {"description": "commit de tarif-nemeton qui a écrit l'exemplaire (métadonnée du Parquet source_commit)", "type": "string", "pattern": "^[0-9a-f]{7,40}$"},
           "essence_generateur": {"description": "essence du générateur = colonne tarif_nemeton_code de species.csv", "type": "string", "pattern": "^[A-Z][a-z]+_[a-z]+$"},
+          "groupe": {"description": "version 0.2, mission 110 : groupe de l'essence dans species.csv (colonne groupe), exigé ; la vue en tire les textures d'illustration communes à la famille (écorce, feuillage)", "enum": ["feuillu", "resineux"]},
           "D_cm": {"description": "diamètre de l'exemplaire, cm", "type": "number", "exclusiveMinimum": 0},
           "H_m": {"description": "hauteur de l'exemplaire, m", "type": "number", "exclusiveMinimum": 0},
           "hbh_m": {"description": "hauteur de la base du houppier de l'exemplaire, m", "type": "number", "exclusiveMinimum": 0},

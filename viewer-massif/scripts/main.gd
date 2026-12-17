@@ -1,8 +1,11 @@
 ## Point d'entrée de la vue massif : `godot --path viewer-massif -- --zone <dossier> --x <X> --y <Y> --year <A> [--selftest]`.
 ## Lit les arguments, la configuration d'affichage, `massif/index.json`, bâtit la scène et affiche le bandeau de mentions.
-## `--selftest` : même chargement, sans entrée ni rendu ; écrit une ligne `SELFTEST {json}` (blocs, arbres, génériques, brins
-## d'herbe, semis, plafond atteint) et sort à 0. Codes de sortie : 2 arguments, 3 configuration, 4 zone ou année ou point,
-## 5 modèles ou blocs. Un refus donne la cause en français (années disponibles, emprise), jamais l'année voisine.
+## `--selftest` : même chargement et même ambiance (préréglage compris), sans entrée, sans bandeau ni rendu ; écrit une ligne
+## `SELFTEST {json}` (blocs, arbres, génériques, brins d'herbe, semis, plafond atteint) et sort à 0. Codes de sortie :
+## 2 arguments, 3 configuration, 4 zone ou année ou point, 5 modèles ou blocs. Un refus donne la cause en français (années disponibles, emprise), jamais l'année voisine.
+## Mission 109 : ambiance de godot-forest-demo (render_settings.gd) au préréglage de viewer.render.quality ou de `--quality`
+## (un nom inconnu : code 2 s'il vient de la ligne de commande, 3 s'il vient de config.yml) ; en Compatibility, « bas » et une
+## ligne à l'écran qui dit ce qui n'est pas rendu.
 extends Node
 
 const Args := preload("res://scripts/viewer_args.gd")
@@ -11,6 +14,13 @@ const Reader := preload("res://scripts/zone_reader.gd")
 const View := preload("res://scripts/massif_view.gd")
 const Banner := preload("res://scripts/banner.gd")
 const Compass := preload("res://scripts/compass.gd")
+const RenderSettings := preload("res://scripts/render_settings.gd")
+const ShaftsController := preload("res://scripts/sun_shafts_controller.gd")
+const TreeTextures := preload("res://scripts/tree_textures.gd")
+
+var render_choice: Dictionary = {}
+## Cause pour laquelle les rayons de soleil demandés par le préréglage ne sont pas rendus (dite au bandeau) ; vide sinon.
+var shafts_error := ""
 
 
 func _die(code: int, msg: String) -> void:
@@ -26,6 +36,10 @@ func _ready() -> void:
 	var cfg := Config.load_for_zone(a["zone"])
 	if not cfg["ok"]:
 		_die(3, cfg["error"])
+		return
+	render_choice = RenderSettings.resolve(cfg["data"]["render"], a["quality"], RenderingServer.get_current_rendering_method())
+	if not render_choice["ok"]:
+		_die(2 if a["quality"] != "" else 3, render_choice["error"])
 		return
 	var idx := Reader.read_index(a["zone"])
 	if not idx["ok"]:
@@ -43,6 +57,10 @@ func _ready() -> void:
 		_die(5, r["error"])
 		return
 	view.wait_for_grass()
+	# L'ambiance est bâtie avant la ligne SELFTEST : les comptes écrits sont ceux de la vue telle qu'elle s'affiche au préréglage
+	# retenu (test_aspect_109 : mêmes comptes aux trois préréglages).
+	if not _build_environment(view, cfg["data"]):
+		return
 	if a["selftest"]:
 		var s: Dictionary = view.stats
 		print("SELFTEST " + JSON.stringify({
@@ -51,22 +69,37 @@ func _ready() -> void:
 		}))
 		get_tree().quit(0)
 		return
-	_build_environment(view, cfg["data"])
 	_build_hud(view, a, here["block_id"], cfg["data"])
 
 
-func _build_environment(view: Node3D, cfg: Dictionary) -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	env.sky.sky_material = ProceduralSkyMaterial.new()
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+## Ambiance du préréglage retenu (render_choice) : environnement, exposition, soleil, ciel nuageux, rayons de soleil, anticrénelage,
+## vent et herbe qui s'écarte devant la caméra. Toutes les valeurs viennent de config.yml (render_settings.gd).
+func _build_environment(view: Node3D, cfg: Dictionary) -> bool:
+	var render: Dictionary = cfg["render"]
+	var preset: Dictionary = render_choice["preset"]
+	var sky := RenderSettings.sky_material(render)
+	if not sky["ok"]:
+		_die(3, sky["error"])
+		return false
 	var we := WorldEnvironment.new()
-	we.environment = env
+	we.name = "ambiance"
+	we.environment = RenderSettings.environment(render, preset, sky["material"], RenderingServer.get_current_rendering_method())
+	we.camera_attributes = RenderSettings.camera_attributes(render, preset)
 	view.add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-float(cfg["sun"]["elevation_deg"]), float(cfg["sun"]["azimuth_deg"]), 0.0)
+	var sun := RenderSettings.sun(render, preset, cfg["sun"])
 	view.add_child(sun)
+	if bool(preset["sun_shafts"]) and RenderingServer.get_rendering_device() != null:
+		var shafts := Node.new()
+		shafts.name = "rayons_de_soleil"
+		shafts.set_script(ShaftsController)
+		view.add_child(shafts)
+		shafts.call("configure", we, sun, float(render["sun_shafts"]["distance_m"]), render["sun_shafts"])
+		shafts_error = str(shafts.get("effect").get("init_error"))
+	if RenderingServer.get_current_rendering_method() != RenderSettings.COMPATIBILITY_METHOD:   # FXAA : Forward+ et Mobile seuls (dit à l'écran)
+		view.get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if bool(preset["fxaa"]) else Viewport.SCREEN_SPACE_AA_DISABLED
+	if bool(preset["grass_interaction"]):
+		view.enable_grass_interaction()
+	return true
 
 
 ## Étiquette de texte qui revient à la ligne : aucune ligne ne dépasse la largeur donnée par ses ancres (jamais coupée à droite).
@@ -120,6 +153,10 @@ func _build_hud(view: Node3D, a: Dictionary, block_id: String, cfg: Dictionary) 
 	bottom.offset_top = -float(h["state_height_px"])
 	var mention := str(cfg["mention"])
 	var lines := [mention.substr(0, 1).to_upper() + mention.substr(1)]
+	lines.append(quality_text(render_choice))
+	lines.append(TreeTextures.banner_line())
+	if shafts_error != "":
+		lines.append(shafts_text(shafts_error))
 	if view.stats["non_cale_trees"] > 0:
 		lines.append(non_cale_text(view.non_cale_models, int(h["listed_models"])))
 	if view.stats["cw_zero_trees"] > 0:
@@ -132,6 +169,18 @@ func _build_hud(view: Node3D, a: Dictionary, block_id: String, cfg: Dictionary) 
 	lines.append("Zone %s, année %d, bloc %s" % [view.zone, a["year"], block_id])
 	bottom.text = "\n".join(lines)
 	layer.add_child(bottom)
+
+
+## Ligne d'écran du rendu : préréglage appliqué, et en Compatibility ce qui n'est pas rendu (render_settings.resolve).
+static func quality_text(choice: Dictionary) -> String:
+	if str(choice["message"]) != "":
+		return str(choice["message"])
+	return "Rendu : préréglage « %s »" % str(choice["name"])
+
+
+## Ligne du bandeau quand l'effet des rayons de soleil ne peut pas dessiner (shader qui ne compile pas, pipeline absent).
+static func shafts_text(error: String) -> String:
+	return "Rayons de soleil non rendus : %s" % error
 
 
 ## « Non calé » d'après les extras `calage` des .glb chargés : arbres et modèles comptés, groupe jamais supposé. Les `listed`

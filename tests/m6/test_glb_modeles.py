@@ -193,6 +193,7 @@ def test_extras_redisent_l_exemplaire_et_sont_synthetiques_provisoires(zdir, ess
     g = Glb(M.glb_files(zdir)[f"{code}_{stage}"])
     e, meta = g.extras, M.exemplar_meta(essence, stage)
     assert e["species"] == code and e["stage"] == stage and e["essence_generateur"] == essence
+    assert e["groupe"] == M.owner_of(code)[2], "mission 110 : extras.groupe = colonne groupe de species.csv"
     assert e["source_commit"] == meta["source_commit"]
     for k in ("D_cm", "H_m", "hbh_m", "Rh_m", "b_cible"):
         assert e[k] == pytest.approx(float(meta[k])), f"extras.{k} != métadonnée de l'exemplaire"
