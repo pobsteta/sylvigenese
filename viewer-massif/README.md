@@ -53,15 +53,20 @@ arbres du générateur de tarif-nemeton (tronc, branches, houppier en cartes, tr
             provisoire: true
             exemplars_dir: /chemin/vers/exemplaires      # contrat assets.exemplars
             triangle_budgets: {lod0: 20000, lod1: 2000, lod2: 200}
-            # + screencoverage, comme dans config.yml du dépôt
+            screencoverage: [0.30, 0.05, 0.005]   # obligatoire : trois nombres de ]0 ; 1] strictement décroissants
 
 2. `make assets CONFIG=data/<zone>/config.yml` (la zone doit être à 20 m, ADR 0009, et avoir `sim/`).
-3. `godot --path viewer-massif -- --zone $PWD/data/<zone> --x X --y Y --year A` (depuis la racine du dépôt, pour que le
-   `config.yml` du dépôt soit trouvé ; la première fois dans un worktree, lancer `godot --headless --path viewer-massif --import`).
+3. `godot --path viewer-massif -- --zone $PWD/data/<zone> --x X --y Y --year A` (la première fois dans un worktree, lancer
+   `godot --headless --path viewer-massif --import`). **Attention : la vue lit d'abord le `config.yml` de la ZONE s'il existe**
+   (`data/<zone>/config.yml`, `viewer_config.gd`), et seulement ensuite celui du dépôt (voir plus haut, « config.yml (bloc `viewer`) »).
+   Si la zone a son `config.yml`, c'est son bloc `viewer` qui règle l'image : il faut donc y avoir le bloc `viewer` complet
+   (une clé absente arrête la vue, code 3), pas seulement le bloc `assets`.
 
 `assets` écrit le nombre d'arbres dessinés par un modèle générique (« essence ou stade sans exemplaire », Q3) et `massif/index.json`
 (`models`, `notes`) dit lesquels : une essence sans exemplaire du générateur (ex. pin noir, 54) ou un stade absent (ex. épicéa
-mature) reste en générique, jamais emprunté à une voisine. Un exemplaire manquant se fabrique avec
+mature) reste en générique, jamais emprunté à une voisine. Le mode « alias » de `index.json` n'est pas un emprunt : la
+correspondance est déclarée par `tarif_nemeton_code` dans `contracts/species.csv` (ex. 02 et 03 → `Quercus_spec`, donc le chêne
+sessile 03 est dessiné par le modèle 02). Un exemplaire manquant se fabrique avec
 `tarif-nemeton/code/synth_export_exemplaires.py` à partir des D et H médians de la simulation ; `tools/rejouer_exemplaires_reels`
 vérifie qu'un dossier d'exemplaires construit des `.glb` conformes et identiques d'une écriture à l'autre.
 
