@@ -1,7 +1,7 @@
 # ADR 0010 — graines entrantes du niveau SER vers le massif
 
 - **Date :** 2026-12-11
-- **Statut :** **proposée** (à valider par Pascal et l'orchestrateur avant tout code)
+- **Statut :** **acceptée** par Pascal le 2026-12-20 (journal de nemetonplateforme) ; code en 5 passes P1 à P5, budget de 15 $ accordé le même jour
 - **Proposée par :** `dev` de la mission 224 (plan `docs/plans/catalogue-partage-par-ser.md`, PR #46) ; option (i) de la relecture, tranchée par l'orchestrateur (reprise 2)
 - **Tranchée par :** Pascal, le 2026-12-11, sur les cinq questions du plan, toutes comme proposées (décisions 1 à 5 ci-dessous)
 - **Complète :** l'[ADR 0006](0006-niveau-ser.md) (niveau SER) et l'[ADR 0009](0009-grille-20m.md) (grille de 20 m). Ne remplace rien.

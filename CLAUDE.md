@@ -70,7 +70,7 @@ Reprises de `docs/BRIEF.md` §0, §4 et §6 (source : Pascal Obstétar, brief du
   dans `rapport_hauteur.html`, jamais corrigée.
 - **Signaler plutôt que deviner** : erreur explicite ou ligne de rapport, jamais de valeur
   par défaut silencieuse.
-- **Coordonnées** : EPSG:2154 ; grille SER à 25 m (ADR 0001), fixée dans `config.yml` ;
+- **Coordonnées** : EPSG:2154 ; grille SER à 20 m (ADR 0009, qui remplace les 25 m de l’ADR 0001), fixée dans `config.yml` ;
   données sous `data/<zone>/`, hors dépôt (seuls les jeux d'essai réduits sont versionnés).
 - **Rejouable** depuis `config.yml` sur le massif test en moins de 30 minutes sur un portable.
 - **Langue** : code et noms de variables en anglais ; documentation et messages
