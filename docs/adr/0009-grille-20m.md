@@ -1,7 +1,8 @@
 # ADR 0009 — la grille de simulation passe de 25 m à 20 m, celle de sylvostation
 
 - **Date :** 2026-12-08
-- **Statut :** **brouillon**, en attente de validation par l'orchestrateur (délégation de Pascal) ; la décision de sens est de Pascal (08/12/2026)
+- **Statut :** **acceptée** par Pascal le 2026-12-20 (journal de nemetonplateforme) ; décision de sens de Pascal du 08/12/2026
+- **Note du 2026-12-20 :** la mémoire de C20 (33,6 Go estimés contre 27,9 utilisables, voir Conséquences) se traite par la **simulation par dalles** (missions 223 et 228 de nemetonplateforme) ; la mesure réelle se fera pendant la passe 2 de C20.
 - **Proposée par :** `dev` de la mission 210 (plan `docs/plans/grille-20m.md`)
 - **Tranchée par :** Pascal, le 2026-12-08 : « on part sur une grille de 20m pour les 2 aligné sentinel 2 » ; **le coût mémoire de C20 reste à trancher par Pascal** (voir Conséquences)
 - **Remplace :** la maille de 25 m de l'[ADR 0001](0001-moteur-de-simulation.md) et la grille unique de 25 m de l'[ADR 0002](0002-contrats-et-formats.md). Elles gardent tout le reste (Rust ; contrats et formats).
