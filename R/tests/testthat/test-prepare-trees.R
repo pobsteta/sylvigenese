@@ -658,3 +658,16 @@ test_that("run_prepare : une essence nemeton de forme valide mais hors référen
   expect_false(any(file.exists(file.path(zone, c("grid.tif", "dtm.tif", "ser.tif", "h0.tif", "stand_map.tif",
                                                  "stands.parquet", "rapport_prepare.html", "ifn")))))
 })
+
+# ------------------------------------------------------------------ par dalles (mission 332)
+
+test_that("trees par dalles sur le jeu fictif écrit exactement le même trees.parquet", {
+  v <- variante()
+  avec_racine(v$racine, {
+    cfg <- yaml::read_yaml(config_depot)
+    cfg$trees <- list(mode = "tiles", tile_m = 100, margin_m = 50)
+    suppressMessages(prepare_trees(v$zone, cfg))
+  })
+  expect_equal(lire_arbres(v$zone), lire_arbres(chaine()$zone), tolerance = 0)
+  expect_match(lire_rapport(v$zone), "détection et houppiers par dalles de 100 m")
+})

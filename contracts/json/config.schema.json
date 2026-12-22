@@ -62,6 +62,17 @@
         }
       }
     },
+    "trees": {
+      "description": "mode de trees par dalles (ADR 0012) ; absent = MNH traité d'un seul tenant, inchangé. Toutes les clés sont obligatoires : aucune valeur par défaut silencieuse",
+      "type": "object",
+      "required": ["mode", "tile_m", "margin_m"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"description": "seul mode par dalles : « tiles »", "const": "tiles"},
+        "tile_m": {"description": "côté d'une dalle en mètres, multiple de la maille du MNH (1000 conseillé)", "type": "number", "exclusiveMinimum": 0},
+        "margin_m": {"description": "marge de recouvrement en mètres autour de chaque dalle ; au moins le diamètre maximal d'un houppier (12 m à 50 cm), 50 conseillé", "type": "number", "minimum": 12}
+      }
+    },
     "management": {
       "description": "gestion sylvicole : aucune en v1 (spec §6)",
       "const": "none"

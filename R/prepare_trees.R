@@ -444,14 +444,27 @@ prepare_trees <- function(zone_dir, cfg, validate = TRUE,
   # -- détection (MNH à sa résolution d'origine), puis houppiers
   chm <- read_raster_2154(inp("chm.tif"))
   chm_res <- terra::res(chm)[1]
-  na_cells <- sum(is.na(terra::values(chm, mat = FALSE)))
-  if (na_cells > 0L) {
-    report_add(report, sec, sprintf("MNH : %d cellule(s) sans valeur, jamais candidates à un sommet", na_cells))
+  # Mode par dalles : explicite (bloc `trees` de config.yml, ADR 0012), jamais pris en silence.
+  tiles <- trees_tile_settings(cfg, chm_res)
+  report_na <- function(n) {
+    if (n > 0L) {
+      report_add(report, sec, sprintf("MNH : %d cellule(s) sans valeur, jamais candidates à un sommet", n))
+    }
   }
-  smooth <- smooth_chm(chm)
-  det <- detect_trees(chm, smooth = smooth)
-  cells <- segment_crowns(smooth, det)
-  det$crown_area <- cells * chm_res^2
+  if (is.null(tiles)) {
+    report_na(sum(is.na(terra::values(chm, mat = FALSE))))
+    smooth <- smooth_chm(chm)
+    det <- detect_trees(chm, smooth = smooth)
+    cells <- segment_crowns(smooth, det)
+    det$crown_area <- cells * chm_res^2
+  } else {
+    tiled <- detect_trees_tiled(chm, terra::rast(out("forest_mask.tif")), tiles$tile_m, tiles$margin_m)
+    report_na(tiled$na_cells)
+    det <- tiled$trees
+    report_add(report, "Mode par dalles", sprintf(
+      "détection et houppiers par dalles de %s m avec une marge de %s m (ADR 0012) : %d dalle(s), dont %d sans cellule forestière, non traitées (leurs sommets ne sont pas comptés parmi les « hors du masque forestier »)",
+      fr_num(tiles$tile_m), fr_num(tiles$margin_m), tiled$n_tiles, tiled$n_skipped))
+  }
   report_add(report, sec, sprintf(
     "%d maxima locaux détectés sur le MNH de %s m, chacun avec son houppier segmenté ; paramètres PROVISOIRES repris de tarif-nemeton, lidR absent : détection et segmentation écrites avec terra",
     nrow(det), fr_num(chm_res)))
