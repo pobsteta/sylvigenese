@@ -58,6 +58,15 @@ tile_table <- function(tmpl, tile_m) {
   g
 }
 
+#' Pour chaque dalle entière (x, yt, côté tile_m), les indices (croissants) des géométries qui la touchent.
+tiles_near <- function(tiles, tile_m, geom) {
+  boxes <- sf::st_sfc(lapply(seq_len(nrow(tiles)), function(i) {
+    x <- tiles$x[i]; y <- tiles$yt[i]
+    sf::st_polygon(list(rbind(c(x, y - tile_m), c(x + tile_m, y - tile_m), c(x + tile_m, y), c(x, y), c(x, y - tile_m))))
+  }), crs = sf::st_crs(2154))
+  lapply(sf::st_intersects(boxes, geom), sort)
+}
+
 tile_name <- function(t) sprintf("%.0f_%.0f", t$x, t$yt)
 
 tile_template <- function(t, res) {
@@ -213,8 +222,13 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
          tiles_h0 = 0, tiles_none = 0, tiles_out = 0, tiles_resumed = 0, cells_none = 0, cells_none_forest = 0)
   max_raw <- 0
   ncol_g <- terra::ncol(tmpl)
+  # polygones proches de chaque dalle, cherchés en UNE fois : un appel par dalle refait l'index du masque entier
+  # à chaque fois (3,3 s par dalle sur le masque de C20, mesuré le 22/12/2026)
+  near_mask <- tiles_near(tiles, cfgp$tile_m, mask_geom)
+  near_ser <- tiles_near(tiles, cfgp$tile_m, sf::st_geometry(ser_ok))
   for (yt in unique(tiles$yt)) {
-    row_tiles <- tiles[tiles$yt == yt, , drop = FALSE]
+    in_row <- which(tiles$yt == yt)
+    row_tiles <- tiles[in_row, , drop = FALSE]
     nr <- round((row_tiles$cy1[1] - row_tiles$cy0[1]) / res)
     row0 <- round((terra::ymax(tmpl) - row_tiles$cy1[1]) / res) + 1L
     mF <- matrix(0, nr, ncol_g); mS <- matrix(NA_real_, nr, ncol_g); mH <- matrix(NA_real_, nr, ncol_g)
@@ -222,8 +236,7 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
       t <- row_tiles[i, ]
       tt <- tile_template(t, res)
       cols <- round((t$cx0 - terra::xmin(tmpl)) / res) + seq_len(terra::ncol(tt))
-      box <- sf::st_as_sfc(sf::st_bbox(c(xmin = t$x, ymin = t$yt - cfgp$tile_m, xmax = t$x + cfgp$tile_m, ymax = t$yt), crs = sf::st_crs(2154)))
-      near <- which(lengths(sf::st_intersects(mask_geom, box)) > 0L)
+      near <- near_mask[[in_row[i]]]
       # masque forestier de la dalle
       if (length(near) > 0L) {
         mk <- mask_sf[near, ]
@@ -234,7 +247,7 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
       fm <- mat(forest); mF[, cols] <- fm
       n[["forest"]] <- n[["forest"]] + sum(fm == 1)
       # SER de la dalle
-      sn <- which(lengths(sf::st_intersects(sf::st_geometry(ser_ok), box)) > 0L)
+      sn <- near_ser[[in_row[i]]]
       sr <- if (length(sn) > 0L) rasterize_polygons(ser_ok[sn, ], ser_val[sn], tt) else terra::rast(tt, vals = NA_real_)
       sm <- mat(sr); mS[, cols] <- sm
       n[["ser_na"]] <- n[["ser_na"]] + sum(is.na(sm)); n[["ser_na_forest"]] <- n[["ser_na_forest"]] + sum(is.na(sm) & fm == 1)
