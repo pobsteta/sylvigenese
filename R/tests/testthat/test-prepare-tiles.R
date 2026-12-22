@@ -191,3 +191,15 @@ test_that("les réglages du bloc prepare sont tous obligatoires, sans valeur par
   c5 <- cfg; c5$prepare$chm_source <- list(kind = "dossier")
   expect_error(prepare_grid(zone_t(), c5, validate = FALSE), "chm_source\\.dir")
 })
+
+test_that("tiles_near : mêmes polygones, dans le même ordre, qu'une recherche dalle par dalle", {
+  carre <- function(x, y) sf::st_polygon(list(rbind(c(x, y), c(x + 150, y), c(x + 150, y + 150), c(x, y + 150), c(x, y))))
+  geom <- sf::st_sfc(carre(700300, 6500300), carre(700000, 6500000), carre(700100, 6500100), crs = 2154)
+  tiles <- tile_table(terra::rast(xmin = 700000, xmax = 700600, ymin = 6500000, ymax = 6500600, resolution = 20, crs = "EPSG:2154"), 200)
+  un_a_un <- lapply(seq_len(nrow(tiles)), function(i) {
+    t <- tiles[i, ]
+    box <- sf::st_as_sfc(sf::st_bbox(c(xmin = t$x, ymin = t$yt - 200, xmax = t$x + 200, ymax = t$yt), crs = sf::st_crs(2154)))
+    which(lengths(sf::st_intersects(geom, box)) > 0L)
+  })
+  expect_identical(tiles_near(tiles, 200, geom), un_a_un)
+})
