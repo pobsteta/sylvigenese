@@ -19,6 +19,12 @@ management: none          # aucune gestion sylvicole en v1 (spec §6)
 #   frontiers_data_sheet: {path: /chemin/vers/Data-Sheet-1.pdf, sha256: <64 caractères hexadécimaux>}
 #   gaudio_these:        {path: /chemin/vers/tel-00587487.pdf, sha256: <64 caractères hexadécimaux>}
 
+# Facultatif : trees par dalles (ADR 0012), pour un MNH qui ne tient pas en mémoire ; les trois clés sont obligatoires.
+# trees:
+#   mode: tiles
+#   tile_m: 1000
+#   margin_m: 50
+
 # Réglages de simulate (spec §1, §6). Le bloc est exigé quand simulate tourne : sans lui, ou sans
 # l'une de ses quatre clés level, seed, t0, years, simulate s'arrête (code 2) ; aucune valeur par
 # défaut n'est prise en silence. `threads` reste facultatif (sans lui : un fil).
