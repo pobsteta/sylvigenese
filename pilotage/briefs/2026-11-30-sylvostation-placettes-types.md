@@ -54,6 +54,10 @@ type. Le besoin vaut pour toute SER, pas seulement pour C20 (Couchey).
      1 203, FF1-09-09 1 159, FO1 590, FF32 430…
    - Est-ce le masque de forêt de sylvostation, ou des entrées manquantes de ses modèles ? Le dire dans le rapport ;
      signaler, ne pas combler.
+   - **Correction du 01/12/2026 (orchestrateur de sylvigenese).** Sur ces 8 083 cellules, 4 578 sont **hors** du tampon de
+     1 km : la grille de sylvigenese est le rectangle des dalles LiDAR du projet nemeton, plus large que commune + 1 km. Leur
+     absence est attendue, ce n'est pas un trou. Seules **3 505 cellules de forêt, dans le tampon**, sont sans station :
+     c'est sur elles que porte la question.
 
 ## 3. Retour attendu
 
