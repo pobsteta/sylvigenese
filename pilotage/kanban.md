@@ -42,10 +42,11 @@ _Modèle de carte :_
 
 ## Planifié
 
+- [109b-zone-commune-tampon](missions/archive/109b-zone-commune-tampon.md) · reprise de branche, à trancher par Pascal : dépassée par 210, 225, 276 et 279 ?
+- [110b-couchey-dalles-lidar-manquantes](missions/archive/110b-couchey-dalles-lidar-manquantes.md) · reprise de branche, à trancher par Pascal : dépassée par 210, 225, 276 et 279 ?
 - [111-zone-marsannay](missions/111-zone-marsannay.md) · orchestrateur et Pascal · à la prochaine séance sur son PC
 - [110-textures-arbres](missions/110-textures-arbres.md) · `afficheur` · relue et reprise, PR #33 prête pour Pascal
 - [109-aspect-vue-massif-forest-demo](missions/109-aspect-vue-massif-forest-demo.md) · `afficheur` · relue et reprise, PR #33 prête pour Pascal
-- [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · en cours
 
 - Critère b de post (V de l'IFN sur la SER pilote, décision de Pascal) : attend les données réelles · depuis le cycle 8
 - M6b (sur le PC de Pascal : aspect, images par seconde, rendu Compatibility, chemin « calé » sur le massif réel) · depuis le cycle 10
@@ -54,6 +55,7 @@ _Modèle de carte :_
 
 ## Terminé
 
+- [108-simulate-foret-seule](missions/108-simulate-foret-seule.md) · `dev` · PR #32
 - [107-couchey-dynamics-simulate](missions/107-couchey-dynamics-simulate.md) · `dev` · PR #31
 - [105-types-vegetation-ifn-etat-des-lieux](missions/105-types-vegetation-ifn-etat-des-lieux.md) · `dev` · PR #30
 - [106-emprunt-essence-tarif](missions/106-emprunt-essence-tarif.md) · `dev` · PR #30
