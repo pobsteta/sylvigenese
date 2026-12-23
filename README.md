@@ -8,7 +8,7 @@
 ![Python](https://img.shields.io/badge/Python-glTF%20%C2%B7%203D%20Tiles-3776AB?logo=python&logoColor=white)
 ![iTowns](https://img.shields.io/badge/iTowns-TypeScript-3178C6?logo=typescript&logoColor=white)
 ![Godot](https://img.shields.io/badge/Godot-4-478CBF?logo=godotengine&logoColor=white)
-![Méthode](https://img.shields.io/badge/m%C3%A9thode-Imp%C3%A9ratrice-8d6e63)
+[![Méthode](https://img.shields.io/badge/m%C3%A9thode-Imp%C3%A9ratrice-8d6e63)](https://pobsteta.github.io/methode-imperatrice/)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
 
 `sylvigenese` simule et donne à voir la construction d'une forêt dans le temps, de la
