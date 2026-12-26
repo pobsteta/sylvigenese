@@ -40,8 +40,8 @@
 # Les outils communs (rapport, lecture en EPSG:2154, écriture des grilles, validation) sont dans
 # R/commun.R, commun à tous les modules R (spec §2).
 #
-# Non fait ici (à dire) : la zone tampon de la largeur du noyau de dispersion (spec §7), dont
-# la largeur n'est pas dans config.yml ; la grille s'arrête à l'emprise du masque forestier.
+# Non fait ici (à dire) : la zone tampon de la largeur du noyau de dispersion (spec §7) ; la grille
+# s'arrête à l'emprise du masque forestier. Seul le mode par dalles l'ajoute (R/prepare_tampon.R).
 
 # H0 : percentile 95 du MNH (PROVISOIRE, spec §5).
 H0_PROBABILITY <- 0.95
@@ -635,7 +635,12 @@ prepare_grid <- function(zone_dir, cfg, validate = TRUE, report = new_report()) 
     terra::ncol(tmpl), terra::nrow(tmpl), fr_num(res), fr_num(terra::xmin(tmpl), 1),
     fr_num(terra::xmax(tmpl), 1), fr_num(terra::ymin(tmpl), 1), fr_num(terra::ymax(tmpl), 1),
     fr_num(terra::xmin(tmpl), 1), fr_num(terra::ymax(tmpl), 1)))
-  report_add(report, "Grille", "zone tampon de dispersion non ajoutée : sa largeur n'est pas fixée dans config.yml (spec §7)")
+  k_buffer <- buffer_width_cells(cfg)
+  report_add(report, "Grille", if (is.null(k_buffer)) {
+    "zone tampon de dispersion non ajoutée : sa largeur n'est pas fixée dans config.yml (spec §7)"
+  } else sprintf(
+    "zone tampon de dispersion non ajoutée : largeur de %d cellule(s) lue dans config.yml, mais le prepare d'un seul tenant ne l'ajoute pas (seul le mode par dalles le fait ; spec §7)",
+    k_buffer))
   written <- character()
   grid_path <- out("grid.tif")
   grid <- terra::rast(tmpl, vals = 1L)
