@@ -1,3 +1,5 @@
+> **Clos le 2026-12-26 (mission 352).** Le travail est fait sur les données de Couchey (`data/couchey/zone.yml` : contour de la commune + tampon de 1000 m ; `inputs/aoi.gpkg`, couche `aoi_commune_tampon` ; `cache/lidar_hd/` : 34 dalles MNH et 34 MNT, `SOURCES.md` de la mission 110). Le code (options `--commune-buffer-m` et `--lidar-extra-dir`) n'a jamais rejoint main : dépassé par `prepare` par dalles (ADR 0011) et `trees` par dalles (ADR 0012).
+
 > **Reprise de branche (mission 344, 2026-12-23).** Fiche écrite sur la branche claude/youthful-allen-b094t9 (commits 1b8a0e0 et 45ba09a, 01/12/2026) sous le numéro 109, pris dans main par une autre mission. Rangée ici sous « 109b » ; contenu recopié tel quel. À trancher par Pascal : dépassée par 210, 225, 276 et 279 ?
 
 # Mission 109 — aligner la zone d'une commune sur « commune + tampon » (Couchey : 1 km)
