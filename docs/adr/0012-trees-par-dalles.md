@@ -1,7 +1,7 @@
 # ADR 0012 — `trees` par dalles, mode « tiles » explicite
 
 - **Date :** 2026-12-22
-- **Statut :** proposée (`dev`, mission 332, par délégation de Pascal du 2026-11-18)
+- **Statut :** **acceptée** (Pascal, 2026-12-26, « termine les points de sylvigenese », journal de nemetonplateforme) ; proposée par `dev`, mission 332, par délégation de Pascal du 2026-11-18
 - **Complète :** l'[ADR 0011](0011-prepare-par-dalles-mode-ser.md). Ne remplace rien.
 
 ## La décision en une phrase
