@@ -51,6 +51,11 @@ contracts:
     schemas: [tables/inputs/ser.schema.json]
     paths: [inputs/ser.gpkg]
     required: true
+  inputs.zone_contour:
+    kind: geopackage
+    schemas: [tables/inputs/zone_contour.schema.json]
+    paths: [inputs/zone_contour.gpkg]
+    required: false
   inputs.station_gradients:
     kind: geotiff
     options: {variant: entree, bands: 3}
@@ -126,6 +131,18 @@ contracts:
     kind: geotiff
     options: {variant: grille, sample_types: [Float32], bands: 1}
     paths: [h0.tif]
+  prepare.buffer_mask:
+    kind: geotiff
+    options: {variant: grille, sample_types: [UInt16], bands: 1}
+    paths: [buffer_mask.tif]
+  prepare.buffer_forest_mask:
+    kind: geotiff
+    options: {variant: grille, sample_types: [UInt16], bands: 1}
+    paths: [buffer_forest_mask.tif]
+  prepare.buffer_h0:
+    kind: geotiff
+    options: {variant: grille, sample_types: [Float32], bands: 1}
+    paths: [buffer_h0.tif]
   prepare.chm_date:
     aliases: [chm_date]
     kind: geotiff

@@ -56,6 +56,12 @@ def forest_mask(tmp, fault):
                   srs_id=4326 if fault else 2154)
 
 
+def zone_contour(tmp, fault):
+    layer = ("POLYGON", [], [{}], [(h.PARIS_X, h.PARIS_Y)])
+    return h.gpkg(tmp / "zone_contour.gpkg", {"zone_contour": layer},
+                  srs_id=4326 if fault else 2154)
+
+
 def ser(tmp, fault):
     # forme brute de l'IGN : les alluvions L1 à L5 sont des SER ; L9 n'existe pas
     rows = [{"ser_code": "B10"}, {"ser_code": "L9" if fault else "L3"}]
@@ -267,6 +273,10 @@ CASES = {
     "inputs.lidar_tiles": (lidar_tiles, r"flight_date"),
     "inputs.forest_mask": (forest_mask, r"EPSG:2154"),
     "inputs.ser": (ser, r"ser_code"),
+    "inputs.zone_contour": (zone_contour, r"EPSG:2154"),
+    "prepare.buffer_mask": (raster("buffer_mask.tif", {"dtype": "float32"}, dtype="uint16"), r"Float32"),
+    "prepare.buffer_forest_mask": (raster("buffer_forest_mask.tif", {"dtype": "float32"}, dtype="uint16"), r"Float32"),
+    "prepare.buffer_h0": (raster("buffer_h0.tif", {"block": 512}), r"tuiles"),
     "inputs.station_gradients": (raster("sg.tif", {"bands": 1}, bands=3), r"bande"),
     "inputs.station_type": (raster("st.tif", {"nodata": None}, dtype="uint16"), r"nodata"),
     "inputs.station_types": (station_types, r"id"),

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/tableschema.json",
+  "title": "Contour de la zone (inputs/zone_contour.gpkg, couche zone_contour)",
+  "description": "Facultatif : le contour de la zone, d'où se mesure la zone tampon de prepare par dalles (mission 355, spec §7). La géométrie seule compte.",
+  "x-schema-version": "0.1",
+  "x-names-fixed-by": "mission 355 (par délégation de Pascal)",
+  "fieldsMatch": "subset",
+  "fields": [],
+  "x-geopackage": {
+    "layer": "zone_contour",
+    "geometry_types": [
+      "POLYGON",
+      "MULTIPOLYGON"
+    ],
+    "srs_epsg": 2154
+  }
+}

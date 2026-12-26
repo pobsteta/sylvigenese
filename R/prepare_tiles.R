@@ -170,13 +170,30 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
   if (validate) for (k in seq_along(inputs)) validate_file(names(inputs)[k], inputs[[k]], what = "entrée")
 
   mask_sf <- read_layer_2154(inputs$inputs.forest_mask, "forest_mask")
+  unlink(out(BUFFER_FILES))   # jamais de tampon périmé à côté d'une zone refaite
+  k_buffer <- buffer_width_cells(cfg)
+  contour <- NULL
+  contour_path <- inp("zone_contour.gpkg")
+  if (!is.null(k_buffer) && file.exists(contour_path)) {
+    if (validate) validate_file("inputs.zone_contour", contour_path, what = "entrée")
+    contour <- read_zone_contour(contour_path)
+    mask_all <- mask_sf
+    clipped <- clip_mask_to_zone(mask_all, contour)
+    mask_sf <- clipped$zone   # la zone : la forêt à l'intérieur du contour
+  }
   tmpl <- grid_template(sf::st_bbox(mask_sf), res)
   report_add(report, "Grille", sprintf(
     "%d colonnes x %d lignes de %s m, x de %s à %s, y de %s à %s (EPSG:2154, coin nord-ouest %s ; %s) ; mode par dalles de %s m",
     terra::ncol(tmpl), terra::nrow(tmpl), fr_num(res), fr_num(terra::xmin(tmpl), 1),
     fr_num(terra::xmax(tmpl), 1), fr_num(terra::ymin(tmpl), 1), fr_num(terra::ymax(tmpl), 1),
     fr_num(terra::xmin(tmpl), 1), fr_num(terra::ymax(tmpl), 1), fr_num(cfgp$tile_m)))
-  report_add(report, "Grille", "zone tampon de dispersion non ajoutée : sa largeur n'est pas fixée dans config.yml (spec §7)")
+  if (is.null(k_buffer)) {
+    report_add(report, "Grille", "zone tampon de dispersion non ajoutée : sa largeur n'est pas fixée dans config.yml (spec §7)")
+  } else if (is.null(contour)) {
+    report_add(report, "Grille", sprintf(
+      "zone tampon de dispersion non ajoutée : largeur de %d cellule(s) lue dans config.yml, mais inputs/zone_contour.gpkg (contour de la zone, d'où se mesure le tampon) est absent (spec §7)",
+      k_buffer))
+  }
   report_add(report, "Mode par dalles", "dtm.tif, chm_date.tif, station_gradients.tif, station_type.tif, site_potential.tif, stand_map.tif : NON produits dans ce mode (entrées inutiles à la SER ; chm_date.tif viendra de l'index WFS de l'IGN, passe suivante)")
 
   # SER : mêmes étapes que prepare_grid, sur les polygones entiers (peu nombreux) ; la rasterisation se fait par dalle
@@ -304,6 +321,11 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
     "h0.tif : %d cellule(s) sans valeur au total (dont %d forestière(s)) ; laissées au nodata, aucune hauteur devinée",
     n[["h0_na"]], n[["h0_na_forest"]]))
   written <- c(unname(paths), out("ser.csv"))
+  if (!is.null(contour)) {
+    buffer_paths <- write_buffer(zone_dir, cfgp, res, tmpl, contour, k_buffer, mask_all, mask_sf,
+                                 clipped$outside_m2, tiles_dir, report)
+    written <- c(written, buffer_paths)
+  }
   report_path <- out("rapport_prepare.html")
   write_prepare_report(report, report_path)
   written <- c(written, report_path)
@@ -312,6 +334,11 @@ prepare_grid_ser <- function(zone_dir, cfg, validate = TRUE, report = new_report
                    ser.tif = "prepare.ser", h0.tif = "prepare.h0")
     for (f in names(contracts)) validate_file(contracts[[f]], out(f), grid = if (f == "grid.tif") NULL else paths[["grid"]])
     validate_file("prepare.ser_categories", out("ser.csv"))
+    if (!is.null(contour)) {
+      validate_file("prepare.buffer_mask", buffer_paths[1], grid = buffer_paths[1])   # sa propre grille, élargie
+      validate_file("prepare.buffer_forest_mask", buffer_paths[2], grid = buffer_paths[1])
+      validate_file("prepare.buffer_h0", buffer_paths[3], grid = buffer_paths[1])
+    }
   }
   invisible(written)
 }

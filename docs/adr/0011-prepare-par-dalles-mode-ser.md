@@ -72,3 +72,15 @@ dalle en cours** ; ce mode n'existe que si `config.yml` le demande **expliciteme
 ## Réversibilité
 
 Supprimer le bloc `prepare` de `config.yml` rend le mode complet, sans autre trace. Le mode est un fichier (`R/prepare_tiles.R`) et une ligne.
+
+## Avenant du 2026-12-26 (mission 355) : zone tampon de dispersion
+
+- **Statut : proposé** (le tampon de 4 cellules de 20 m pour C20 est décidé par Pascal le 2026-12-26 ; les choix ci-dessous sont ceux de `dev`, par délégation).
+- **Largeur** : `simulate.regeneration.kernel_truncation_cells`, sans nouvelle clé ni valeur par défaut. Clé absente : sorties inchangées.
+- **Contour** : entrée facultative `inputs/zone_contour.gpkg` (couche `zone_contour`, EPSG:2154). Rien ne le donnait jusque-là, et il n'est pas deviné (ni du masque, ni de `ser.gpkg`). Clé présente sans ce fichier : aucun tampon, le rapport le dit.
+- **Sorties de la zone** (`grid`, `forest_mask`, `ser`, `h0`) : même emprise, même sens. La forêt donnée au-delà du contour n'y entre pas.
+- **Tampon** : `buffer_mask.tif`, `buffer_forest_mask.tif`, `buffer_h0.tif`, sur une grille élargie (rectangle du contour + K cellules). Cellule du tampon : centre hors contour, à K × maille au plus, non forestière de la zone. Écartée : élargir `grid.tif`, que `simulate` et les autres lecteurs liraient comme des cellules de la zone.
+- **Reprise** : `prepare_tiles/` et sa clé ne changent pas. Le tampon reprend une dalle de la zone de même emprise ; sinon il la range sous `prepare_tiles/tampon/` et la refait si son emprise change.
+- **Limites** : `simulate` ne lit pas ces trois fichiers (sa couronne reste vide). Ni MNT, ni SER, ni cohortes pour le tampon. Le `prepare` d'un seul tenant ne l'ajoute pas. Forêt hors contour absente des données : comptée au rapport, rien d'inventé.
+- **Réversibilité** : retirer le contour, relancer `prepare` ; les trois fichiers sont effacés.
+
