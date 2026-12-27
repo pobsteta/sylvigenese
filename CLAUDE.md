@@ -81,6 +81,8 @@ Reprises de `docs/BRIEF.md` §0, §4 et §6 (source : Pascal Obstétar, brief du
 - **Pas de code sans tests.** Commande de tests : `.claude/test-command`
   (`testthat` pour R, `pytest` pour Python, `cargo test` pour Rust, bout en bout
   sur le jeu fictif — BRIEF §13).
+  La commande rapide `.claude/test-command-hook` (`tools/ci/tests_hook.sh`) ne sert qu'au hook du plugin :
+  la suite complète reste exigée avant « terminé » et avant la fusion.
 - **Formats ouverts, logiciels libres** de préférence (test du successeur). Licence GPL-3.
 - **Jamais de push direct sur `main`.** Tout passe par une PR.
 - **Lisibilité du Rust** (ADR 0001, décision de Pascal du 24/11/2026). Le `relecteur` la
