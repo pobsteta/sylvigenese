@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-SYSTEM = ("bash", "env", "git", "grep", "mktemp", "rm", "tee", "timeout", "cat", "sleep")
+SYSTEM = ("bash", "env", "git", "grep", "mktemp", "rm", "tee", "timeout", "cat", "sleep", "sort")
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ def stub(tools, name, body=""):
     """Faux outil : note son appel ; les vérifications de dépendances réussissent."""
     log = tools.parent / "appels"
     (tools / name).write_text(
-        f'#!/bin/sh\ncase "$*" in *requireNamespace*|"-c import"*) exit 0;; esac\n'
+        f'#!/bin/sh\ncase "$*" in *system.file*|"-c import"*) exit 0;; esac\n'
         f'echo "{name} $*" >> "{log}"\n{body}\n')
     (tools / name).chmod(0o755)
 

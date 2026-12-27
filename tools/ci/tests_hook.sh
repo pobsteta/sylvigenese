@@ -97,10 +97,10 @@ done < <(git status --porcelain -z --no-renames --untracked-files=all)
 if [ "${#r_tests[@]}" -gt 0 ]; then
   if ! command -v Rscript >/dev/null 2>&1; then
     unchecked+=("tests R (Rscript absent du PATH) : ${!r_tests[*]}")
-  elif ! Rscript -e 'for (p in c("testthat","yaml","terra","sf","arrow")) if (!requireNamespace(p, quietly=TRUE)) quit(status=1)' >/dev/null 2>&1; then
+  elif ! Rscript -e 'for (p in c("testthat","yaml","terra","sf","arrow")) if (!nzchar(system.file(package=p))) quit(status=1)' >/dev/null 2>&1; then
     unchecked+=("tests R (paquets R absents) : ${!r_tests[*]}")
   else
-    for t in "${!r_tests[@]}"; do
+    for t in $(printf '%s\n' "${!r_tests[@]}" | sort); do
       run "testthat $t" Rscript -e 'library(testthat); Sys.setenv(SYLVIGENESE_ROOT = normalizePath(".")); for (f in list.files("R", pattern = "[.]R$", full.names = TRUE)) source(f); test_file(commandArgs(TRUE)[1], reporter = "summary", stop_on_failure = TRUE)' "$t"
       verdict "testthat $t"
     done
@@ -113,7 +113,7 @@ if [ "${#py_tests[@]}" -gt 0 ]; then
     unchecked+=("pytest ($why) : ${!py_tests[*]}")
   else
     # Un fichier par session : les modules d'aide de même nom se gênent d'un dossier à l'autre.
-    for t in "${!py_tests[@]}"; do
+    for t in $(printf '%s\n' "${!py_tests[@]}" | sort); do
       run "pytest $t" python3 -m pytest -q -rs -p no:cacheprovider "$t"
       if [ "$last_code" -eq 5 ]; then uncovered+=("$t (aucun test collecté)"); continue; fi
       verdict "pytest $t"
